@@ -1,9 +1,9 @@
-import { useState, type ChangeEvent, type DragEvent } from "react";
 import Icon from "../ui/Icon";
+import { FileDrop, FilePickerButton } from "../ui/file-drop";
 
 const ACCEPT = ".pdf,.md,.markdown,.txt";
 
-/** 上传按钮：默认页头主色；拖拽区内使用白底「选择文件」。 */
+/** 上传按钮：默认页头主色；拖拽区内使用白底「选择文件」（统一 FilePickerButton）。 */
 export function UploadButton({
   onFile,
   disabled = false,
@@ -15,48 +15,31 @@ export function UploadButton({
   label?: string;
   primary?: boolean;
 }) {
-  const pick = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) onFile(file);
-    e.target.value = "";
-  };
-  const tone = primary
-    ? "border-light-primary bg-light-primary text-light-on-primary hover:opacity-90 dark:border-dark-primary dark:bg-dark-primary dark:text-dark-on-primary"
-    : "border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high";
   return (
-    <label className={`inline-flex items-center gap-1.5 rounded border px-gutter-md py-2 font-label text-label-md transition-colors ${tone} ${disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer"}`}>
+    <FilePickerButton
+      onFile={onFile}
+      disabled={disabled}
+      accept={ACCEPT}
+      variant={primary ? "primary" : "secondary"}
+      className="gap-1.5"
+    >
       <Icon name="upload_file" size={16} />
       {label}
-      <input type="file" accept={ACCEPT} className="hidden" disabled={disabled} onChange={pick} />
-    </label>
+    </FilePickerButton>
   );
 }
 
-/** 拖拽上传区：复用现有单文件上传接口，不新增后端能力。 */
+/** 拖拽上传区：复用现有单文件上传接口，不新增后端能力。
+ * 整块区域可点击/键盘操作，拖拽态由 data-dragging 驱动（FileDrop 统一行为）。 */
 export default function DocUpload({ onFile, disabled = false }: { onFile: (file: File) => void; disabled?: boolean }) {
-  const [over, setOver] = useState(false);
-
-  const drop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setOver(false);
-    if (disabled) return;
-    const file = e.dataTransfer.files?.[0];
-    if (file) onFile(file);
-  };
-
   return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!disabled) setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={drop}
-      className={`flex flex-wrap items-center gap-gutter-md rounded border border-dashed px-gutter-md py-gutter-md transition-colors ${
-        over
-          ? "border-light-primary bg-light-primary-container/40 dark:border-dark-primary dark:bg-dark-primary-container/40"
-          : "border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface"
-      } ${disabled ? "opacity-60" : ""}`}
+    <FileDrop
+      onFile={onFile}
+      disabled={disabled}
+      accept={ACCEPT}
+      className={`flex flex-wrap items-center gap-gutter-md rounded border border-dashed px-gutter-md py-gutter-md border-light-outline-variant bg-light-surface data-[dragging=true]:border-light-primary data-[dragging=true]:bg-light-primary-container/40 dark:border-dark-outline-variant dark:bg-dark-surface dark:data-[dragging=true]:border-dark-primary dark:data-[dragging=true]:bg-dark-primary-container/40 ${
+        disabled ? "cursor-not-allowed opacity-60" : ""
+      }`}
     >
       <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded bg-light-surface-container-high text-light-primary dark:bg-dark-surface-container-high dark:text-dark-primary">
         <Icon name="upload_file" size={20} />
@@ -65,7 +48,11 @@ export default function DocUpload({ onFile, disabled = false }: { onFile: (file:
         <p className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">拖拽 PDF / Markdown / TXT 至此，或选择本地文件</p>
         <p className="mt-0.5 font-label text-label-sm text-light-outline dark:text-dark-outline">流水线：上传 → 解析 → Embedding → Ready</p>
       </div>
-      <UploadButton onFile={onFile} disabled={disabled} label="选择文件" />
-    </div>
+      {/* 视觉按钮：整块区域已是唯一交互入口，此处不再嵌套可交互控件 */}
+      <span className="pointer-events-none inline-flex items-center gap-1.5 rounded border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface dark:border-dark-outline-variant dark:text-dark-on-surface">
+        <Icon name="upload_file" size={16} />
+        选择文件
+      </span>
+    </FileDrop>
   );
 }

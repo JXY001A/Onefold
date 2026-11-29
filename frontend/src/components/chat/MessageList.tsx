@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ChatMessage } from "../../lib/chat";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import BrandMark from "../layout/BrandMark";
 import MessageItem from "./MessageItem";
@@ -46,15 +47,15 @@ export default function MessageList({ messages, status, error, onPick, focus = f
             </p>
             <div className="mt-gutter-sm flex w-full max-w-[520px] flex-col gap-gutter-sm">
               {EXAMPLES.map((q) => (
-                <button
+                <Button
                   key={q}
-                  type="button"
+                  variant="secondary"
                   onClick={() => onPick?.(q)}
-                  className="flex items-center gap-gutter-sm rounded border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm text-left font-body text-body-sm text-light-on-surface-variant transition-colors duration-state-change hover:border-light-primary hover:text-light-on-surface dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface-variant dark:hover:border-dark-primary dark:hover:text-dark-on-surface"
+                  className="!h-auto w-full !justify-start whitespace-normal px-gutter-md py-gutter-sm text-left font-body text-body-sm text-light-on-surface-variant hover:border-light-primary hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:border-dark-primary dark:hover:text-dark-on-surface"
                 >
-                  <Icon name="arrow_forward" size={15} className="text-light-primary dark:text-dark-primary" />
+                  <Icon name="arrow_forward" size={15} className="shrink-0 text-light-primary dark:text-dark-primary" />
                   {q}
-                </button>
+                </Button>
               ))}
             </div>
           </div>

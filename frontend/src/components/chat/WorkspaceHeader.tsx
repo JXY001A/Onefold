@@ -1,3 +1,4 @@
+import { Toggle } from "@radix-ui/react-toggle";
 import { useWorkspace } from "../../store/workspace";
 import Icon from "../ui/Icon";
 
@@ -70,24 +71,44 @@ export default function WorkspaceHeader() {
         <div className="flex shrink-0 items-center gap-gutter-sm">
           {variant === "focus" ? (
             <>
-              <button type="button" onClick={() => setFocusMode(false)} title="退出专注模式" className="inline-flex items-center px-2 py-1.5 font-label text-label-sm text-light-outline hover:text-light-on-surface dark:text-dark-outline dark:hover:text-dark-on-surface">
+              <Toggle
+                pressed
+                onPressedChange={() => setFocusMode(false)}
+                title="退出专注模式"
+                className="inline-flex items-center px-2 py-1.5 font-label text-label-sm text-light-outline hover:text-light-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:text-dark-outline dark:hover:text-dark-on-surface dark:focus-visible:outline-dark-primary"
+              >
                 退出专注
-              </button>
-              <button type="button" className={btnPanel} onClick={toggleInspector} title="来源检查器">
+              </Toggle>
+              <Toggle
+                pressed={inspectorOpen}
+                onPressedChange={() => toggleInspector()}
+                className={`${btnPanel} data-[state=on]:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary`}
+                title="来源检查器"
+              >
                 <Icon name="dock_to_left" size={15} className="text-light-primary dark:text-dark-primary" />
                 展开来源
-              </button>
+              </Toggle>
             </>
           ) : (
             <>
-              <button type="button" className={btnSurface} onClick={() => setFocusMode(true)} title="专注阅读模式">
+              <Toggle
+                pressed={focusMode}
+                onPressedChange={(next) => setFocusMode(next)}
+                className={`${btnSurface} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary`}
+                title="专注阅读模式"
+              >
                 <Icon name="menu_book" size={15} />
                 专注阅读
-              </button>
-              <button type="button" className={btnPanel} onClick={toggleInspector} title="来源检查器">
+              </Toggle>
+              <Toggle
+                pressed={inspectorOpen}
+                onPressedChange={() => toggleInspector()}
+                className={`${btnPanel} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary`}
+                title="来源检查器"
+              >
                 <Icon name="dock_to_left" size={15} className="text-light-primary dark:text-dark-primary" />
                 上下文面板
-              </button>
+              </Toggle>
             </>
           )}
         </div>

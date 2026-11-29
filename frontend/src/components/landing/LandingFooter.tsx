@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
+import type { Me } from "../../lib/auth";
 
-/** 落地页页脚（设计稿第 5 屏）。 */
-export default function LandingFooter() {
+/** 落地页页脚（设计稿第 5 屏）；登录后隐藏「登录」入口。 */
+export default function LandingFooter({ user }: { user: Me | null }) {
   return (
     <footer className="w-full border-t border-white/[0.06] bg-cosmic-bg">
       <div className="mx-auto flex max-w-[1320px] flex-col items-start justify-between gap-6 px-6 py-10 sm:flex-row sm:items-center lg:px-12">
@@ -26,12 +27,14 @@ export default function LandingFooter() {
           >
             工作空间
           </a>
-          <Link
-            to="/login"
-            className="text-[13px] text-cosmic-secondary transition-colors hover:text-cosmic-text"
-          >
-            登录
-          </Link>
+          {!user && (
+            <Link
+              to="/login"
+              className="text-[13px] text-cosmic-secondary transition-colors hover:text-cosmic-text"
+            >
+              登录
+            </Link>
+          )}
         </div>
       </div>
     </footer>

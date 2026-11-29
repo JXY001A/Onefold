@@ -7,6 +7,7 @@ import MemoryListItem from "../components/memory/MemoryListItem";
 import MemoryStats, { type MemoryStatsData } from "../components/memory/MemoryStats";
 import MemoryToolbar, { type MemoryFilters } from "../components/memory/MemoryToolbar";
 import "../components/memory/memory.css";
+import Button from "../components/ui/button";
 import Icon from "../components/ui/Icon";
 import { useMemory } from "../hooks/useMemory";
 import type { MemoryItem } from "../lib/memory";
@@ -116,9 +117,9 @@ export default function Memory() {
                 全局记忆已关闭。所有记忆暂时不参与后续 AI 对话，各条记忆原本的启用状态已保留。
               </p>
             </div>
-            <button type="button" onClick={toggle} className="shrink-0 font-label text-label-md text-dark-primary hover:underline">
+            <Button variant="text" size="sm" className="shrink-0 font-label text-label-md text-light-primary dark:text-dark-primary" onClick={toggle}>
               重新开启
-            </button>
+            </Button>
           </div>
         )}
 

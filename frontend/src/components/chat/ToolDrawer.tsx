@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import type { ToolRun } from "../../lib/chat";
 import { clip, toolLabel, toolTarget } from "../../lib/tools";
 import Icon from "../ui/Icon";
@@ -46,37 +46,33 @@ function Group({ tool }: { tool: ToolRun }) {
   );
 }
 
-/** 右侧抽屉：列出本轮所有搜索与抓取的链接和简介。 */
+/** 右侧抽屉：列出本轮所有搜索与抓取的链接和简介（Radix Dialog：Esc/遮罩关闭、焦点圈禁、滚动锁）。 */
 export default function ToolDrawer({ tools, onClose }: { tools: ToolRun[]; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <aside className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-light-outline-variant bg-light-surface shadow-2xl dark:border-dark-outline-variant dark:bg-dark-surface">
-        <header className="flex items-center justify-between border-b border-light-outline-variant px-gutter-md py-gutter-sm dark:border-dark-outline-variant">
-          <h2 className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">搜索与抓取</h2>
-          <button type="button" onClick={onClose} aria-label="关闭" className="rounded p-1 text-light-on-surface-variant hover:bg-light-surface-container-high dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high">
-            <Icon name="close" size={18} />
-          </button>
-        </header>
-        <div className="flex-1 space-y-5 overflow-y-auto px-gutter-md py-gutter-md">
-          {tools.map((t) => (
-            <Group key={t.id} tool={t} />
-          ))}
-        </div>
-      </aside>
-    </div>
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-overlay-in" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-light-outline-variant bg-light-surface shadow-2xl focus:outline-none data-[state=open]:animate-drawer-in dark:border-dark-outline-variant dark:bg-dark-surface"
+        >
+          <header className="flex items-center justify-between border-b border-light-outline-variant px-gutter-md py-gutter-sm dark:border-dark-outline-variant">
+            <Dialog.Title className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+              搜索与抓取
+            </Dialog.Title>
+            <Dialog.Close asChild>
+              <button type="button" aria-label="关闭" className="rounded p-1 text-light-on-surface-variant hover:bg-light-surface-container-high dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high">
+                <Icon name="close" size={18} />
+              </button>
+            </Dialog.Close>
+          </header>
+          <div className="flex-1 space-y-5 overflow-y-auto px-gutter-md py-gutter-md">
+            {tools.map((t) => (
+              <Group key={t.id} tool={t} />
+            ))}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

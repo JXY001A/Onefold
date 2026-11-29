@@ -1,8 +1,19 @@
 import { Link } from "react-router-dom";
+import { ROLE_LABEL } from "../../lib/roles";
+import type { Me } from "../../lib/auth";
 import NeuralCanvas from "./NeuralCanvas";
 
-/** Hero 区块：左文案 + 双 CTA / 右侧三维神经网络宇宙（设计稿第 1 屏，整屏占满）。 */
-export default function HeroSection() {
+type Props = {
+  /** 已登录用户；null 表示游客/未登录 */
+  user: Me | null;
+  /** 首次身份加载中：CTA 区先占位，避免闪现游客按钮 */
+  authLoading: boolean;
+};
+
+const displayName = (user: Me) => user.username || user.email || "研究员";
+
+/** Hero 区块：左文案 + CTA（登录态显示欢迎信息与单一「进入工作台」）/ 右侧三维神经网络宇宙。 */
+export default function HeroSection({ user, authLoading }: Props) {
   return (
     <section
       data-landing-section
@@ -32,6 +43,27 @@ export default function HeroSection() {
               Onefold 是一个属于个人的 AI 技术实验空间。探索模型与智能体，连接工具与知识，让研究、实验和创造在同一个空间发生。
             </p>
 
+            {authLoading ? (
+              <div className="min-h-[100px] w-full pt-2" aria-hidden="true" />
+            ) : user ? (
+              <div className="flex w-full flex-col items-start gap-2 pt-2">
+                <p className="text-[15px] leading-[1.7] text-cosmic-secondary">
+                  欢迎回来，
+                  <span className="font-medium text-cosmic-text">{displayName(user)}</span>
+                  <span className="text-cosmic-muted"> · {ROLE_LABEL[user.role]}</span>
+                </p>
+                {user.email && <span className="font-mono text-[12px] text-cosmic-muted">{user.email}</span>}
+                <Link
+                  to="/chat"
+                  className="btn-cosmic-primary mt-2 inline-flex h-12 w-full min-w-[184px] items-center justify-center gap-2 rounded-lg px-6 text-[15px] font-medium text-white sm:w-auto"
+                >
+                  <span>进入工作台</span>
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </Link>
+              </div>
+            ) : (
             <div className="flex w-full flex-col items-stretch gap-4 pt-2 sm:flex-row sm:items-start">
               <div className="flex flex-col items-start gap-2">
                 <Link
@@ -58,6 +90,7 @@ export default function HeroSection() {
                 </span>
               </div>
             </div>
+            )}
           </div>
 
           {/* 右列（约 55%）：体积光晕 + 画布 */}

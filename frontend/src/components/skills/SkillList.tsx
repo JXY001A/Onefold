@@ -1,5 +1,7 @@
 import type { Skill } from "../../lib/skills";
 import { Badge, EmptyText } from "../ui/kit";
+import SelectableRow from "../ui/selectable-row";
+import Switch from "../ui/switch";
 
 type Props = {
   skills: Skill[];
@@ -18,18 +20,11 @@ export default function SkillList({ skills, selectedId, busyId, onSelect, onTogg
       {skills.map((s) => {
         const active = s.id === selectedId;
         return (
-          <div
+          <SelectableRow
             key={s.id}
-            role="button"
-            tabIndex={0}
-            onClick={() => onSelect(s.id)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onSelect(s.id);
-              }
-            }}
-            className={`flex cursor-pointer flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant px-gutter-md py-gutter-md last:border-0 dark:border-dark-outline-variant ${
+            selected={active}
+            onSelect={() => onSelect(s.id)}
+            className={`flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant px-gutter-md py-gutter-md last:border-0 dark:border-dark-outline-variant ${
               active ? "bg-light-surface-container dark:bg-dark-surface-container" : "hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"
             }`}
           >
@@ -42,28 +37,17 @@ export default function SkillList({ skills, selectedId, busyId, onSelect, onTogg
               <span className={`font-label text-label-sm ${s.enabled ? "text-light-primary dark:text-dark-primary" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>
                 {s.enabled ? "已启用" : "已停用"}
               </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={s.enabled}
-                aria-label={`${s.enabled ? "停用" : "启用"} ${s.name}`}
-                disabled={busyId === s.id}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggle(s);
-                }}
-                className={`flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-state-change disabled:opacity-40 ${
-                  s.enabled ? "bg-light-primary dark:bg-dark-primary" : "bg-light-surface-container-highest dark:bg-dark-surface-container-highest"
-                }`}
-              >
-                <span
-                  className={`h-4 w-4 rounded-full bg-light-surface transition-transform duration-state-change dark:bg-dark-surface ${
-                    s.enabled ? "translate-x-4" : "translate-x-0"
-                  }`}
+              <span onClick={(e) => e.stopPropagation()}>
+                <Switch
+                  checked={s.enabled}
+                  onCheckedChange={() => onToggle(s)}
+                  label={`${s.enabled ? "停用" : "启用"} ${s.name}`}
+                  tone="primary"
+                  disabled={busyId === s.id}
                 />
-              </button>
+              </span>
             </div>
-          </div>
+          </SelectableRow>
         );
       })}
     </div>

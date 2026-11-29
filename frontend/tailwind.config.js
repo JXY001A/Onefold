@@ -109,6 +109,25 @@ export default {
       },
       transitionDuration: { "state-change": "120ms" },
       transitionTimingFunction: { "state-change": "ease-out" },
+      // 弹层/菜单的统一开合动画（Radix data-state 驱动；集中管理禁止页面散写 keyframes）
+      keyframes: {
+        "overlay-in": { from: { opacity: "0" }, to: { opacity: "1" } },
+        "modal-in": {
+          from: { opacity: "0", transform: "translate(-50%, -48%) scale(0.98)" },
+          to: { opacity: "1", transform: "translate(-50%, -50%) scale(1)" },
+        },
+        "menu-in": { from: { opacity: "0" }, to: { opacity: "1" } },
+        "drawer-in": {
+          from: { transform: "translateX(24px)", opacity: "0.6" },
+          to: { transform: "translateX(0)", opacity: "1" },
+        },
+      },
+      animation: {
+        "overlay-in": "overlay-in 120ms ease-out",
+        "modal-in": "modal-in 150ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "menu-in": "menu-in 90ms ease-out",
+        "drawer-in": "drawer-in 160ms cubic-bezier(0.22, 1, 0.36, 1)",
+      },
     },
   },
   plugins: [],

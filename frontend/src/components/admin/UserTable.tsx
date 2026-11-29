@@ -1,6 +1,7 @@
 import { formatDate, type AdminUser } from "../../lib/admin";
 import { ROLE_LABEL } from "../../lib/roles";
-import { ActionLink, Badge, EmptyText } from "../ui/kit";
+import Button from "../ui/button";
+import { Badge, EmptyText } from "../ui/kit";
 import { TableShell, Td, Th, THead } from "../ui/table";
 
 type Props = {
@@ -19,21 +20,28 @@ function UserActions({ user, canManage, busy, onRole, onStatus }: { user: AdminU
   }
   return (
     <div className="flex items-center justify-end gap-gutter-md">
-      <button
-        type="button"
+      <Button
+        variant="text"
+        size="xs"
         disabled={busy}
         onClick={() => onRole(user.id, user.role === "admin" ? "member" : "admin")}
-        className="font-label text-label-sm text-light-on-primary-container underline underline-offset-2 disabled:opacity-40 dark:text-dark-primary"
+        className="font-label text-label-sm text-light-on-primary-container underline underline-offset-2 dark:text-dark-primary"
       >
         {user.role === "admin" ? "撤销管理员" : "设为管理员"}
-      </button>
-      <ActionLink
+      </Button>
+      <Button
+        variant="text"
+        size="xs"
         disabled={busy}
-        tone={user.status === "active" ? "danger" : "primary"}
         onClick={() => onStatus(user.id, user.status === "active" ? "disabled" : "active")}
+        className={
+          user.status === "active"
+            ? "font-label text-label-sm text-light-error underline underline-offset-2 dark:text-dark-error"
+            : "font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
+        }
       >
         {user.status === "active" ? "停用" : "启用"}
-      </ActionLink>
+      </Button>
     </div>
   );
 }

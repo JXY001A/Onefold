@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { login, type Me } from "../../lib/auth";
-import { Field, PrimaryButton, TextInput } from "../ui/form";
+import Button from "../ui/button";
+import { Field, TextInput } from "../ui/form";
 
 type Props = {
   onDone: (me: Me) => void;
@@ -38,9 +39,9 @@ export default function LoginForm({ onDone, defaultAccount = "" }: Props) {
         <TextInput value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="输入密码" autoComplete="current-password" />
       </Field>
       {error && <p className="font-body text-body-sm text-light-error dark:text-dark-error">{error}</p>}
-      <PrimaryButton type="submit" disabled={busy || !account.trim() || password.length < 8} className="w-full">
+      <Button type="submit" disabled={busy || !account.trim() || password.length < 8} className="w-full">
         {busy ? "登录中…" : "登录"}
-      </PrimaryButton>
+      </Button>
     </form>
   );
 }

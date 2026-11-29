@@ -1,5 +1,6 @@
 import type { Doc } from "../../lib/documents";
-import { ActionLink, EmptyText } from "../ui/kit";
+import Button from "../ui/button";
+import { EmptyText } from "../ui/kit";
 import { TableShell, Td, Th, THead } from "../ui/table";
 
 type Props = {
@@ -44,10 +45,10 @@ export default function DocTable({ docs, scope, isAdmin, onDelete, onCollect, on
             <Td className="font-mono text-mono-sm tabular-nums">{Math.round(doc.size / 1024)} KB</Td>
             <Td className="text-right">
               <div className="flex justify-end gap-gutter-sm">
-                {doc.status === "failed" && (scope === "personal" || isAdmin) && <ActionLink tone="warning" onClick={() => onRetry(doc)}>重试</ActionLink>}
-                {scope === "personal" && isAdmin && doc.status === "ready" && <ActionLink tone="primary" onClick={() => onPublish(doc.id)}>发布到公共</ActionLink>}
-                {scope === "personal" && doc.kind === "temp" && <ActionLink onClick={() => onCollect(doc.id)}>收藏</ActionLink>}
-                {(scope === "personal" || isAdmin) && <ActionLink tone="danger" onClick={() => onDelete(doc)}>删除</ActionLink>}
+                {doc.status === "failed" && (scope === "personal" || isAdmin) && <Button variant="text" size="xs" className="text-light-warning underline underline-offset-2 dark:text-dark-warning" onClick={() => onRetry(doc)}>重试</Button>}
+                {scope === "personal" && isAdmin && doc.status === "ready" && <Button variant="text" size="xs" className="text-light-primary underline underline-offset-2 dark:text-dark-primary" onClick={() => onPublish(doc.id)}>发布到公共</Button>}
+                {scope === "personal" && doc.kind === "temp" && <Button variant="text" size="xs" className="text-light-on-surface-variant underline underline-offset-2 dark:text-dark-on-surface-variant" onClick={() => onCollect(doc.id)}>收藏</Button>}
+                {(scope === "personal" || isAdmin) && <Button variant="text" size="xs" className="text-light-error underline underline-offset-2 dark:text-dark-error" onClick={() => onDelete(doc)}>删除</Button>}
               </div>
             </Td>
           </tr>

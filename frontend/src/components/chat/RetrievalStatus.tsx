@@ -1,5 +1,6 @@
 import type { ToolRun } from "../../lib/chat";
 import { clip, hitCount, toolLabel, toolTarget } from "../../lib/tools";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
 
 type Props = {
@@ -38,9 +39,14 @@ export default function RetrievalStatus({ tools, onOpenDetails }: Props) {
           </div>
         ))}
         {onOpenDetails && (
-          <button type="button" onClick={onOpenDetails} className="justify-self-start font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary">
+          <Button
+            variant="text"
+            size="xs"
+            onClick={onOpenDetails}
+            className="justify-self-start font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
+          >
             查看抓取详情
-          </button>
+          </Button>
         )}
       </div>
     </details>
