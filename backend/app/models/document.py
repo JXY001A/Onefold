@@ -48,6 +48,9 @@ class Document(Base):
         # 文档列表和检索都按 owner + kind + status 过滤
         Index("ix_documents_owner_kind_status", "owner_key", "kind", "status"),
         Index("ix_documents_kb_status", "kb_id", "status"),
+        # 游客日限：按 owner / 来源 IP + 创建时间计数
+        Index("ix_documents_owner_created", "owner_key", "created_at"),
+        Index("ix_documents_source_created", "source_ip", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -69,6 +72,8 @@ class Document(Base):
     content_hash: Mapped[str | None] = mapped_column(String(64))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # 上传来源 IP：游客日限兜底，不作为归属依据
+    source_ip: Mapped[str | None] = mapped_column(String(64))
 
 
 class Chunk(Base):

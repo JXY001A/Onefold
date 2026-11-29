@@ -24,6 +24,8 @@ class Principal:
     id: str
     # 有效角色：游客固定为 guest，登录用户取自 users.role
     role: str = Role.GUEST
+    # 登录用户注册时间；新账号首日额度需要，游客为 None
+    created_at: datetime | None = None
 
     # @property 是 Python 内置装饰器：作用是把方法包装成「属性」——调用时不写括号,看起来就像在读取一个数据字段,实际上背后执行的是方法。
     @property
@@ -76,7 +78,7 @@ def current_principal(
             and int(issued_at) < as_utc(user.password_changed_at).timestamp()
         ):
             raise HTTPException(401, "密码已修改，请重新登录")
-        return Principal(OwnerKind.USER, user.id, user.role)
+        return Principal(OwnerKind.USER, user.id, user.role, user.created_at)
 
     # 访客身份只认 Cookie + 数据库记录；客户端无法伪造一个不存在的 id
     guest_id = request.cookies.get("guest_id")

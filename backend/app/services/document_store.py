@@ -63,6 +63,7 @@ def create_document(
     mime: str | None,
     expires_at,
     kind: str = "temp",
+    source_ip: str | None = None,
 ) -> Document:
     """保存元数据并入队；原始文件已由 API 写入磁盘。"""
     doc = Document(
@@ -78,6 +79,7 @@ def create_document(
         kind=kind,
         status="uploaded",
         expires_at=expires_at,
+        source_ip=source_ip,
     )
     db.add(doc)
     db.flush()

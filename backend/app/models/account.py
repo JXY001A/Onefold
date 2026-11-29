@@ -32,6 +32,10 @@ class User(Base):
     """
 
     __tablename__ = "users"
+    __table_args__ = (
+        # 注册 IP 日限：按来源 IP + 创建时间聚合；旧账号 created_ip 为 NULL
+        Index("ix_users_created_ip", "created_ip", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
@@ -41,6 +45,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(16), default=Role.MEMBER)
     status: Mapped[str] = mapped_column(String(16), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # 注册来源 IP：只用于防批量注册，不作为身份依据
+    created_ip: Mapped[str | None] = mapped_column(String(64))
     # 改密时间：比这更早签发的 JWT 一律作废（deps.current_principal 校验 iat）
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

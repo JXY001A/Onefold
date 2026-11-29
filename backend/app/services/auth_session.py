@@ -1,5 +1,6 @@
 """登录态签发与身份载荷组装：JWT Cookie、昵称兜底、客户端 IP、游客配额。"""
 
+import ipaddress
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ import jwt
 from fastapi import Request, Response
 from sqlalchemy.orm import Session
 
+from ..capabilities import capabilities_for_role
 from ..config import settings
 from ..models import User
 from ..roles import OwnerKind, Role
@@ -49,6 +51,7 @@ def user_payload(user: User) -> dict:
         "username": user.username,
         "email": user.email,
         "quota": None,
+        "capabilities": capabilities_for_role(user.role),
     }
 
 
@@ -63,7 +66,21 @@ def guest_quota(role: str, owner_key: str) -> dict | None:
 
 
 def client_ip(request: Request) -> str | None:
-    """取客户端 IP，并去掉 IPv6 映射前缀，便于日志与限流按同一口径聚合。"""
+    """取客户端 IP；生产只经 Caddy 时采信 X-Real-IP，否则看直连地址。
+
+    X-Real-IP 可能被客户端伪造，因此必须受 TRUST_PROXY_HEADERS 开关控制；
+    非法值直接丢弃，回退到 request.client.host。
+    """
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("X-Real-IP")
+        if forwarded:
+            candidate = forwarded.split(",")[0].strip()
+            try:
+                ipaddress.ip_address(candidate)
+            except ValueError:
+                pass
+            else:
+                return candidate.removeprefix("::ffff:")
     host = request.client.host if request.client else None
     return host.removeprefix("::ffff:") if host else None
 

@@ -11,13 +11,13 @@
 
 from uuid import uuid4
 
-from ..config import settings
 from ..services.history import load_history
 from ..services.llm import stream_with_tools
 from ..services.memory import load_memory_context
 from ..rag.retrieve import retrieve
 from . import tools as tool_registry
 from .context import build_messages
+from .spec import RunSpec
 
 BRIEF_MAX = 120
 
@@ -49,49 +49,72 @@ class AgentRuntime:
     async def run(
         self,
         query: str,
+        *,
+        spec: RunSpec,
         run_id: str = "",
         owner_key: str | None = None,
         user_id: str | None = None,
         conversation_id: str | None = None,
         memory_text: str | None = None,
     ):
-        history = load_history(owner_key or "", conversation_id)
+        history = (
+            load_history(owner_key or "", conversation_id)
+            if spec.history_enabled
+            else []
+        )
         # retrieve 目前是空骨架，返回 []；转成 dict 以免往下游传 dataclass
-        chunks = [
-            {
-                "filename": c.filename,
-                "page": c.page,
-                "heading_path": c.heading_path,
-                "kb_id": c.kb_id,
-                "scope": c.scope,
-                "text": c.text,
-            }
-            for c in retrieve(
-                query,
-                owner_key=owner_key or "",
-                conversation_id=conversation_id,
-            )
-        ]
+        chunks = (
+            [
+                {
+                    "filename": c.filename,
+                    "page": c.page,
+                    "heading_path": c.heading_path,
+                    "kb_id": c.kb_id,
+                    "scope": c.scope,
+                    "text": c.text,
+                }
+                for c in retrieve(
+                    query,
+                    owner_key=owner_key or "",
+                    conversation_id=conversation_id,
+                    top_k=spec.retrieval_top_k,
+                )
+            ]
+            if spec.retrieval_enabled
+            else []
+        )
         # 聊天层优先传会话快照；直接调用 Runtime 的旧路径才回退到实时读取
-        if memory_text is None:
+        if not spec.memory_enabled:
+            memory_text = ""
+        elif memory_text is None:
             try:
                 memory_text = load_memory_context(owner_key or "", query)
             except Exception:
                 memory_text = ""
-        messages = build_messages(query, history, rag_chunks=chunks, memory_text=memory_text)
-        # 可用工具
-        tools = tool_registry.available()
+        messages = build_messages(
+            query,
+            history,
+            rag_chunks=chunks,
+            memory_text=memory_text,
+            max_turns=spec.history_turns,
+        )
+        # 可用工具由 Spec 过滤；最后一步不给工具，用来强制收尾
+        tools = tool_registry.specs_for(spec.tools)
         self.messages = messages
         self.transcript = [{"role": "user", "content": query}]
 
-        # 有工具才有循环；最后一步不给工具，用来强制收尾
-        steps = settings.agent_max_steps if tools else 1
+        steps = spec.max_steps if tools else 1
         for step in range(1, steps + 1):
             use_tools = tools if (tools and step < steps) else None
             content = ""
             calls: list[dict] = []
 
-            async for ev in stream_with_tools(messages, use_tools):
+            async for ev in stream_with_tools(
+                messages,
+                use_tools,
+                model=spec.model,
+                temperature=spec.temperature,
+            ):
                 if ev["type"] == "delta":
                     content += ev["content"]
                     yield {"type": "token", "data": {"delta": ev["content"]}}

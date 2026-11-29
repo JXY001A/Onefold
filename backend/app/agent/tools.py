@@ -76,6 +76,14 @@ def available() -> list[dict]:
     return _SPECS if settings.search_enabled else []
 
 
+def specs_for(names: tuple[str, ...] | list[str]) -> list[dict]:
+    """按 RunSpec 生效工具过滤；execute 的 if/elif 分支保持不变。"""
+    if not settings.search_enabled:
+        return []
+    wanted = set(names)
+    return [spec for spec in _SPECS if spec["function"]["name"] in wanted]
+
+
 async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> ToolResult:
     """执行一次工具调用。**永不抛异常**：失败也要转成给模型看的文本。"""
     started = time.monotonic()

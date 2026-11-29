@@ -49,7 +49,12 @@ async def stream_chat(messages: list[dict]):
             yield delta
 
 
-async def stream_with_tools(messages: list[dict], tools: list[dict] | None = None):
+async def stream_with_tools(
+    messages: list[dict],
+    tools: list[dict] | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+):
     """带工具的流式调用，产出两类事件：
 
         {"type": "delta", "content": str}            正文增量
@@ -60,12 +65,16 @@ async def stream_with_tools(messages: list[dict], tools: list[dict] | None = Non
     会拿到半截 JSON。必须按 index 归组、逐段拼接，结束后统一 json.loads。
     """
     client = get_client()
+    extra: dict = {}
+    if temperature is not None:
+        extra["temperature"] = temperature
     stream = await client.chat.completions.create(
-        model=settings.model,
+        model=model or settings.model,
         messages=messages,
         tools=tools or None,
         tool_choice="auto" if tools else None,
         stream=True,
+        **extra,
     )
 
     pending: dict[int, dict] = {}

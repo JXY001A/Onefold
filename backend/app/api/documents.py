@@ -5,13 +5,14 @@ from pathlib import Path
 from shutil import copyfileobj
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
 from ..models import Document
 from ..roles import OwnerKind
+from ..services.auth_session import client_ip
 from ..services.document_store import (
     ALLOWED_SUFFIXES,
     collect_document,
@@ -24,6 +25,7 @@ from ..services.document_store import (
 )
 from ..services.history import conversation_owned_by
 from ..services.knowledge_access import get_or_create_personal_kb
+from ..services.quota import docs_today, docs_today_by_ip
 from .deps import Principal, current_principal
 
 router = APIRouter()
@@ -54,6 +56,7 @@ def _serialize(doc: Document) -> dict:
 
 @router.post("")
 async def upload(
+    request: Request,
     file: UploadFile = File(...),
     conversation_id: str | None = Form(None),
     principal: Principal = Depends(current_principal),
@@ -66,16 +69,32 @@ async def upload(
         raise HTTPException(415, "只支持 PDF / Markdown / DOCX / TXT")
     if conversation_id and not conversation_owned_by(conversation_id, principal.owner_key):
         raise HTTPException(403, "无权访问该会话")
+
+    ip = client_ip(request)
+    is_guest = principal.kind == OwnerKind.GUEST
     if count_owned(db, principal.owner_key) >= _limit(principal):
-        raise HTTPException(403, "文档数量已达上限")
+        raise HTTPException(403, "文档数量已达上限", headers={"X-Onefold-Code": "doc_total_limit"})
+    if is_guest and docs_today(principal.owner_key) >= settings.guest_docs_per_day:
+        raise HTTPException(
+            403,
+            "今日上传数量已用完，请明天再试",
+            headers={"X-Onefold-Code": "guest_doc_daily"},
+        )
+    if is_guest and docs_today_by_ip(ip) >= settings.guest_docs_ip_per_day:
+        raise HTTPException(
+            403,
+            "该网络今日上传次数过多，请明天再试",
+            headers={"X-Onefold-Code": "guest_doc_ip_daily"},
+        )
 
     doc_id = str(uuid4())
     dest = UPLOAD_DIR / f"{doc_id}_{safe_name}"
     try:
         with dest.open("wb") as target:
             copyfileobj(file.file, target)
-        if dest.stat().st_size > settings.max_upload_mb * 1024 * 1024:
-            raise HTTPException(413, f"文件超过 {settings.max_upload_mb} MB")
+        max_mb = settings.guest_max_upload_mb if is_guest else settings.max_upload_mb
+        if dest.stat().st_size > max_mb * 1024 * 1024:
+            raise HTTPException(413, f"文件超过 {max_mb} MB")
         kb = get_or_create_personal_kb(db, principal.owner_key)
         doc = create_document(
             db,
@@ -89,6 +108,7 @@ async def upload(
             size=dest.stat().st_size,
             mime=file.content_type,
             expires_at=datetime.now(timezone.utc) + timedelta(days=TEMP_DAYS),
+            source_ip=ip,
         )
         return _serialize(doc)
     except Exception:

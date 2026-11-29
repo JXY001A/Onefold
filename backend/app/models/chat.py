@@ -47,10 +47,16 @@ class Run(Base):
     __table_args__ = (
         # 会话内单调递增的轮次号；UUID 不适合做范围查询
         Index("uq_runs_conversation_turn", "conversation_id", "turn_no", unique=True),
+        # 同任务历史与 Run Diff：owner + task_hash + 时间，避免跨表 join
+        Index("ix_runs_owner_task_started", "owner_key", "task_hash", "started_at"),
+        # 全站日限与按时间清理
+        Index("ix_runs_started_at", "started_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    # 从 conversations.owner_key 冗余而来，便于配额、Diff 与越权判断少一次 join
+    owner_key: Mapped[str | None] = mapped_column(String(80))
     conversation_id: Mapped[str | None] = mapped_column(String(36), index=True)
     turn_no: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16), default="queued")
@@ -60,6 +66,11 @@ class Run(Base):
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     cost: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text)
+    # 本轮实际生效配置的快照与任务指纹；旧 Run 保持 NULL，读取时降级
+    task_hash: Mapped[str | None] = mapped_column(String(64))
+    spec_preset: Mapped[str | None] = mapped_column(String(32))
+    spec_json: Mapped[str | None] = mapped_column(Text)
+    pricing_version: Mapped[str | None] = mapped_column(String(32))
 
 
 class Message(Base):

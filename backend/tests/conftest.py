@@ -10,6 +10,8 @@ import os
 os.environ["ENV"] = "dev"
 os.environ["SMTP_HOST"] = ""
 os.environ["COOKIE_SECURE"] = "false"
+# 测试共用 TestClient 的来源 IP；注册 IP 日限留给专门用例单独覆盖
+os.environ["REGISTER_IP_DAILY"] = "100"
 
 
 def cleanup_owner(owner_key: str) -> None:

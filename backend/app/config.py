@@ -76,7 +76,8 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-env"
     jwt_ttl_hours: int = 24    # 登录态有效期(小时)
     cookie_secure: bool = False  # Cookie 是否仅走 HTTPS;线上必须为 True
-
+    # 仅当应用只被 Caddy 访问时设为 True；直连 8001 时保持 False，避免伪造 X-Real-IP
+    trust_proxy_headers: bool = False
     # ── 邮件 / 邮箱验证码 ─────────────────────────────────
     # smtp_host 为空即 dev 模式:验证码写日志;仅非 prod 环境才在响应里回传 dev_code。
     # 配好下面几项后自动切真实发信,业务代码不用改。
@@ -96,7 +97,6 @@ class Settings(BaseSettings):
     api_key: str = ""  # 真实密钥只放 .env / 环境变量,严禁硬编码或提交
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-flash"  # 官方主推模型;旧名 deepseek-chat 仍被接受
-
     # ── 工具(联网搜索 / 网页抓取)─────────────────────────
     # search_enabled=False 时不注册任何工具,聊天行为与未接入工具时完全一致(可随时回滚)。
     # Search / Fetch 走 /v1/tools/* 独立接口,与聊天共用同一把 api_key。
@@ -111,7 +111,6 @@ class Settings(BaseSettings):
     # ── Agent 循环 ────────────────────────────────────────
     agent_max_steps: int = 10          # 单轮最多几轮工具循环,防死循环
     agent_tool_timeout_s: int = 15    # 单个工具执行超时(秒)
-
     # ── 嵌入 / 重排（在线 API，不在服务器加载模型）──────────
     embed_provider: str = "openrouter"
     embed_base_url: str = "https://openrouter.ai/api/v1"
@@ -123,7 +122,6 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""      # 与 DeepSeek api_key 分开
     rerank_enabled: bool = False
     rerank_model: str = "mongodb/rerank-3-lite"
-
     # ── RAG / 历史压缩 ──────────────────────────────────────
     rag_enabled: bool = True
     public_kb_guest_read: bool = True    # 访客是否可读公共知识库
@@ -141,19 +139,22 @@ class Settings(BaseSettings):
     history_raw_runs: int = 4          # 最近保留的完整 run 数
     history_compact_tokens: int = 6000 # 超过该 token 触发压缩
     history_summary_max_tokens: int = 800
-
     # ── 并发与队列(详见 api/chat.py 的双层并发控制)──────────
     global_concurrency: int = 8  # 全局信号量名额:同时执行的 AgentRuntime 任务上限
     per_user_concurrency: int = 1  # 单身份并发上限(当前由身份锁实现为串行)
     queue_timeout_s: int = 60  # 排队超时(秒):排队超过该时长直接返回 queue_timeout
-
     # ── 配额 ────────────────────────────────────────────────
     # 游客累计免费轮次(一轮 = 一次提问到回答结束),用完引导注册
     guest_max_rounds: int = 20
-    user_messages_per_day: int = 100  # 登录用户每日消息条数(待接入)
-    guest_docs_max: int = 10           # 访客可上传文档数(待接入)
-    user_docs_max: int = 20           # 登录用户可上传文档数(待接入)
-
+    member_daily_rounds: int = 300      # 登录用户每日轮次上限(自然日,Asia/Shanghai)
+    global_daily_rounds: int = 300      # 全站每日轮次保险丝(所有身份合计)
+    member_first_day_rounds: int = 15   # 新账号注册后 24 小时内的轮次上限
+    register_ip_daily: int = 3          # 同一 IP 每日最多注册账号数
+    guest_docs_per_day: int = 2         # 游客每日上传篇数
+    guest_docs_ip_per_day: int = 6      # 游客同 IP 每日上传篇数(清 Cookie 兜底)
+    guest_max_upload_mb: int = 8        # 游客单文件大小上限(MB)
+    guest_docs_max: int = 10            # 访客可上传文档总量
+    user_docs_max: int = 20             # 登录用户可上传文档总量
     # ── 上下文预算(token)────────────────────────────────────
     # 每段内容的 token 上限,用于组装提示词时给 LLM 的上下文做预算分配。
     context_system: int = 2000    # 系统提示词
@@ -165,7 +166,6 @@ class Settings(BaseSettings):
     # 工具结果预算(字符)：最近 context_full_runs 轮完整回放，更早的压缩成检索摘要
     context_tool_result: int = 6000
     context_full_runs: int = 2
-
     # ── 长期记忆 ──────────────────────────────────────────
     memory_enabled: bool = True          # 总开关；关闭后不入队、不注入
     memory_worker_concurrency: int = 2   # worker 进程内并发提取数

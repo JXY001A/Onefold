@@ -46,6 +46,7 @@ def build_messages(
     rag_chunks: list[dict] | None = None,
     skill_text: str | None = None,
     memory_text: str | None = None,
+    max_turns: int = HISTORY_MAX_TURNS,
 ) -> list[dict]:
     """组上下文：system + skill + 长期记忆 + RAG + 最近对话 + 当前问题。"""
     system = SYSTEM_PROMPT
@@ -63,7 +64,7 @@ def build_messages(
 
     # 历史尽量靠前，保持前缀稳定；RAG 属于动态内容，放在历史之后
     if history:
-        messages.extend(_tail_turns(history))
+        messages.extend(_tail_turns(history, max_turns))
 
     if rag_chunks:
         labels = {"public": "公共知识库", "personal": "个人知识库", "temp": "临时文档"}

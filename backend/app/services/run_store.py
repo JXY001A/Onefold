@@ -9,7 +9,7 @@ from uuid import uuid4
 from sqlalchemy import func, select
 
 from ..db import SessionLocal
-from ..models import Message, Run, now
+from ..models import Conversation, Message, Run, now
 
 
 def save_transcript(run_id: str, messages: list[dict]) -> None:
@@ -43,11 +43,24 @@ def save_transcript(run_id: str, messages: list[dict]) -> None:
         db.close()
 
 
-def create_run(user_id: str | None, conversation_id: str | None) -> str:
+def create_run(
+    user_id: str | None,
+    conversation_id: str | None,
+    *,
+    owner_key: str | None = None,
+    task_hash: str | None = None,
+    spec_preset: str | None = None,
+    spec_json: str | None = None,
+) -> str:
     """开始一轮对话：先建 run 记录，后续消息都挂在这个 run 下。返回 run_id。"""
     run_id = str(uuid4())
     db = SessionLocal()
     try:
+        # 老调用方没传 owner_key 时，从会话回退；新调用方应显式传入
+        if owner_key is None and conversation_id:
+            owner_key = db.scalar(
+                select(Conversation.owner_key).where(Conversation.id == conversation_id)
+            )
         # 会话内轮次号：UUID 不适合做范围查询，turn_no 才是稳定排序依据
         last_turn = (
             db.scalar(
@@ -62,10 +75,14 @@ def create_run(user_id: str | None, conversation_id: str | None) -> str:
             Run(
                 id=run_id,
                 user_id=user_id,
+                owner_key=owner_key,
                 conversation_id=conversation_id,
                 turn_no=int(last_turn or 0) + 1,
                 status="running",
                 started_at=now(),
+                task_hash=task_hash,
+                spec_preset=spec_preset,
+                spec_json=spec_json,
             )
         )
         db.commit()

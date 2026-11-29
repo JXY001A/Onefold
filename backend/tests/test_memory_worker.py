@@ -1,6 +1,7 @@
 """记忆提取 worker：任务队列抢单、模型返回结构兼容、schema 修复重试、证据校验后落库。"""
 
 import threading
+from datetime import timedelta
 from uuid import uuid4
 
 from sqlalchemy.exc import OperationalError
@@ -28,7 +29,8 @@ def test_claim_and_finish_job():
                     run_id=job_id,
                     status="pending",
                     priority=0,
-                    run_after=now(),
+                    # 用过去时间，避免应用与数据库时钟有几毫秒偏差时本轮抢不到
+                    run_after=now() - timedelta(seconds=1),
                     created_at=now(),
                 )
             )
@@ -150,13 +152,11 @@ def test_worker_process_job_with_mocked_llm(monkeypatch):
 
 def test_memory_loop_survives_db_failure(monkeypatch):
     """领取任务时的数据库异常（如 pg AdminShutdown）不能让 worker 线程退出。
-
     2026-11-28 线上事故：claim 在 try 之外，DB 重启把两个线程打死，
     进程因心跳线程仍在而被误判健康，任务永久停摆。此测试锁定该行为。
     """
     calls = {"n": 0}
     stop = threading.Event()
-
     def flaky_claim(worker_id: str):
         calls["n"] += 1
         if calls["n"] == 1:
@@ -168,7 +168,6 @@ def test_memory_loop_survives_db_failure(monkeypatch):
 
     monkeypatch.setattr(worker, "claim_memory_job", flaky_claim)
     monkeypatch.setattr(worker, "RETRY_WAIT_S", 0.01, raising=False)
-
     thread = threading.Thread(target=worker.worker_loop, args=("test-loop", stop), daemon=True)
     thread.start()
     thread.join(timeout=3)
@@ -181,7 +180,6 @@ def test_index_loop_survives_db_failure(monkeypatch):
     """索引 worker 的轮询循环同样必须容忍数据库异常。"""
     calls = {"n": 0}
     stop = threading.Event()
-
     def flaky_claim():
         calls["n"] += 1
         if calls["n"] == 1:
@@ -194,7 +192,6 @@ def test_index_loop_survives_db_failure(monkeypatch):
     monkeypatch.setattr(index_worker, "cleanup_expired_documents", lambda: None)
     monkeypatch.setattr(index_worker, "claim_document_job", flaky_claim)
     monkeypatch.setattr(index_worker, "RETRY_WAIT_S", 0.01, raising=False)
-
     thread = threading.Thread(target=index_worker.worker_loop, args=("test-loop", stop), daemon=True)
     thread.start()
     thread.join(timeout=3)

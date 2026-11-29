@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
+from ..capabilities import capabilities_for
 from ..config import settings
 from ..db import get_db
 from ..models import User
@@ -26,6 +27,7 @@ from ..services.auth_session import (
     user_payload,
 )
 from ..services.email_codes import InvalidCode, TooManyRequests
+from ..services.quota import registrations_today_by_ip
 from .auth_schemas import EmailIn, LoginIn, RegisterIn, ResetIn
 from .deps import Principal, current_principal
 
@@ -84,6 +86,14 @@ def register(
     except InvalidCode as exc:
         raise HTTPException(400, str(exc)) from exc
 
+    ip = client_ip(request)
+    if registrations_today_by_ip(ip) >= settings.register_ip_daily:
+        raise HTTPException(
+            429,
+            "该网络今日注册次数过多，请明天再试",
+            headers={"X-Onefold-Code": "register_ip_limit"},
+        )
+
     user = User(
         id=str(uuid4()),
         username=unique_username(db, body.username or body.email.split("@")[0]),
@@ -91,6 +101,7 @@ def register(
         password_hash=_pwd.hash(body.password),
         role=Role.MEMBER,
         status="active",
+        created_ip=ip,
     )
     db.add(user)
     db.flush()  # 先拿到 user.id，迁移访客数据时要用它拼 user:<id>
@@ -163,6 +174,7 @@ def me(
             "username": None,
             "email": None,
             "quota": guest_quota(principal.role, principal.owner_key),
+            "capabilities": capabilities_for(principal),
         }
 
     user = db.get(User, principal.id)
