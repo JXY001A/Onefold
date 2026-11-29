@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { resetPassword } from "../../lib/auth";
-import { Field, PrimaryButton, TextInput } from "../ui/form";
+import Button from "../ui/button";
+import { Field, TextInput } from "../ui/form";
 import { EmptyText } from "../ui/kit";
 import CodeField from "./CodeField";
 
@@ -40,9 +41,9 @@ export default function ResetForm({ onDone }: Props) {
         <TextInput value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="至少 8 位" autoComplete="new-password" />
       </Field>
       {error && <p className="font-body text-body-sm text-light-error dark:text-dark-error">{error}</p>}
-      <PrimaryButton type="submit" disabled={busy || code.length !== 6 || password.length < 8} className="w-full">
+      <Button type="submit" disabled={busy || code.length !== 6 || password.length < 8} className="w-full">
         {busy ? "提交中…" : "重置密码"}
-      </PrimaryButton>
+      </Button>
     </form>
   );
 }

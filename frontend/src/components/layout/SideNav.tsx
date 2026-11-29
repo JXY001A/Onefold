@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { canUseAdmin } from "../../lib/roles";
 import { visibleNav } from "../../lib/nav";
 import { useWorkspace } from "../../store/workspace";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import Soon from "../ui/Soon";
 import BrandMark from "./BrandMark";
@@ -48,33 +49,32 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
             <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Onefold</p>
             {!compact && <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">研究工作区</p>}
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={toggleNav}
             aria-label="收起导航"
             title="收起导航"
-            className="hidden h-7 w-7 items-center justify-center rounded-sm text-light-outline hover:bg-light-surface-container-high dark:text-dark-outline dark:hover:bg-dark-surface-container-high lg:inline-flex"
+            className="hidden text-light-outline dark:text-dark-outline lg:inline-flex"
           >
             <Icon name="dock_to_right" size={16} />
-          </button>
+          </Button>
         </div>
 
         {/* 新建研究 + 快速检索 */}
         <div className="flex flex-col gap-1">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             onClick={newResearch}
             disabled={running}
-            className={`flex w-full items-center rounded border border-light-outline-variant bg-light-surface px-2 py-2 font-label text-label-md text-light-on-surface transition-colors duration-state-change hover:bg-light-surface-container-high disabled:opacity-50 dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high ${
-              compact ? "justify-start gap-2" : "justify-between gap-1"
-            }`}
+            className={`!h-auto w-full !px-2 py-2 ${compact ? "!justify-start gap-2" : "!justify-between gap-1"}`}
           >
             <span className="flex items-center gap-2">
               <Icon name="add" size={16} className="text-light-primary dark:text-dark-primary" />
               新建研究
             </span>
             {!compact && <span className="font-mono text-mono-sm text-light-outline dark:text-dark-outline">⌘N</span>}
-          </button>
+          </Button>
 
           <Soon tip="快速检索随后开放" className="w-full">
             <span className="flex w-full items-center gap-2 rounded px-2 py-1.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">

@@ -3,7 +3,9 @@ import type { MemoryItem } from "../../lib/memory";
 import { bucketOf } from "../../lib/memoryCategories";
 import { kindLabel, memoryDateTime } from "../../lib/memoryDisplay";
 import { mockCitations, mockLastCitedAt } from "../../lib/memoryMock";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
+import Switch from "../ui/switch";
 
 /** mock 字段的「示例」微标（口径：仅字段微标，不占页面级空间）。 */
 function MockTag() {
@@ -79,25 +81,13 @@ export default function MemoryListItem({
             {effectiveActive ? "已激活" : "已停用"}
             {!effectiveActive && <MockTag />}
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={effectiveActive}
-            aria-label="切换单条记忆激活状态"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleActive();
-            }}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-state-change ${
-              effectiveActive ? "bg-dark-success" : "bg-dark-surface-container-highest"
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-3.5 w-3.5 rounded-full transition-transform duration-state-change ${
-                effectiveActive ? "translate-x-[18px] bg-dark-on-success" : "translate-x-[3px] bg-dark-on-surface-variant"
-              }`}
+          <span onClick={(e) => e.stopPropagation()}>
+            <Switch
+              checked={effectiveActive}
+              onCheckedChange={() => onToggleActive()}
+              label="切换单条记忆激活状态"
             />
-          </button>
+          </span>
         </div>
       </div>
 
@@ -122,26 +112,27 @@ export default function MemoryListItem({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-gutter-sm">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={(e) => {
               e.stopPropagation();
               onEdit();
             }}
-            className="rounded-sm px-2 py-0.5 font-label text-label-sm text-dark-on-surface-variant transition-colors hover:bg-dark-surface-container-high hover:text-dark-on-surface"
           >
             编辑
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="text-light-error dark:text-dark-error"
             onClick={(e) => {
               e.stopPropagation();
               onDelete();
             }}
-            className="rounded-sm px-2 py-0.5 font-label text-label-sm text-dark-error transition-colors hover:bg-dark-surface-container-high"
           >
             删除
-          </button>
+          </Button>
         </div>
       </div>
     </article>

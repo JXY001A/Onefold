@@ -1,3 +1,5 @@
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
 
 type Props = {
@@ -8,44 +10,42 @@ type Props = {
   onConfirm: () => void;
 };
 
-/** 删除单条 / 清空全部的确认弹窗（设计稿第 5 层）。 */
+/** 删除单条 / 清空全部的确认弹窗（Radix AlertDialog：确认类语义）。
+ * 视觉与设计稿一致；Esc 关闭、点遮罩关闭、焦点圈禁、aria 朗读由无头层保证。 */
 export default function MemoryConfirmModal({ title, desc, confirmText, onCancel, onConfirm }: Props) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-dark-background/80 px-gutter-md"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="memory-confirm-title"
-    >
-      <div className="flex w-full max-w-[440px] flex-col gap-gutter-md rounded-lg border border-dark-outline-variant bg-dark-surface p-gutter-lg">
-        <div className="flex items-start gap-gutter-sm">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-dark-surface-container text-dark-error">
-            <Icon name="warning" size={20} />
-          </span>
-          <div className="flex flex-col gap-gutter-xs">
-            <h3 id="memory-confirm-title" className="font-headline text-headline-md text-dark-on-surface">
-              {title}
-            </h3>
-            <p className="font-body text-body-sm text-dark-on-surface-variant">{desc}</p>
+    <AlertDialog.Root open onOpenChange={(open) => !open && onCancel()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-dark-background/80 data-[state=open]:animate-overlay-in" />
+        <AlertDialog.Content
+          onEscapeKeyDown={(e) => {
+            e.preventDefault();
+            onCancel();
+          }}
+          className="fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-32px)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 flex-col gap-gutter-md rounded-lg border border-dark-outline-variant bg-dark-surface p-gutter-lg focus:outline-none data-[state=open]:animate-modal-in">
+          <div className="flex items-start gap-gutter-sm">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-dark-surface-container text-dark-error">
+              <Icon name="warning" size={20} />
+            </span>
+            <div className="flex flex-col gap-gutter-xs">
+              <AlertDialog.Title className="font-headline text-headline-md text-dark-on-surface">{title}</AlertDialog.Title>
+              <AlertDialog.Description className="font-body text-body-sm text-dark-on-surface-variant">{desc}</AlertDialog.Description>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded bg-dark-surface-container px-gutter-md py-1.5 font-label text-label-md text-dark-on-surface-variant hover:text-dark-on-surface"
-          >
-            取消
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="rounded bg-dark-error px-gutter-md py-1.5 font-label text-label-md text-dark-on-error transition-opacity hover:opacity-90"
-          >
-            {confirmText}
-          </button>
-        </div>
-      </div>
-    </div>
+          <div className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+            <AlertDialog.Cancel asChild>
+              <Button variant="ghost" size="sm" className="bg-light-surface-container dark:bg-dark-surface-container" onClick={onCancel}>
+                取消
+              </Button>
+            </AlertDialog.Cancel>
+            <AlertDialog.Action asChild>
+              <Button variant="danger" size="sm" onClick={onConfirm}>
+                {confirmText}
+              </Button>
+            </AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }

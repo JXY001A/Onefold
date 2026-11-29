@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { formatTime, type Conversation } from "../../lib/chat";
 import { useWorkspace } from "../../store/workspace";
+import SelectableRow from "../ui/selectable-row";
 
 /** 自然周（周一开始）：今天 / 本周 / 更早。 */
 function groupOf(iso: string): string {
@@ -48,17 +49,17 @@ export default function ConversationGroups({ compact = false }: { compact?: bool
           {g.items.map((c) => {
             const active = c.id === activeId;
             return (
-              <button
+              <SelectableRow
                 key={c.id}
-                type="button"
-                title={c.title}
+                selected={active}
                 disabled={running}
-                onClick={() => select(c)}
-                className={`flex w-full items-center justify-between gap-1 rounded px-gutter-sm py-1.5 text-left transition-colors duration-state-change disabled:opacity-60 ${
+                onSelect={() => select(c)}
+                className={`${active ? "border-light-outline-variant bg-light-surface dark:border-transparent dark:bg-dark-surface-container" : "border-transparent hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"} flex w-full items-center justify-between gap-1 rounded border px-gutter-sm py-1.5 text-left transition-colors duration-state-change ${
                   active
                     ? "border border-light-outline-variant bg-light-surface dark:border-transparent dark:bg-dark-surface-container"
                     : "border border-transparent hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
                 }`}
+                title={c.title}
               >
                 <span className="flex min-w-0 items-center gap-1">
                   {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary" />}
@@ -67,7 +68,7 @@ export default function ConversationGroups({ compact = false }: { compact?: bool
                   </span>
                 </span>
                 {!compact && <span className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">{formatTime(c.updatedAt)}</span>}
-              </button>
+              </SelectableRow>
             );
           })}
         </div>

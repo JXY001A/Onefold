@@ -1,9 +1,15 @@
 import clsx from "clsx";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
 /** 表单输入统一样式：40px 高、聚焦主色描边，暗亮通用。 */
 export const fieldClass =
   "h-10 w-full rounded border border-light-outline-variant bg-light-surface px-gutter-md py-2 font-body text-body-sm text-light-on-surface outline-none transition-colors duration-state-change placeholder:text-light-outline focus:border-light-primary disabled:opacity-60 dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary";
+
+/** 多行输入统一样式：与 TextInput 同一套描边/聚焦规则，固定最小高度。 */
+export const textareaClass = clsx(
+  fieldClass.replace("h-10", "min-h-[96px]"),
+  "resize-y",
+);
 
 /** 带可见 label 的字段容器（2.0 表单规范）。 */
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -19,32 +25,22 @@ export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputE
   return <input {...rest} className={clsx(fieldClass, className)} />;
 }
 
-/** 主色实心按钮（40px）。 */
-export function PrimaryButton({ children, className, ...rest }: { children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      {...rest}
-      className={clsx(
-        "h-10 rounded-sm bg-light-primary px-gutter-md py-2 font-label text-label-md text-light-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40 dark:bg-dark-primary dark:text-dark-on-primary",
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** 描边幽灵按钮（40px）。 */
-export function GhostButton({ children, className, ...rest }: { children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      {...rest}
-      className={clsx(
-        "h-10 rounded-sm border border-light-outline-variant px-gutter-md py-2 font-label text-label-md text-light-on-surface transition-colors duration-state-change hover:bg-light-surface-container-high disabled:opacity-50 dark:border-dark-outline-variant dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high",
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
+export function Textarea({
+  className,
+  variant = "default",
+  ...rest
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { variant?: "default" | "bare" }) {
+  if (variant === "bare") {
+    // 裸输入：无边框/底/内边距，聚焦态由外层卡片（focus-within）表达
+    return (
+      <textarea
+        {...rest}
+        className={clsx(
+          "w-full resize-none border-0 bg-transparent p-0 text-light-on-surface outline-none placeholder:text-light-outline focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-60 dark:text-dark-on-surface dark:placeholder:text-dark-outline",
+          className,
+        )}
+      />
+    );
+  }
+  return <textarea {...rest} className={clsx(textareaClass, className)} />;
 }

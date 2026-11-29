@@ -1,6 +1,8 @@
 import type { Doc } from "../../lib/documents";
 import { formatSize, scopeLabel, statusLabel, statusTone } from "../../lib/docDisplay";
+import Button from "../ui/button";
 import { Badge, EmptyText } from "../ui/kit";
+import SelectableRow from "../ui/selectable-row";
 
 type Props = {
   docs: Doc[];
@@ -33,18 +35,11 @@ export default function DocList({ docs, selectedId, onSelect, isAdmin, busy, onD
         }
 
         return (
-          <div
+          <SelectableRow
             key={doc.id}
-            role="button"
-            tabIndex={0}
-            onClick={() => onSelect(doc.id)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onSelect(doc.id);
-              }
-            }}
-            className={`flex cursor-pointer flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline-variant px-gutter-md py-gutter-sm last:border-0 dark:border-dark-outline-variant ${
+            selected={active}
+            onSelect={() => onSelect(doc.id)}
+            className={`flex flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline-variant px-gutter-md py-gutter-sm last:border-0 dark:border-dark-outline-variant ${
               active ? "bg-light-surface-container dark:bg-dark-surface-container" : "hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"
             }`}
           >
@@ -70,7 +65,7 @@ export default function DocList({ docs, selectedId, onSelect, isAdmin, busy, onD
                 {canDelete && <Action label="删除" tone="text-light-error dark:text-dark-error" disabled={busy} onClick={() => onDelete(doc)} />}
               </div>
             </div>
-          </div>
+          </SelectableRow>
         );
       })}
     </div>

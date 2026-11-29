@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import type { MemoryItem } from "../../lib/memory";
 import { bucketOf, CATEGORY_BUCKETS } from "../../lib/memoryCategories";
 import { kindLabel } from "../../lib/memoryDisplay";
+import Button from "../ui/button";
+import { Textarea } from "../ui/form";
 import Icon from "../ui/Icon";
+import SelectField from "../ui/select";
 
 type Props = {
   item: MemoryItem;
@@ -11,8 +15,9 @@ type Props = {
   onSave: (text: string) => Promise<boolean>;
 };
 
-/** 编辑记忆弹窗：仅「记忆内容」可改并真实保存（PATCH text）；
- * 分类/类型/激活状态后端暂不支持修改，按口径只读展示。 */
+/** 编辑记忆弹窗（Radix Dialog）：仅「记忆内容」可改并真实保存（PATCH text）；
+ * 分类/类型/激活状态后端暂不支持修改，按口径只读展示。
+ * Esc / 点遮罩关闭、焦点圈禁、aria 由无头层保证。 */
 export default function MemoryEditorModal({ item, effectiveActive, onClose, onSave }: Props) {
   const [text, setText] = useState(item.text);
   const [saving, setSaving] = useState(false);
@@ -28,61 +33,58 @@ export default function MemoryEditorModal({ item, effectiveActive, onClose, onSa
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-dark-background/80 px-gutter-md"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="memory-editor-title"
-    >
-      <div className="w-full max-w-[540px] overflow-hidden rounded-lg border border-dark-outline-variant bg-dark-surface">
-        <div className="flex items-center justify-between border-b border-dark-outline-variant px-gutter-lg py-gutter-md">
-          <h3 id="memory-editor-title" className="font-headline text-headline-md text-dark-on-surface">
-            编辑记忆
-          </h3>
-          <button
-            type="button"
-            aria-label="关闭弹窗"
-            onClick={onClose}
-            className="rounded-sm p-1 text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-dark-on-surface"
-          >
-            <Icon name="close" size={18} />
-          </button>
-        </div>
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay
+          className="fixed inset-0 z-50 bg-dark-background/80 data-[state=open]:animate-overlay-in"
+          onClick={onClose}
+        />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-32px)] max-w-[540px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-dark-outline-variant bg-dark-surface focus:outline-none data-[state=open]:animate-modal-in"
+        >
+          <div className="flex items-center justify-between border-b border-dark-outline-variant px-gutter-lg py-gutter-md">
+            <Dialog.Title className="font-headline text-headline-md text-dark-on-surface">编辑记忆</Dialog.Title>
+            <button
+              type="button"
+              aria-label="关闭弹窗"
+              onClick={onClose}
+              className="rounded-sm p-1 text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-dark-on-surface"
+            >
+              <Icon name="close" size={18} />
+            </button>
+          </div>
 
         <form onSubmit={submit} className="flex flex-col gap-gutter-md p-gutter-lg">
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="memory-editor-content" className="font-label text-label-md text-dark-on-surface">
               记忆内容
             </label>
-            <textarea
+            <Textarea
               id="memory-editor-content"
               rows={4}
               required
+              autoFocus
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="例如：研究报告中所有指标需附带来源文件名与页码，优先使用中文学术术语。"
-              className="w-full rounded border border-dark-outline-variant bg-dark-surface-container-low p-3 font-body text-body-sm text-dark-on-surface placeholder:text-dark-outline focus:border-dark-primary focus:ring-0"
+              className="!min-h-0 !border-dark-outline-variant !bg-dark-surface-container-low !p-3"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
             <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="memory-editor-category" className="font-label text-label-md text-dark-on-surface">
-                记忆分类
-              </label>
-              <select
-                id="memory-editor-category"
-                value={bucketOf(item.category)}
-                disabled
-                title="当前版本暂不支持修改分类"
-                className="w-full rounded border border-dark-outline-variant bg-dark-surface-container-low px-3 py-2 font-label text-label-md text-dark-on-surface opacity-70"
-              >
-                {CATEGORY_BUCKETS.map((b) => (
-                  <option key={b.label} value={b.label}>
-                    {b.label}
-                  </option>
-                ))}
-              </select>
+              <span className="font-label text-label-md text-dark-on-surface">记忆分类</span>
+              <span title="当前版本暂不支持修改分类">
+                <SelectField
+                  label="记忆分类"
+                  value={bucketOf(item.category)}
+                  options={CATEGORY_BUCKETS.map((b) => ({ value: b.label, label: b.label }))}
+                  onChange={() => {}}
+                  disabled
+                  className="w-full justify-between dark:!bg-dark-surface-container-low"
+                />
+              </span>
             </div>
 
             <div className="flex flex-col gap-gutter-xs">
@@ -128,23 +130,21 @@ export default function MemoryEditorModal({ item, effectiveActive, onClose, onSa
           </div>
 
           <div className="flex items-center justify-end gap-gutter-sm border-t border-dark-outline-variant pt-gutter-sm">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="md"
+              className="bg-light-surface-container dark:bg-dark-surface-container"
               onClick={onClose}
-              className="rounded bg-dark-surface-container px-gutter-md py-2 font-label text-label-md text-dark-on-surface-variant hover:text-dark-on-surface"
             >
               取消
-            </button>
-            <button
-              type="submit"
-              disabled={!text.trim() || saving}
-              className="rounded bg-dark-primary px-gutter-md py-2 font-label text-label-md text-dark-on-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            </Button>
+            <Button type="submit" size="md" disabled={!text.trim() || saving}>
               {saving ? "保存中…" : "保存记忆"}
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
-    </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

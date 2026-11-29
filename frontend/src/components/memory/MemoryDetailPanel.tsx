@@ -3,6 +3,7 @@ import { bucketOf } from "../../lib/memoryCategories";
 import { kindLabel, memoryDateTime } from "../../lib/memoryDisplay";
 import { mockCitationLogs, mockCitations, mockLastCitedAt } from "../../lib/memoryMock";
 import { useToast } from "../../context/ToastContext";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
 
 /** mock 字段的「示例」微标。 */
@@ -33,22 +34,24 @@ export default function MemoryDetailPanel({ item, effectiveActive, onEdit, onDel
       <div className="flex items-center justify-between gap-gutter-sm border-b border-dark-outline-variant px-gutter-lg py-gutter-md">
         <h2 className="font-title text-title-md text-dark-on-surface">记忆详情</h2>
         <div className="flex items-center gap-gutter-xs">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
+            className="bg-light-surface-container dark:bg-dark-surface-container"
             onClick={onEdit}
-            className="inline-flex items-center gap-1 rounded-sm bg-dark-surface-container px-2.5 py-1 font-label text-label-sm text-dark-on-surface-variant transition-colors hover:bg-dark-surface-container-high hover:text-dark-on-surface"
           >
             <Icon name="edit" size={15} />
             编辑
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="bg-light-surface-container text-light-error hover:text-light-error dark:bg-dark-surface-container dark:text-dark-error dark:hover:text-dark-error"
             onClick={onDelete}
-            className="inline-flex items-center gap-1 rounded-sm bg-dark-surface-container px-2.5 py-1 font-label text-label-sm text-dark-error transition-colors hover:bg-dark-surface-container-high"
           >
             <Icon name="delete" size={15} />
             删除
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -129,13 +132,14 @@ export default function MemoryDetailPanel({ item, effectiveActive, onEdit, onDel
                   <span className="truncate font-body text-body-sm text-dark-on-surface">{log.session}</span>
                   <span className="font-mono text-mono-sm tabular-nums text-dark-outline">{log.time}</span>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="text"
+                  size="xs"
+                  className="shrink-0 font-label text-label-sm text-light-primary dark:text-dark-primary"
                   onClick={() => toast.push("success", "查看来源对话功能敬请期待")}
-                  className="shrink-0 font-label text-label-sm text-dark-primary hover:underline"
                 >
                   查看来源对话
-                </button>
+                </Button>
               </div>
             ))
           ) : (
@@ -147,20 +151,12 @@ export default function MemoryDetailPanel({ item, effectiveActive, onEdit, onDel
       </div>
 
       <div className="flex items-center justify-between gap-gutter-sm rounded-b border-t border-dark-outline-variant bg-dark-surface-container-low px-gutter-lg py-gutter-md">
-        <button
-          type="button"
-          onClick={onDelete}
-          className="inline-flex items-center gap-gutter-xs rounded border border-dark-outline-variant bg-dark-surface px-gutter-md py-1.5 font-label text-label-md text-dark-error transition-colors hover:bg-dark-surface-container"
-        >
+        <Button variant="secondary" size="sm" className="text-light-error dark:text-dark-error" onClick={onDelete}>
           删除记忆
-        </button>
-        <button
-          type="button"
-          onClick={onEdit}
-          className="inline-flex items-center gap-gutter-xs rounded bg-dark-primary px-gutter-md py-1.5 font-label text-label-md text-dark-on-primary transition-opacity hover:opacity-90"
-        >
+        </Button>
+        <Button size="sm" onClick={onEdit}>
           编辑记忆
-        </button>
+        </Button>
       </div>
     </aside>
   );

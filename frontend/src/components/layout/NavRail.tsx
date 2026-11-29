@@ -4,6 +4,8 @@ import { useTheme } from "../../context/ThemeContext";
 import { canUseAdmin } from "../../lib/roles";
 import { visibleNav } from "../../lib/nav";
 import { useWorkspace } from "../../store/workspace";
+import { Toggle } from "@radix-ui/react-toggle";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import Soon from "../ui/Soon";
 import BrandMark from "./BrandMark";
@@ -25,12 +27,12 @@ export default function NavRail() {
   return (
     <aside className="chat-nav flex w-[60px] shrink-0 flex-col items-center justify-between border-r border-light-outline-variant bg-light-surface-container-low py-gutter-md dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
       <div className="flex flex-col items-center gap-gutter-md">
-        <button type="button" onClick={toggleNav} aria-label="展开导航" title="展开导航">
+        <Button variant="ghost" size="icon" className="h-auto w-auto p-0" onClick={toggleNav} aria-label="展开导航" title="展开导航">
           <BrandMark />
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           aria-label="新建研究"
           title="新建研究"
           disabled={running}
@@ -38,10 +40,10 @@ export default function NavRail() {
             startNew();
             navigate("/chat");
           }}
-          className={`${iconBtn} border border-light-outline-variant bg-light-surface text-light-primary hover:bg-light-surface-container-high disabled:opacity-50 dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-primary dark:hover:bg-dark-surface-container-high`}
+          className={`!h-9 !w-9 ${iconBtn} border border-light-outline-variant bg-light-surface text-light-primary hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-primary dark:hover:bg-dark-surface-container-high`}
         >
           <Icon name="add" size={18} />
-        </button>
+        </Button>
 
         <Soon tip="快速检索随后开放">
           <span className={`${iconBtn} text-light-on-surface-variant dark:text-dark-on-surface-variant`}>
@@ -73,9 +75,15 @@ export default function NavRail() {
       </div>
 
       <div className="flex flex-col items-center gap-gutter-sm">
-        <button type="button" onClick={toggle} aria-label="切换明暗主题" title="切换明暗主题" className={`${iconBtn} text-light-on-surface-variant hover:bg-light-surface-container-high dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high`}>
+        <Toggle
+          pressed={theme === "dark"}
+          onPressedChange={() => toggle()}
+          aria-label="切换明暗主题"
+          title="切换明暗主题"
+          className={`${iconBtn} text-light-on-surface-variant hover:bg-light-surface-container-high dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high`}
+        >
           <Icon name={theme === "dark" ? "light_mode" : "dark_mode"} size={17} />
-        </button>
+        </Toggle>
         <NavLink to={me?.kind === "user" ? "/chat" : "/login"} title={me?.username || "游客"} className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-high font-label text-label-sm text-light-on-surface dark:border-dark-outline-variant dark:bg-dark-surface-container-high dark:text-dark-on-surface">
           {initial}
         </NavLink>

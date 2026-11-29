@@ -1,3 +1,5 @@
+import Button from "../ui/button";
+import { Textarea } from "../ui/form";
 import Icon from "../ui/Icon";
 import Soon from "../ui/Soon";
 
@@ -36,8 +38,9 @@ export default function ChatInput({ value, onChange, onSend, onStop, running, di
           </Soon>
         </div>
 
-        {/* 去掉浏览器默认焦点描边：聚焦态由外层卡片的 focus-within 主色边框表达 */}
-        <textarea
+        {/* 聚焦态由外层卡片的 focus-within 主色边框表达（Textarea bare 变体） */}
+        <Textarea
+          variant="bare"
           value={value}
           rows={inline ? 1 : 2}
           onChange={(e) => onChange(e.target.value)}
@@ -49,9 +52,7 @@ export default function ChatInput({ value, onChange, onSend, onStop, running, di
           }}
           disabled={running || disabled}
           placeholder={disabled ? "正在准备会话…" : "输入研究问题，或粘贴链接 / 上传文档…"}
-          className={`w-full resize-none border-0 bg-transparent p-0 text-light-on-surface outline-none placeholder:text-light-outline focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-60 dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
-            inline ? "font-body text-body-sm" : "font-body text-body-md"
-          }`}
+          className={inline ? "font-body text-body-sm" : "font-body text-body-md"}
         />
 
         <div className={`${inline ? "shrink-0" : "border-t border-light-outline-variant pt-1 dark:border-dark-outline-variant"} flex items-center justify-between gap-gutter-md`}>
@@ -73,24 +74,15 @@ export default function ChatInput({ value, onChange, onSend, onStop, running, di
           )}
 
           {running ? (
-            <button
-              type="button"
-              onClick={onStop}
-              className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-light-outline-variant px-gutter-md py-1.5 font-label text-label-md text-light-on-surface dark:border-dark-outline-variant dark:text-dark-on-surface"
-            >
+            <Button variant="secondary" size="sm" className="shrink-0 gap-1" onClick={onStop}>
               <Icon name="stop" size={15} />
               停止
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              onClick={onSend}
-              disabled={disabled || !value.trim()}
-              className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-light-primary px-gutter-md py-1.5 font-label text-label-md text-light-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40 dark:bg-dark-primary dark:text-dark-on-primary"
-            >
+            <Button variant="primary" size="sm" className="shrink-0 gap-1" onClick={onSend} disabled={disabled || !value.trim()}>
               发送
               {!inline && <Icon name="arrow_upward" size={15} />}
-            </button>
+            </Button>
           )}
         </div>
       </div>

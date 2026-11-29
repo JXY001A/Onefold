@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import Button from "../ui/button";
 import { useMemory } from "../../hooks/useMemory";
 
 /** 检查器「记忆」面板：只读展示真实记忆，入口保留到研究记忆页。 */
@@ -20,9 +21,14 @@ export default function InspectorMemory() {
           <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">{m.text}</p>
         </div>
       ))}
-      <button type="button" onClick={() => navigate("/memory")} className="self-start font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary">
+      <Button
+        variant="text"
+        size="xs"
+        onClick={() => navigate("/memory")}
+        className="self-start font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
+      >
         管理研究记忆
-      </button>
+      </Button>
     </div>
   );
 }

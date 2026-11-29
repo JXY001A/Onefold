@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import Button from "../ui/button";
 import { fetchPersonalDocs, fetchPublicDocs, type Doc } from "../../lib/documents";
 import { ensureSession } from "../../lib/session";
 
@@ -44,9 +45,14 @@ export default function InspectorDocs() {
           </span>
         </div>
       ))}
-      <button type="button" onClick={() => navigate("/documents")} className="mt-gutter-md self-start font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary">
+      <Button
+        variant="text"
+        size="xs"
+        onClick={() => navigate("/documents")}
+        className="mt-gutter-md self-start font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
+      >
         前往知识库
-      </button>
+      </Button>
     </div>
   );
 }

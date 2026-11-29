@@ -1,5 +1,6 @@
+import * as TabsPrimitive from "@radix-ui/react-tabs";
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** 表面卡片：统一圆角与边框，暗亮通用。 */
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
@@ -65,77 +66,101 @@ export function EmptyText({ children, className }: { children: ReactNode; classN
 
 type TabItem = { key: string; label: string };
 
+const INDICATOR_TRANSITION = "left 180ms ease-out, width 180ms ease-out, opacity 120ms ease-out";
+
 /**
- * 页签：下划线（后台/知识库 2.0）与分段胶囊（登录 2.0）。
- * 默认用法不影响既有 PillTabs。
+ * 页签：下划线（后台/知识库）与分段胶囊（登录）。
+ * Radix Tabs 提供键盘/aria；滑动指示器由真实布局测量驱动（180ms 过渡）。
  */
 export function Tabs({
   tabs,
   active,
   onChange,
   variant = "underline",
+  borderless = false,
   className,
 }: {
   tabs: TabItem[];
   active: string;
   onChange: (key: string) => void;
-  variant?: "underline" | "segmented";
+  variant?: "underline" | "segmented" | "grid";
+  /** 外层已有分隔线时关闭自身 border（检查器等嵌入场景） */
+  borderless?: boolean;
   className?: string;
 }) {
-  if (variant === "segmented") {
-    return (
-      <div className={clsx("inline-flex items-center gap-1 rounded-full bg-light-surface-container-low p-1 dark:bg-dark-surface-container-low", className)}>
+  const listRef = useRef<HTMLDivElement>(null);
+  const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false });
+
+  // 测量当前激活项位置驱动滑动指示器；容器/标签尺寸变化（窗口缩放、文案变化）时同步
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const el = list.querySelector<HTMLElement>('[data-state="active"]');
+    if (!el) return;
+    const update = () => setIndicator({ left: el.offsetLeft, width: el.offsetWidth, ready: true });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [active, tabs.length, variant]);
+
+  const segmented = variant === "segmented";
+  const grid = variant === "grid";
+
+  return (
+    <TabsPrimitive.Root value={active} onValueChange={onChange}>
+      <TabsPrimitive.List
+        ref={listRef}
+        className={clsx(
+          "relative",
+          segmented
+            ? "inline-flex items-center gap-1 rounded-full bg-light-surface-container-low p-1 dark:bg-dark-surface-container-low"
+            : grid
+              ? `grid grid-cols-4 ${borderless ? "" : "border-b border-light-outline-variant dark:border-dark-outline-variant"}`
+              : `flex flex-wrap items-center gap-gutter-lg ${borderless ? "" : "border-b border-light-outline-variant dark:border-dark-outline-variant"}`,
+          className,
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={clsx(
+            "absolute transition-[left,width,opacity] duration-200 ease-out",
+            segmented
+              ? "inset-y-1 rounded-full bg-light-primary dark:bg-dark-primary"
+              : "bottom-0 h-0.5 bg-light-primary dark:bg-dark-primary",
+          )}
+          style={{
+            left: indicator.left,
+            width: indicator.width,
+            opacity: indicator.ready ? 1 : 0,
+            transition: INDICATOR_TRANSITION,
+          }}
+        />
         {tabs.map((t) => (
-          <button
+          <TabsPrimitive.Trigger
             key={t.key}
-            type="button"
-            onClick={() => onChange(t.key)}
+            value={t.key}
             className={clsx(
-              "rounded-full px-gutter-md py-1 font-label text-label-sm transition-colors duration-state-change",
+              "relative z-10 outline-none transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary",
+              segmented
+                ? "rounded-full px-gutter-md py-1 font-label text-label-sm"
+                : grid
+                  ? "px-1 py-3 text-center font-label text-label-md"
+                  : "-mb-px border-b-2 border-transparent pb-2 font-label text-label-md",
               active === t.key
-                ? "bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary"
-                : "text-light-on-surface-variant hover:bg-light-surface-container-high dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high",
+                ? segmented
+                  ? "text-light-on-primary dark:text-dark-on-primary"
+                  : "text-light-on-surface dark:text-dark-on-surface"
+                : segmented
+                  ? "text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface"
+                  : "text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface",
             )}
           >
             {t.label}
-          </button>
+          </TabsPrimitive.Trigger>
         ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className={clsx("flex flex-wrap items-center gap-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant", className)}>
-      {tabs.map((t) => (
-        <button
-          key={t.key}
-          type="button"
-          onClick={() => onChange(t.key)}
-          className={clsx(
-            "-mb-px border-b-2 pb-2 font-label text-label-md transition-colors duration-state-change",
-            active === t.key
-              ? "border-light-primary text-light-on-surface dark:border-dark-primary dark:text-dark-on-surface"
-              : "border-transparent text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface",
-          )}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** 文字操作按钮（编辑/删除/重试等），统一 underline 风格。 */
-export function ActionLink({ children, onClick, tone = "default", disabled }: { children: ReactNode; onClick?: () => void; tone?: "default" | "primary" | "danger" | "warning"; disabled?: boolean }) {
-  const tones = {
-    default: "text-light-on-surface-variant dark:text-dark-on-surface-variant",
-    primary: "text-light-primary dark:text-dark-primary",
-    danger: "text-light-error dark:text-dark-error",
-    warning: "text-light-warning dark:text-dark-warning",
-  };
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} className={clsx("font-label text-label-sm underline underline-offset-2 disabled:opacity-40", tones[tone])}>
-      {children}
-    </button>
+      </TabsPrimitive.List>
+    </TabsPrimitive.Root>
   );
 }

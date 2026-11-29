@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { sendCode, type CodePurpose } from "../../lib/auth";
-import { Field, fieldClass, GhostButton } from "../ui/form";
+import Button from "../ui/button";
+import { Field, TextInput } from "../ui/form";
 
 type Props = {
   purpose: CodePurpose;
@@ -55,35 +56,36 @@ export default function CodeField({
       <label className="block">
         <span className="mb-1 block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">邮箱</span>
         <div className="flex gap-gutter-sm">
-          <input
+          <TextInput
             value={email}
             onChange={(e) => onEmail(e.target.value)}
             type="email"
             placeholder="name@example.com"
             autoComplete="email"
             disabled={disabled}
-            className={`flex-1 ${fieldClass}`}
+            className="flex-1"
           />
-          <GhostButton
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             onClick={send}
             disabled={disabled || sending || cooldown > 0 || !email.trim()}
             className="shrink-0"
           >
             {cooldown > 0 ? `${cooldown}s 后重发` : sending ? "发送中…" : "获取验证码"}
-          </GhostButton>
+          </Button>
         </div>
       </label>
 
       <Field label="6 位验证码">
-        <input
+        <TextInput
           value={code}
           onChange={(e) => onCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
           inputMode="numeric"
           placeholder="000000"
           autoComplete="one-time-code"
           disabled={disabled}
-          className={`tracking-[0.3em] ${fieldClass}`}
+          className="tracking-[0.3em]"
         />
       </Field>
 
