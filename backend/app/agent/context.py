@@ -17,6 +17,10 @@ GUARD_RULES = """
 需要实时信息（新闻、天气、价格、赛事、版本发布、近期事件）或你不确定的事实时，先用 web_search；
 用户给了链接、或搜索摘要不足以回答时，用 fetch_url 读全文。
 不要对同一内容反复搜索；信息够了就直接作答。工具失败时如实说明，不要编造结果。
+
+【引用规则】
+用户文档资料会以 [c1]..[cN] 编号。引用文档中的事实时，在对应句子后标注编号，如 [c1] 或 [c1][c2]。
+只能引用实际出现的编号；没有资料时不得编造编号，也不要把编号写在代码块里。
 """
 
 SYSTEM_PROMPT = (
@@ -69,11 +73,11 @@ def build_messages(
     if rag_chunks:
         labels = {"public": "公共知识库", "personal": "个人知识库", "temp": "临时文档"}
         refs = "\n\n".join(
-            f"[{labels.get(c.get('scope'), '个人知识库')} · "
+            f"[{c.get('id') or ('c%d' % i)} · {labels.get(c.get('scope'), '个人知识库')} · "
             f"{c.get('filename', 'doc')} p.{c.get('page', '?')}"
             f"{(' · ' + c['heading_path']) if c.get('heading_path') else ''}]\n"
             f"<document_content>\n{c.get('text', '')}\n</document_content>"
-            for c in rag_chunks
+            for i, c in enumerate(rag_chunks, 1)
         )
         messages.append(
             {

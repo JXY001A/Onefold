@@ -1,7 +1,8 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ChatMessage } from "../../lib/chat";
+import type { ChatMessage, Citation } from "../../lib/chat";
+import CitationBadges from "./CitationBadges";
 import RetrievalStatus from "./RetrievalStatus";
 import ToolDrawer from "./ToolDrawer";
 
@@ -11,12 +12,14 @@ type Props = {
   focus?: boolean;
   /** 检查器展开态：画布不显示提问卡 */
   expanded?: boolean;
+  onCitation?: (citation: Citation) => void;
 };
 
 /** 单条消息：提问卡 / 专注问题行；助手报告按设计稿编辑式排版（无核心结论标记则不套竖线）。 */
-export default function MessageItem({ message, focus = false, expanded = false }: Props) {
+export default function MessageItem({ message, focus = false, expanded = false, onCitation }: Props) {
   const [open, setOpen] = useState(false);
   const tools = message.tools ?? [];
+  const citations = message.citations ?? [];
 
   if (message.role === "user") {
     if (expanded) return null;
@@ -50,6 +53,8 @@ export default function MessageItem({ message, focus = false, expanded = false }
         <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>{message.content}</ReactMarkdown>
         {message.content === "" && <span className="of-caret" />}
       </div>
+
+      <CitationBadges citations={citations} onPick={onCitation} />
 
       {open && tools.length > 0 && <ToolDrawer tools={tools} onClose={() => setOpen(false)} />}
     </article>

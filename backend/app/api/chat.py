@@ -174,6 +174,9 @@ async def chat(
                         conversation_id=conversation_id,
                         message=body.message,
                         transcript=list(runtime.transcript) if runtime else [],
+                        citations=runtime.citations if runtime else None,
+                        trace_steps=runtime.trace.steps if runtime else None,
+                        usage=runtime.usage if runtime else None,
                     )
 
                 # 走到这里说明执行正常结束（未超时、未取消）。

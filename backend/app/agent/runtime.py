@@ -10,32 +10,20 @@
 """
 
 from uuid import uuid4
+import time
 
+from ..services.citations import extract_citations
 from ..services.history import load_history
 from ..services.llm import stream_with_tools
 from ..services.memory import load_memory_context
-from ..rag.retrieve import retrieve
+from ..services.pricing import cost_for
+from ..services.usage import estimate_tokens_for, merge_usage, read_usage
 from . import tools as tool_registry
 from .context import build_messages
+from .rag_context import collect_rag_chunks
 from .spec import RunSpec
-
-BRIEF_MAX = 120
-
-
-def _brief(raw: str) -> str:
-    """工具参数摘要：前端只用来显示「搜了什么」，不必给全文。"""
-    text = (raw or "").replace("\n", " ")
-    return text[:BRIEF_MAX] + ("…" if len(text) > BRIEF_MAX else "")
-
-
-def _openai_call(c: dict, step: int, i: int) -> dict:
-    """把累加器里的调用转成 OpenAI 格式；上游没给 id 时自己造一个。"""
-    return {
-        "id": c.get("id") or f"call_{step}_{i}",
-        "type": "function",
-        "function": {"name": c.get("name") or "", "arguments": c.get("arguments") or "{}"},
-    }
-
+from .tool_calls import brief, openai_call
+from .trace import TraceCollector
 
 class AgentRuntime:
     """一次对话的执行器。实例只服务一轮请求，用完即弃。"""
@@ -45,6 +33,16 @@ class AgentRuntime:
         self.messages: list[dict] = []
         # 要落库的消息（不含 system），失败或被取消时也能拿到已完成的部分
         self.transcript: list[dict] = []
+        # 证据链产物：finalizer 在聊天结束后统一落库
+        self.trace = TraceCollector(run_id="")
+        self.citations: list[dict] = []
+        self.usage = {
+            "tokens_in": 0,
+            "tokens_out": 0,
+            "cost": None,
+            "estimated": False,
+            "pricing_version": "unconfigured",
+        }
 
     async def run(
         self,
@@ -57,31 +55,19 @@ class AgentRuntime:
         conversation_id: str | None = None,
         memory_text: str | None = None,
     ):
+        self.trace = TraceCollector(run_id=run_id)
         history = (
             load_history(owner_key or "", conversation_id)
             if spec.history_enabled
             else []
         )
-        # retrieve 目前是空骨架，返回 []；转成 dict 以免往下游传 dataclass
-        chunks = (
-            [
-                {
-                    "filename": c.filename,
-                    "page": c.page,
-                    "heading_path": c.heading_path,
-                    "kb_id": c.kb_id,
-                    "scope": c.scope,
-                    "text": c.text,
-                }
-                for c in retrieve(
-                    query,
-                    owner_key=owner_key or "",
-                    conversation_id=conversation_id,
-                    top_k=spec.retrieval_top_k,
-                )
-            ]
-            if spec.retrieval_enabled
-            else []
+        # retrieve 目前是空骨架，返回 []；编号与来源快照由 collect_rag_chunks 统一生成
+        chunks = collect_rag_chunks(
+            query,
+            owner_key or "",
+            conversation_id,
+            spec.retrieval_top_k,
+            spec.retrieval_enabled,
         )
         # 聊天层优先传会话快照；直接调用 Runtime 的旧路径才回退到实时读取
         if not spec.memory_enabled:
@@ -102,12 +88,17 @@ class AgentRuntime:
         tools = tool_registry.specs_for(spec.tools)
         self.messages = messages
         self.transcript = [{"role": "user", "content": query}]
+        self.trace.add_context(messages, chunks, memory_text or "")
+        self.trace.add_retrieval(chunks, spec.retrieval_top_k, spec.rerank)
 
         steps = spec.max_steps if tools else 1
+        final_text = ""
         for step in range(1, steps + 1):
             use_tools = tools if (tools and step < steps) else None
             content = ""
             calls: list[dict] = []
+            step_usage: dict = {}
+            started = time.monotonic()
 
             async for ev in stream_with_tools(
                 messages,
@@ -120,6 +111,31 @@ class AgentRuntime:
                     yield {"type": "token", "data": {"delta": ev["content"]}}
                 elif ev["type"] == "tool_calls":
                     calls = ev["calls"]
+                elif ev["type"] == "usage":
+                    step_usage = ev["usage"]
+
+            tokens_in, tokens_out = read_usage(step_usage)
+            estimated = not bool(step_usage)
+            if estimated:
+                tokens_in, tokens_out = estimate_tokens_for(messages, content)
+            cost, pricing_version = cost_for(tokens_in, tokens_out)
+            merge_usage(
+                self.usage,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                cost=cost,
+                pricing_version=pricing_version,
+                estimated=estimated,
+            )
+            self.trace.add_model(
+                model=spec.model,
+                elapsed_ms=int((time.monotonic() - started) * 1000),
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                cost=cost,
+                estimated=estimated,
+            )
+            final_text = content
 
             if not calls:
                 final = {"role": "assistant", "content": content}
@@ -130,7 +146,7 @@ class AgentRuntime:
             assistant = {
                 "role": "assistant",
                 "content": content,
-                "tool_calls": [_openai_call(c, step, i) for i, c in enumerate(calls)],
+                "tool_calls": [openai_call(c, step, i) for i, c in enumerate(calls)],
             }
             messages.append(assistant)
             self.transcript.append(assistant)
@@ -140,9 +156,19 @@ class AgentRuntime:
                 fn = call["function"]
                 yield {
                     "type": "tool_call",
-                    "data": {"id": call["id"], "name": fn["name"], "arguments": _brief(fn["arguments"])},
+                    "data": {"id": call["id"], "name": fn["name"], "arguments": brief(fn["arguments"])},
                 }
+                tool_started = time.monotonic()
                 result = await tool_registry.execute(fn["name"], fn["arguments"], ctx, call["id"])
+                self.trace.add_tool(
+                    fn["name"],
+                    fn["arguments"],
+                    result.ok,
+                    int((time.monotonic() - tool_started) * 1000),
+                    result.error,
+                )
+                if not result.ok:
+                    self.trace.add_fallback(fn["name"], result.error or "tool_failed")
                 yield {
                     "type": "tool_result",
                     "data": {"id": call["id"], "name": fn["name"], "ok": result.ok,
@@ -154,4 +180,14 @@ class AgentRuntime:
                 messages.append(tool_msg)
                 self.transcript.append(tool_msg)
 
-        yield {"type": "done", "data": {"run_id": run_id or str(uuid4()), "usage": {}}}
+        self.citations = extract_citations(final_text, chunks)
+        self.trace.add_citation(self.citations)
+        if self.citations:
+            yield {"type": "citation", "data": {"items": self.citations}}
+        yield {
+            "type": "done",
+            "data": {
+                "run_id": run_id or str(uuid4()),
+                "usage": dict(self.usage),
+            },
+        }

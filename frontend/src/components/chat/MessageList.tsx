@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ChatMessage } from "../../lib/chat";
+import type { ChatMessage, Citation } from "../../lib/chat";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import BrandMark from "../layout/BrandMark";
@@ -11,6 +11,8 @@ type Props = {
   error?: string | null;
   /** 点击空态示例问题：回填到输入框 */
   onPick?: (text: string) => void;
+  /** 点击回答里的引用角标：打开来源详情 */
+  onCitation?: (citation: Citation) => void;
   /** 专注阅读模式：更宽的居中画布 */
   focus?: boolean;
   /** 检查器展开态：更窄的居中画布 */
@@ -24,7 +26,7 @@ const EXAMPLES = [
 ];
 
 /** 研究画布：居中限宽的编辑式报告流，新内容自动滚到底部。 */
-export default function MessageList({ messages, status, error, onPick, focus = false, expanded = false }: Props) {
+export default function MessageList({ messages, status, error, onPick, onCitation, focus = false, expanded = false }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const tail = messages[messages.length - 1];
 
@@ -62,7 +64,7 @@ export default function MessageList({ messages, status, error, onPick, focus = f
         )}
 
         {messages.map((m, i) => (
-          <MessageItem key={i} message={m} focus={focus} expanded={expanded} />
+          <MessageItem key={i} message={m} focus={focus} expanded={expanded} onCitation={onCitation} />
         ))}
 
         {status && <p className="text-center font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{status}</p>}

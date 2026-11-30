@@ -3,6 +3,7 @@ import CapabilitiesSection from "../components/landing/CapabilitiesSection";
 import EntrySection from "../components/landing/EntrySection";
 import HeroSection from "../components/landing/HeroSection";
 import LandingFooter from "../components/landing/LandingFooter";
+import RunDiffSection from "../components/landing/RunDiffSection";
 import WorkspaceSection from "../components/landing/WorkspaceSection";
 import { useLandingPager } from "../components/landing/useLandingPager";
 import { useAuth } from "../context/AuthContext";
@@ -23,6 +24,7 @@ export default function Landing() {
         <main className="w-full flex-1">
           <HeroSection user={user} authLoading={loading} />
           <CapabilitiesSection />
+          <RunDiffSection />
           <WorkspaceSection />
           {/* 最后一屏：入口区 + 页脚贴底 */}
           <div data-landing-section className="flex min-h-[100dvh] flex-col">

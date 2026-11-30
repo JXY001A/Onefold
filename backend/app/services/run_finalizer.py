@@ -13,6 +13,7 @@ from .history import finish_run, save_transcript
 from .history_compaction import schedule_compaction
 from .memory import enqueue_memory_job, memory_enabled_for
 from .quota import rounds_used
+from .trace_store import save_trace
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,9 @@ def finalize_run(
     conversation_id: str | None,
     message: str,
     transcript: list[dict] | None = None,
+    citations: list[dict] | None = None,
+    trace_steps: list | None = None,
+    usage: dict | None = None,
 ) -> None:
     """把本轮结果落库并触发后续任务；任何一步失败都只记日志。
 
@@ -42,8 +46,12 @@ def finalize_run(
     saved = list(transcript or [])
     if not saved:
         saved = [{"role": "user", "content": message}]
-    save_transcript(run_id, saved)
-    finish_run(run_id, status)
+    save_transcript(run_id, saved, citations=citations)
+    finish_run(run_id, status, usage=usage)
+    try:
+        save_trace(run_id, trace_steps)
+    except Exception:
+        logger.exception("save trace failed: run=%s", run_id)
 
     if status != "done" or not conversation_id:
         return

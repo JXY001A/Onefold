@@ -1,0 +1,542 @@
+{
+  "question": "用户记忆和知识库这一章的核心设计是什么？",
+  "generated_at": "2026-11-29T14:45:51.421020+00:00",
+  "left": {
+    "label": "demo",
+    "spec": {
+      "model": "deepseek-flash",
+      "tools": [
+        "web_search"
+      ],
+      "max_steps": 3,
+      "history": {
+        "enabled": true,
+        "turns": 40
+      },
+      "memory": {
+        "enabled": false
+      },
+      "retrieval": {
+        "enabled": true,
+        "rerank": true,
+        "top_k": 5
+      }
+    },
+    "tokens_in": 2375,
+    "tokens_out": 1824,
+    "duration_ms": 20146,
+    "citations": [
+      {
+        "id": "c1",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 隐私保护：日志脱敏",
+        "snippet": "在构建用户记忆系统时候，核心挑战是让 Agent 既能利用用户信息提供个性化服务，又不让敏感数据包络在 LLM 上下文和系统日志中",
+        "valid": true
+      },
+      {
+        "id": "c5",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架",
+        "snippet": "LoCoMo (Loing-term Conversation Memory) : 长期会话记忆，常用用户记忆能力可归纳为以下八项：1.**个人信息保留**：记住用户身份等长期个人信息2.**偏好追踪**：跟踪并记住用户的场球偏好3.**上下文切换**：在多个话题之间切换时保持连贯4.**记忆更新**：当用户提供与旧信息矛盾的新信息时能力正确处理5.**多会话连续性**：跨会话保持知识6.**复杂",
+        "valid": true
+      },
+      {
+        "id": "c2",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 记忆框架 / MemoBase: 用户画像与事件记忆",
+        "snippet": "它聚焦用户画像这一具体的形态，它把用户记忆分为两部分，用户画像（Profile）和 事件记忆（Event memary）：1.Profile : 用户画像是一组由开发者配置的槽位，按主题和自主题两极组织，存放从会话中提取的稳定用户属性，开发者可以精确的控制画像范围和颗粒度。2.事件记忆：则是按时间线记录用户经历的事件，用于回答“我们上次讨论预算是什么时候”这类与时间有关的问题，工程上，memoBa",
+        "valid": true
+      },
+      {
+        "id": "c3",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 记忆的层级结构 / 用户记忆的四种存储格式",
+        "snippet": "<!-- 这是一张图片，ocr 内容为：JSON CARDS ADVANCED JSON CARDS SIMPLE NOTES ENHANCED NOTES WORK.POSITION \"在TECHCORP 任 \"用户邮箱: BACKSTORY 高级工程师,带 JOHN@X.COM\" .TITLE ...PERSON (类别-键值) RELATIONSHIP 人推荐团队..\" 原子事实.O(1) ",
+        "valid": true
+      },
+      {
+        "id": "c4",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 文件系统范式：用目录结构组织知识",
+        "snippet": "火山引擎开源 [OpenViking](https://github.com/volcengine/OpenViking) , 文件系统范式。不将上下文视为扁平的向量碎片和图谱节点，而是将所有上下文——记忆、资源、空嗯 ——隐身为虚拟的文件系统中的目录和文件，每个条目拥有唯一的 URL<!-- 这是一张图片，ocr 内容为：VIKING:// #外部知识:文档,代码库,网页 RESOURCES/ ",
+        "valid": true
+      }
+    ],
+    "trace": [
+      {
+        "step": 1,
+        "kind": "context",
+        "name": "prepare_context",
+        "elapsed_ms": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "system_tokens": 2462,
+          "history_tokens": 20,
+          "memory_tokens": 0,
+          "rag_tokens": 1716,
+          "chunks": 5,
+          "estimated": true
+        }
+      },
+      {
+        "step": 2,
+        "kind": "retrieval",
+        "name": "retrieve",
+        "elapsed_ms": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "selected": 5,
+          "top_k": 5,
+          "rerank": true,
+          "chunk_ids": [
+            "8ebed687-a944-4701-971c-450115949c30",
+            "e8c6c440-964f-40be-ab0f-68c8c7c7c91a",
+            "9363898c-9884-45d1-af33-dc512cded33b",
+            "872d500c-2399-4038-bf06-217972d1ff50",
+            "d09d586e-f63c-4a62-968e-9b43c633dd52"
+          ]
+        }
+      },
+      {
+        "step": 3,
+        "kind": "model",
+        "name": "deepseek-flash",
+        "elapsed_ms": 9231,
+        "tokens_in": 2375,
+        "tokens_out": 1824,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "estimated": false
+        }
+      },
+      {
+        "step": 4,
+        "kind": "citation",
+        "name": "validate_citations",
+        "elapsed_ms": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "count": 5,
+          "valid": 5,
+          "invalid": 0,
+          "sources": 1
+        }
+      }
+    ],
+    "answer_excerpt": "## 一句话概括\n\n这一章的核心设计是**在“个性化”和“隐私/成本”的双重约束下，搭建一套分层、可评估、可渐进加载的用户记忆架构**——它先定义“记忆能力应该被衡量成什么”，再定义“记忆存在哪里、以什么格式存”，最后定义“如何组织上下文来供 Agent 按需取用”。\n\n下面按文档的展开顺序拆开说。\n\n---\n\n## 1. 出发点：两个必须同时守住的边界\n\n系统设计的核心矛盾是：让 Agent 既能利用用户信息提供个性化服务，又不让敏感数据渗入 LLM 上下文和系统日志 [c1]。也就是说，记忆系统的评价标准不只是“记得准”，还包括“记得安全、记得便宜”。\n\n## 2. 评估层：先有度量，再有"
+  },
+  "right": {
+    "label": "experiment",
+    "spec": {
+      "model": "deepseek-flash",
+      "tools": [
+        "web_search",
+        "fetch_url"
+      ],
+      "max_steps": 10,
+      "history": {
+        "enabled": false,
+        "turns": 40
+      },
+      "memory": {
+        "enabled": false
+      },
+      "retrieval": {
+        "enabled": true,
+        "rerank": true,
+        "top_k": 5
+      }
+    },
+    "tokens_in": 2458,
+    "tokens_out": 1359,
+    "duration_ms": 11449,
+    "citations": [
+      {
+        "id": "c1",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 隐私保护：日志脱敏",
+        "snippet": "在构建用户记忆系统时候，核心挑战是让 Agent 既能利用用户信息提供个性化服务，又不让敏感数据包络在 LLM 上下文和系统日志中",
+        "valid": true
+      },
+      {
+        "id": "c5",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架",
+        "snippet": "LoCoMo (Loing-term Conversation Memory) : 长期会话记忆，常用用户记忆能力可归纳为以下八项：1.**个人信息保留**：记住用户身份等长期个人信息2.**偏好追踪**：跟踪并记住用户的场球偏好3.**上下文切换**：在多个话题之间切换时保持连贯4.**记忆更新**：当用户提供与旧信息矛盾的新信息时能力正确处理5.**多会话连续性**：跨会话保持知识6.**复杂",
+        "valid": true
+      },
+      {
+        "id": "c2",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 记忆框架 / MemoBase: 用户画像与事件记忆",
+        "snippet": "它聚焦用户画像这一具体的形态，它把用户记忆分为两部分，用户画像（Profile）和 事件记忆（Event memary）：1.Profile : 用户画像是一组由开发者配置的槽位，按主题和自主题两极组织，存放从会话中提取的稳定用户属性，开发者可以精确的控制画像范围和颗粒度。2.事件记忆：则是按时间线记录用户经历的事件，用于回答“我们上次讨论预算是什么时候”这类与时间有关的问题，工程上，memoBa",
+        "valid": true
+      },
+      {
+        "id": "c3",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 记忆的层级结构 / 用户记忆的四种存储格式",
+        "snippet": "<!-- 这是一张图片，ocr 内容为：JSON CARDS ADVANCED JSON CARDS SIMPLE NOTES ENHANCED NOTES WORK.POSITION \"在TECHCORP 任 \"用户邮箱: BACKSTORY 高级工程师,带 JOHN@X.COM\" .TITLE ...PERSON (类别-键值) RELATIONSHIP 人推荐团队..\" 原子事实.O(1) ",
+        "valid": true
+      },
+      {
+        "id": "c4",
+        "kind": "document",
+        "filename": "第 3 章用户记忆和知识库.md",
+        "page": null,
+        "heading_path": "用户记忆系统 / 记忆能力的评估：三层框架 / 文件系统范式：用目录结构组织知识",
+        "snippet": "火山引擎开源 [OpenViking](https://github.com/volcengine/OpenViking) , 文件系统范式。不将上下文视为扁平的向量碎片和图谱节点，而是将所有上下文——记忆、资源、空嗯 ——隐身为虚拟的文件系统中的目录和文件，每个条目拥有唯一的 URL<!-- 这是一张图片，ocr 内容为：VIKING:// #外部知识:文档,代码库,网页 RESOURCES/ ",
+        "valid": true
+      }
+    ],
+    "trace": [
+      {
+        "step": 1,
+        "kind": "context",
+        "name": "prepare_context",
+        "elapsed_ms": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "system_tokens": 2462,
+          "history_tokens": 20,
+          "memory_tokens": 0,
+          "rag_tokens": 1716,
+          "chunks": 5,
+          "estimated": true
+        }
+      },
+      {
+        "step": 2,
+        "kind": "retrieval",
+        "name": "retrieve",
+        "elapsed_ms": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "selected": 5,
+          "top_k": 5,
+          "rerank": true,
+          "chunk_ids": [
+            "8ebed687-a944-4701-971c-450115949c30",
+            "e8c6c440-964f-40be-ab0f-68c8c7c7c91a",
+            "9363898c-9884-45d1-af33-dc512cded33b",
+            "872d500c-2399-4038-bf06-217972d1ff50",
+            "d09d586e-f63c-4a62-968e-9b43c633dd52"
+          ]
+        }
+      },
+      {
+        "step": 3,
+        "kind": "model",
+        "name": "deepseek-flash",
+        "elapsed_ms": 6938,
+        "tokens_in": 2458,
+        "tokens_out": 1359,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "estimated": false
+        }
+      },
+      {
+        "step": 4,
+        "kind": "citation",
+        "name": "validate_citations",
+        "elapsed_ms": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost": null,
+        "error": null,
+        "meta": {
+          "count": 5,
+          "valid": 5,
+          "invalid": 0,
+          "sources": 1
+        }
+      }
+    ],
+    "answer_excerpt": "## 一句话概括\n\n这一章的核心设计可以概括为：**以“记忆能力评估（8 项能力、3 层框架）”为坐标，把用户记忆拆成“分层的记忆类型、分级的存储格式、可寻址的组织结构”三个可工程化的维度，并用缓冲批处理、渐进式披露、日志脱敏等手段，在个性化、成本、隐私三者之间寻求平衡。**\n\n## 拆开看是四条主线\n\n**1. 设计起点：一个核心矛盾**\n构建用户记忆系统的核心挑战，是让 Agent 既能利用用户信息提供个性化服务，又不让敏感数据暴露在 LLM 上下文和系统日志中[c1]。也就是说，隐私与脱敏是架构约束，不能当作事后补丁。\n\n**2. 评估层：先定义“什么算记住了”**\n用 LoCoMo 长"
+  },
+  "sections": [
+    {
+      "section": "meta",
+      "items": [
+        {
+          "key": "task_hash",
+          "left": "1496b5e681c91a18fcf315106894a01cea06772167f517af6d17242b907fc4d3",
+          "right": "1496b5e681c91a18fcf315106894a01cea06772167f517af6d17242b907fc4d3",
+          "delta": null,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "status",
+          "left": "done",
+          "right": "done",
+          "delta": null,
+          "status": "same",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "section": "spec",
+      "items": [
+        {
+          "key": "model",
+          "left": "deepseek-flash",
+          "right": "deepseek-flash",
+          "delta": null,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "temperature",
+          "left": null,
+          "right": null,
+          "delta": null,
+          "status": "missing",
+          "detail": null
+        },
+        {
+          "key": "tools",
+          "left": "web_search",
+          "right": "web_search,fetch_url",
+          "delta": null,
+          "status": "changed",
+          "detail": null
+        },
+        {
+          "key": "max_steps",
+          "left": 3,
+          "right": 10,
+          "delta": 7,
+          "status": "changed",
+          "detail": null
+        },
+        {
+          "key": "retrieval.enabled",
+          "left": true,
+          "right": true,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "history.enabled",
+          "left": true,
+          "right": false,
+          "delta": -1,
+          "status": "changed",
+          "detail": null
+        },
+        {
+          "key": "memory.enabled",
+          "left": false,
+          "right": false,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "section": "context",
+      "items": [
+        {
+          "key": "system_tokens",
+          "left": 2462,
+          "right": 2462,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "history_tokens",
+          "left": 20,
+          "right": 20,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "memory_tokens",
+          "left": 0,
+          "right": 0,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "rag_tokens",
+          "left": 1716,
+          "right": 1716,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "chunks",
+          "left": 5,
+          "right": 5,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "section": "retrieval",
+      "items": [
+        {
+          "key": "selected",
+          "left": 5,
+          "right": 5,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "top_k",
+          "left": 5,
+          "right": 5,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "rerank",
+          "left": true,
+          "right": true,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "section": "tools",
+      "items": []
+    },
+    {
+      "section": "citations",
+      "items": [
+        {
+          "key": "count",
+          "left": 5,
+          "right": 5,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "valid",
+          "left": 5,
+          "right": 5,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "sources",
+          "left": 1,
+          "right": 1,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "section": "outcome",
+      "items": [
+        {
+          "key": "status",
+          "left": "done",
+          "right": "done",
+          "delta": null,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "answer_chars",
+          "left": 500,
+          "right": 500,
+          "delta": 0,
+          "status": "same",
+          "detail": null
+        }
+      ]
+    },
+    {
+      "section": "cost",
+      "items": [
+        {
+          "key": "tokens_in",
+          "left": 2375,
+          "right": 2458,
+          "delta": 83,
+          "status": "changed",
+          "detail": null
+        },
+        {
+          "key": "tokens_out",
+          "left": 1824,
+          "right": 1359,
+          "delta": -465,
+          "status": "changed",
+          "detail": null
+        },
+        {
+          "key": "cost",
+          "left": 0.0,
+          "right": 0.0,
+          "delta": 0.0,
+          "status": "same",
+          "detail": null
+        },
+        {
+          "key": "duration_ms",
+          "left": 20146,
+          "right": 11449,
+          "delta": -8697,
+          "status": "changed",
+          "detail": null
+        }
+      ]
+    }
+  ]
+}

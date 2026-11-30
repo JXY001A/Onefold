@@ -12,10 +12,24 @@ export type ToolRun = {
   data?: ToolData; // 结构化结果：搜索命中的链接与简介
 };
 
+export type Citation = {
+  id: string;
+  kind: "document" | "web" | "memory";
+  document_id?: string;
+  chunk_id?: string;
+  filename?: string;
+  page?: number | null;
+  heading_path?: string;
+  snippet?: string;
+  url?: string;
+  valid: boolean;
+};
+
 export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   tools?: ToolRun[]; // 本轮的工具痕迹（仅界面上用，不下发给模型）
+  citations?: Citation[]; // 最终回答的引用快照
 };
 
 /** 侧栏一条会话。后端字段是 snake_case，这里统一转成前端习惯的驼峰。 */
@@ -40,6 +54,7 @@ type MessageRow = {
   tool_ok?: boolean | null; // 审计表里的成败；老数据没有这一项
   tool_data?: ToolData | null; // 结构化结果（搜索结果列表等）
   tool_calls?: { id: string; name: string; arguments: string }[] | null;
+  citations?: Citation[] | null; // 最终 assistant 行的引用快照
 };
 
 /** 近 days 天内有过活动的会话，按活跃时间倒序（后端已排好）。 */
@@ -76,6 +91,7 @@ function foldRows(rows: MessageRow[]): ChatMessage[] {
       if (row.content) {
         current.content = current.content ? `${current.content}\n\n${row.content}` : row.content;
       }
+      if (row.citations?.length) current.citations = row.citations;
       for (const c of row.tool_calls ?? []) {
         current.tools = [
           ...(current.tools ?? []),

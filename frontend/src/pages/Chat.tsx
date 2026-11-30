@@ -6,11 +6,13 @@ import SourceInspector from "../components/chat/SourceInspector";
 import WorkspaceHeader from "../components/chat/WorkspaceHeader";
 import { useAuth } from "../context/AuthContext";
 import { useChatStream } from "../hooks/useChatStream";
+import type { Citation } from "../lib/chat";
 import { useWorkspace } from "../store/workspace";
 
 /** 研究工作区：中央报告画布 + 右侧来源检查器，会话/消息状态来自全局 store。 */
 export default function Chat() {
   const [input, setInput] = useState("");
+  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const { me, refresh: refreshMe } = useAuth();
 
   const messages = useWorkspace((s) => s.messages);
@@ -24,7 +26,15 @@ export default function Chat() {
   const setMessages = useWorkspace((s) => s.setMessages);
   const setActiveId = useWorkspace((s) => s.setActiveId);
   const setRunning = useWorkspace((s) => s.setRunning);
+  const setInspectorOpen = useWorkspace((s) => s.setInspectorOpen);
+  const setInspectorTab = useWorkspace((s) => s.setInspectorTab);
   const refresh = useWorkspace((s) => s.refresh);
+
+  const handleCitation = (citation: Citation) => {
+    setSelectedCitation(citation);
+    setInspectorTab("sources");
+    setInspectorOpen(true);
+  };
 
   const { running, status, error, quotaExceeded, resetQuota, send, abort } = useChatStream({
     setMessages,
@@ -40,6 +50,11 @@ export default function Chat() {
   useEffect(() => {
     setRunning(running);
   }, [running, setRunning]);
+
+  // 切换会话时清掉上一轮的来源选择，避免右侧详情停留在旧引用
+  useEffect(() => {
+    setSelectedCitation(null);
+  }, [activeId]);
 
   const handleSend = () => {
     const text = input.trim();
@@ -64,6 +79,7 @@ export default function Chat() {
             status={loading ? "加载历史…" : status}
             error={storeError ?? error}
             onPick={setInput}
+            onCitation={handleCitation}
             focus={focusMode}
             expanded={expandedView}
           />
@@ -87,7 +103,9 @@ export default function Chat() {
       </section>
 
       {/* 窄屏与桌面均为内联堆叠/右栏，不使用浮层与遮罩 */}
-      {inspectorOpen && !focusMode && <SourceInspector />}
+      {inspectorOpen && !focusMode && (
+        <SourceInspector selected={selectedCitation} onPick={setSelectedCitation} />
+      )}
     </div>
   );
 }

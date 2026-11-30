@@ -12,14 +12,28 @@ from ..db import SessionLocal
 from ..models import Conversation, Message, Run, now
 
 
-def save_transcript(run_id: str, messages: list[dict]) -> None:
+def save_transcript(
+    run_id: str,
+    messages: list[dict],
+    citations: list[dict] | None = None,
+) -> None:
     """把一轮的完整消息落库（含工具步骤），seq 从 1 递增。
 
     messages 用 OpenAI 形状；assistant 的 tool_calls 存 JSON，tool 行通过
     tool_call_id 与它配对 —— 这是下一轮能原样回放的前提。
+    引用只挂在最后一条 assistant 上，作为不可变快照随消息保存。
     """
     db = SessionLocal()
     try:
+        last_assistant = max(
+            (
+                index
+                for index, item in enumerate(messages)
+                if item.get("role") == "assistant" and not item.get("tool_calls")
+            ),
+            default=-1,
+        )
+        citations_json = json.dumps(citations, ensure_ascii=False) if citations else None
         for seq, m in enumerate(messages, 1):
             role = m.get("role")
             if role not in ("user", "assistant", "tool"):
@@ -35,6 +49,7 @@ def save_transcript(run_id: str, messages: list[dict]) -> None:
                     tool_call_id=m.get("tool_call_id"),
                     tool_name=m.get("name"),
                     tool_calls_json=json.dumps(calls, ensure_ascii=False) if calls else None,
+                    citations_json=citations_json if seq == last_assistant + 1 else None,
                     created_at=now(),
                 )
             )
@@ -91,8 +106,13 @@ def create_run(
     return run_id
 
 
-def finish_run(run_id: str, status: str = "done", error: str | None = None) -> None:
-    """结束一轮对话：更新 run 状态与结束时间。status: done / cancelled / error。"""
+def finish_run(
+    run_id: str,
+    status: str = "done",
+    error: str | None = None,
+    usage: dict | None = None,
+) -> None:
+    """结束一轮对话：更新状态、结束时间与 usage。status: done / cancelled / error。"""
     db = SessionLocal()
     try:
         run = db.get(Run, run_id)
@@ -100,6 +120,14 @@ def finish_run(run_id: str, status: str = "done", error: str | None = None) -> N
             run.status = status
             run.ended_at = now()
             run.error = error
+            if usage:
+                run.tokens_in = int(usage.get("tokens_in") or 0)
+                run.tokens_out = int(usage.get("tokens_out") or 0)
+                cost = usage.get("cost")
+                if cost is not None:
+                    run.cost = float(cost)
+                run.pricing_version = usage.get("pricing_version")
+                run.usage_estimated = bool(usage.get("estimated"))
             db.commit()
     finally:
         db.close()

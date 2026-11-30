@@ -121,5 +121,10 @@ def load_conversation_messages(conversation_id: str, limit: int = 200) -> list[d
                 }
                 for c in json.loads(r.tool_calls_json)
             ]
+        if r.role == "assistant" and r.citations_json:
+            try:
+                row["citations"] = json.loads(r.citations_json)
+            except ValueError:
+                row["citations"] = []
         out.append(row)
     return out

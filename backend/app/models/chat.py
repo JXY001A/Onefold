@@ -4,6 +4,7 @@ from datetime import datetime
 
 from .common import (
     Base,
+    Boolean,
     DateTime,
     Float,
     Index,
@@ -71,6 +72,8 @@ class Run(Base):
     spec_preset: Mapped[str | None] = mapped_column(String(32))
     spec_json: Mapped[str | None] = mapped_column(Text)
     pricing_version: Mapped[str | None] = mapped_column(String(32))
+    # 上游未给 usage 时为 true，UI 不要把估算值显示成精确值
+    usage_estimated: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Message(Base):
@@ -105,6 +108,8 @@ class Message(Base):
     tool_name: Mapped[str | None] = mapped_column(String(64))
     # 仅 assistant 行：本步要调的工具列表 [{"id","name","arguments"}]
     tool_calls_json: Mapped[str | None] = mapped_column(Text)
+    # 仅最终 assistant 行：引用快照，不依赖 documents/chunks 存活
+    citations_json: Mapped[str | None] = mapped_column(Text)
 
 
 class ToolCall(Base):

@@ -1,4 +1,5 @@
 import { apiErrorText } from "./http";
+import type { Citation } from "./chat";
 import type { ToolData } from "./tools";
 
 export type SSEEvent = { event: string; data: string; id?: string };
@@ -87,7 +88,7 @@ export type ChatEvent =
   | { type: "token"; delta: string }
   | { type: "tool_call"; id: string; name: string; arguments: string }
   | { type: "tool_result"; id: string; name: string; ok: boolean; summary?: string; detail?: ToolData }
-  | { type: "citation"; data: unknown }
+  | { type: "citation"; items: Citation[] }
   | { type: "done"; usage?: unknown }
   | { type: "error"; code?: string; message: string };
 
@@ -159,7 +160,7 @@ export async function* streamChat(
         };
         break;
       case "citation":
-        yield { type: "citation", data: payload };
+        yield { type: "citation", items: (payload.items ?? []) as Citation[] };
         break;
       case "done":
         yield { type: "done", usage: payload.usage };

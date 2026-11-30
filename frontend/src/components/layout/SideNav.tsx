@@ -32,7 +32,7 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
   const toggleNav = useWorkspace((s) => s.toggleNav);
   const startNew = useWorkspace((s) => s.startNew);
   const running = useWorkspace((s) => s.running);
-  const items = visibleNav(me?.role, canUseAdmin(me?.role));
+  const items = visibleNav(me?.role, canUseAdmin(me?.role), me?.capabilities);
 
   const newResearch = () => {
     startNew();

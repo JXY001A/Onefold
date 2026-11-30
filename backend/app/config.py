@@ -92,11 +92,14 @@ class Settings(BaseSettings):
     email_code_hourly_max: int = 5     # 每小时上限(封)
     email_code_daily_max: int = 10     # 每日上限(封)
     email_code_max_attempts: int = 5   # 单条码允许输错的次数
-
     # ── 模型(DeepSeek)─────────────────────────────────────
     api_key: str = ""  # 真实密钥只放 .env / 环境变量,严禁硬编码或提交
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-flash"  # 官方主推模型;旧名 deepseek-chat 仍被接受
+    # 成本按百万 token 单价配置；不配置时只记录 token，不伪造金额
+    pricing_input_per_mtok: float | None = None
+    pricing_output_per_mtok: float | None = None
+    pricing_version: str = "unconfigured"
     # ── 工具(联网搜索 / 网页抓取)─────────────────────────
     # search_enabled=False 时不注册任何工具,聊天行为与未接入工具时完全一致(可随时回滚)。
     # Search / Fetch 走 /v1/tools/* 独立接口,与聊天共用同一把 api_key。
@@ -107,7 +110,6 @@ class Settings(BaseSettings):
     fetch_max_chars: int = 6000       # 抓取正文截断长度
     tool_http_timeout_s: int = 20     # 单次上游请求超时
     tool_http_retries: int = 2        # 408/429/5xx 的重试次数(4xx 不重试)
-
     # ── Agent 循环 ────────────────────────────────────────
     agent_max_steps: int = 10          # 单轮最多几轮工具循环,防死循环
     agent_tool_timeout_s: int = 15    # 单个工具执行超时(秒)
@@ -189,12 +191,10 @@ class Settings(BaseSettings):
             raise ValueError("生产环境必须通过环境变量设置强随机 JWT_SECRET")
         return self
 
-
 # 模块级单例:导入本模块的这一刻,就会完成「读取 .env/环境变量 → 类型转换 → 校验」,
 # 任何一步失败都会让进程启动直接崩掉(fail-fast),把配置问题暴露在部署时而非运行时。
 # 全应用共享这一个实例,import 即用,无需重复解析。
 settings = Settings()
-
 # 启动时确保数据目录存在:parents=True 表示递归创建父目录,
 # exist_ok=True 表示目录已存在时不报错(幂等)。
 settings.data_dir.mkdir(parents=True, exist_ok=True)

@@ -68,17 +68,29 @@ async def stream_with_tools(
     extra: dict = {}
     if temperature is not None:
         extra["temperature"] = temperature
-    stream = await client.chat.completions.create(
-        model=model or settings.model,
-        messages=messages,
-        tools=tools or None,
-        tool_choice="auto" if tools else None,
-        stream=True,
-        **extra,
-    )
+    request = {
+        "model": model or settings.model,
+        "messages": messages,
+        "tools": tools or None,
+        "tool_choice": "auto" if tools else None,
+        "stream": True,
+    }
+    try:
+        stream = await client.chat.completions.create(
+            **request, **extra, stream_options={"include_usage": True}
+        )
+    except Exception as exc:
+        # 个别兼容端点不认 stream_options：退回普通流式，usage 由运行时估算
+        if "stream_options" not in str(exc).lower():
+            raise
+        stream = await client.chat.completions.create(**request, **extra)
 
     pending: dict[int, dict] = {}
     async for chunk in stream:
+        usage = getattr(chunk, "usage", None)
+        if usage is not None:
+            payload = usage.model_dump() if hasattr(usage, "model_dump") else dict(usage)
+            yield {"type": "usage", "usage": payload}
         if not chunk.choices:
             continue
         delta = chunk.choices[0].delta

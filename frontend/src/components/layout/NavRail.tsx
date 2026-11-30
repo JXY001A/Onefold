@@ -21,7 +21,7 @@ export default function NavRail() {
   const toggleNav = useWorkspace((s) => s.toggleNav);
   const startNew = useWorkspace((s) => s.startNew);
   const running = useWorkspace((s) => s.running);
-  const items = visibleNav(me?.role, canUseAdmin(me?.role));
+  const items = visibleNav(me?.role, canUseAdmin(me?.role), me?.capabilities);
   const initial = (me?.username || me?.email || "访").slice(0, 1).toUpperCase();
 
   return (

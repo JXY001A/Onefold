@@ -13,6 +13,7 @@ from .chat import Conversation, ConversationSummary, Message, Run, ToolCall
 from .common import Base, as_utc, now
 from .document import Artifact, Chunk, Document, DocumentJob, KnowledgeBase, Skill
 from .memory import MemoryEvent, MemoryItem, MemoryJob, MemorySetting
+from .trace import Trace
 
 __all__ = [
     "Artifact",
@@ -34,6 +35,7 @@ __all__ = [
     "Run",
     "Skill",
     "ToolCall",
+    "Trace",
     "UsageDaily",
     "User",
     "Visit",

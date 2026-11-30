@@ -87,6 +87,8 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
                 t.id === ev.id ? { ...t, status: ev.ok ? "ok" : "error", summary: ev.summary, data: ev.detail } : t,
               ),
             }));
+          } else if (ev.type === "citation") {
+            patchLast((m) => ({ ...m, citations: ev.items }));
           } else if (ev.type === "error") {
             setError(ev.message);
             setStatus("");
