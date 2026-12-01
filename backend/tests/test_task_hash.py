@@ -1,6 +1,6 @@
 """task_hash 口径：同问题稳定，跨版本 / 大小写不误合并。"""
 
-from app.services.task_hash import normalize_question, task_hash
+from app.services.runs.task_hash import normalize_question, task_hash
 
 
 def test_normalize_question_collapses_width_and_whitespace():

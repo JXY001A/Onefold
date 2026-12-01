@@ -5,7 +5,7 @@ member / admin / superadmin / guest，导致只有访客能登记记忆任务。
 本测试锁定：所有登录角色都登记；访客仍按最低轮次门槛。
 """
 
-from app.services import run_finalizer
+from app.services.runs import run_finalizer
 
 
 def _enqueued(monkeypatch, *, role: str, rounds: int = 0) -> int:

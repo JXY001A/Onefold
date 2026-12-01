@@ -1,6 +1,6 @@
 """引用解析：有效、无效、全角、去重与快照字段。"""
 
-from app.services.citations import extract_citations
+from app.services.infra.citations import extract_citations
 
 
 def _chunk(cid: str, page: int = 2) -> dict:

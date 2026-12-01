@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 from app.config import settings
-from app.services import chat_quota
+from app.services.infra import chat_quota
 
 
 def _deny(monkeypatch, *, role: str, created_at=None, rounds=0, global_rounds=0,

@@ -3,7 +3,7 @@
 from fastapi import Request
 
 from app.config import settings
-from app.services.auth_session import client_ip
+from app.services.infra.auth_session import client_ip
 
 
 def _request(header: str | None = None, host: str = "10.0.0.5") -> Request:

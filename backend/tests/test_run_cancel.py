@@ -11,8 +11,8 @@ from app.api import runs as runs_api
 from app.db import SessionLocal
 from app.main import app
 from app.models import Run, User, now
-from app.services import run_registry
-from app.services.run_pump import cancellable_events
+from app.services.runs import run_registry
+from app.services.runs.run_pump import cancellable_events
 
 PASSWORD = "passw0rd123"
 

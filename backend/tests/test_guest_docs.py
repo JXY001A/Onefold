@@ -7,7 +7,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.main import app
 from app.models import KnowledgeBase
-from app.services.document_store import list_owned, remove_document
+from app.services.documents.document_store import list_owned, remove_document
 
 
 def _cleanup(owner: str) -> None:
