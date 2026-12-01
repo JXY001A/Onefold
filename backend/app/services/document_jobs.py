@@ -11,6 +11,7 @@ from sqlalchemy import or_, select
 
 from ..config import settings
 from ..db import SessionLocal
+from ..job_status import DocumentJobStage, DocumentJobStatus
 from ..models import Document, DocumentJob, now
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ def claim_document_job() -> dict[str, str] | None:
         stmt = (
             select(DocumentJob)
             .where(
-                DocumentJob.status == "pending",
+                DocumentJob.status == DocumentJobStatus.PENDING.value,
                 or_(DocumentJob.run_after.is_(None), DocumentJob.run_after <= now()),
             )
             .order_by(DocumentJob.created_at)
@@ -36,10 +37,10 @@ def claim_document_job() -> dict[str, str] | None:
         job = db.execute(stmt).scalar_one_or_none()
         if job is None:
             return None
-        job.status = "running"
+        job.status = DocumentJobStatus.RUNNING.value
         job.started_at = now()
         job.attempts += 1
-        job.stage = "parse"
+        job.stage = DocumentJobStage.PARSE.value
         db.commit()
         return {
             "id": job.id,
@@ -54,8 +55,8 @@ def finish_document_job(job_id: str) -> None:
         job = db.get(DocumentJob, job_id)
         if job is None:
             return
-        job.status = "done"
-        job.stage = "done"
+        job.status = DocumentJobStatus.DONE.value
+        job.stage = DocumentJobStage.DONE.value
         job.processed_at = now()
         job.finished_at = now()
         db.commit()
@@ -69,7 +70,7 @@ def fail_document_job(job_id: str, exc: Exception) -> None:
             return
         job.last_error = f"{type(exc).__name__}: {str(exc)[:300]}"
         if job.attempts >= settings.index_max_attempts:
-            job.status = "failed"
+            job.status = DocumentJobStatus.FAILED.value
             job.finished_at = now()
             doc = db.get(Document, job.document_id)
             if doc is not None:
@@ -77,7 +78,7 @@ def fail_document_job(job_id: str, exc: Exception) -> None:
                 doc.error = job.last_error
         else:
             # 指数退避由 attempts 控制，简单可预期
-            job.status = "pending"
+            job.status = DocumentJobStatus.PENDING.value
             job.run_after = now() + timedelta(seconds=RETRY_BACKOFF_S * job.attempts)
         db.commit()
 
@@ -85,11 +86,15 @@ def fail_document_job(job_id: str, exc: Exception) -> None:
 def requeue_stale_document_jobs() -> int:
     """进程崩溃后，把长时间 running 的任务重新放回队列。"""
     with SessionLocal() as db:
-        stale = list(db.execute(select(DocumentJob).where(DocumentJob.status == "running")).scalars())
+        stale = list(
+            db.execute(
+                select(DocumentJob).where(DocumentJob.status == DocumentJobStatus.RUNNING.value)
+            ).scalars()
+        )
         count = 0
         for job in stale:
             if job.started_at and now() - job.started_at > timedelta(seconds=STALE_S):
-                job.status = "pending"
+                job.status = DocumentJobStatus.PENDING.value
                 job.run_after = now()
                 count += 1
         db.commit()

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from ..job_status import DocumentJobStage, DocumentJobStatus
 from ..models import AuditLog, Document, DocumentJob, now
 from .knowledge_access import PUBLIC_OWNER_KEY, ensure_public_kb
 
@@ -52,8 +53,8 @@ def publish_public_document(
                 id=str(uuid4()),
                 document_id=public_doc.id,
                 owner_key=PUBLIC_OWNER_KEY,
-                status="pending",
-                stage="publish",
+                status=DocumentJobStatus.PENDING.value,
+                stage=DocumentJobStage.PUBLISH.value,
                 run_after=now(),
                 created_at=now(),
             )

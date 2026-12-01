@@ -29,9 +29,15 @@ def _day_bounds(now: datetime | None = None) -> tuple[datetime, datetime]:
 
 
 def _run_count(*conditions) -> int:
+    # conditions 装的是 SQLAlchemy 比较表达式对象（如 Run.started_at >= start），不是 bool：
+    # 列属性重载了比较运算符，比较的结果是一段 SQL 条件，真正的过滤发生在数据库端。
+    # where(*conditions) 收到多个条件时自动按 AND 拼接，调用方只需决定“筛什么”，不必拼 SQL。
+    # 条件之间不能用 and/or 连接：and 会强制把左操作数转成布尔值，
+    # 而这类表达式没有实现 __bool__，会直接抛 TypeError；需要组合时用 & | ~ 并加括号。
     db = SessionLocal()
     try:
         stmt = select(func.count(Run.id)).where(*conditions)
+        # scalar_one ：结果集必须恰好是一行一列”，并取出那个值
         return int(db.execute(stmt).scalar_one())
     finally:
         db.close()
@@ -75,6 +81,8 @@ def first_day_rounds(owner_key: str, created_at: datetime | None) -> int:
 
 def global_rounds_today() -> int:
     start, end = _day_bounds()
+    # 实参本身是表达式：先求值成 SQL 条件对象再传入，结果不是 True/False；
+    # 两个条件并列传入 _run_count 即 AND 关系，不要改写成 and 连接（原因见 _run_count）。
     return _run_count(Run.started_at >= start, Run.started_at < end)
 
 

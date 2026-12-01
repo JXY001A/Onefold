@@ -6,6 +6,7 @@ from uuid import uuid4
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from ..job_status import DocumentJobStage, DocumentJobStatus
 from ..models import Chunk, Document, DocumentJob, now
 from .knowledge_access import PUBLIC_KB_ID
 
@@ -88,8 +89,8 @@ def create_document(
             id=str(uuid4()),
             document_id=doc.id,
             owner_key=owner_key,
-            status="pending",
-            stage="upload",
+            status=DocumentJobStatus.PENDING.value,
+            stage=DocumentJobStage.UPLOAD.value,
             run_after=now(),
             created_at=now(),
         )
@@ -145,14 +146,14 @@ def retry_document(db: Session, doc: Document) -> None:
                 id=str(uuid4()),
                 document_id=doc.id,
                 owner_key=doc.owner_key or "",
-                status="pending",
-                stage="retry",
+                status=DocumentJobStatus.PENDING.value,
+                stage=DocumentJobStage.RETRY.value,
                 run_after=now(),
                 created_at=now(),
             )
         )
     else:
-        job.status = "pending"
+        job.status = DocumentJobStatus.PENDING.value
         job.attempts = 0
         job.last_error = None
         job.run_after = now()

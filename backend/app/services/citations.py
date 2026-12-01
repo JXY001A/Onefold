@@ -6,6 +6,7 @@
 
 import re
 
+# 引用正则，匹配形如 [c1, c2, c3] 或 [c1, c2, c3] 的引用
 _CITE = re.compile(r"[\[【]\s*(c\d+(?:\s*[,，]\s*c\d+)*)\s*[\]】]", re.IGNORECASE)
 _SPACE = re.compile(r"\s+")
 SNIPPET_MAX = 200

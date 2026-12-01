@@ -76,6 +76,9 @@ async def stream_with_tools(
         "stream": True,
     }
     try:
+        # include_usage：流式响应默认不带 token 用量，加上后服务端会在流末尾
+        # 补发一个 choices 为空、仅含 usage 的 chunk（下方据此产出 usage 事件，
+        # 供计费与配额使用；拿不到时 runtime 会退回估算）。
         stream = await client.chat.completions.create(
             **request, **extra, stream_options={"include_usage": True}
         )
@@ -91,6 +94,7 @@ async def stream_with_tools(
         if usage is not None:
             payload = usage.model_dump() if hasattr(usage, "model_dump") else dict(usage)
             yield {"type": "usage", "usage": payload}
+        # 没有数据继续循环
         if not chunk.choices:
             continue
         delta = chunk.choices[0].delta

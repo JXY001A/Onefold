@@ -24,8 +24,11 @@ def set_auth_cookie(response: Response, user: User) -> None:
     issued = datetime.now(timezone.utc)
     token = jwt.encode(
         {
+            # subject: 用户 ID
             "sub": user.id,
+            # issued at: 签发时间
             "iat": issued,
+            # expires at: 过期时间
             "exp": issued + timedelta(hours=settings.jwt_ttl_hours),
         },
         settings.jwt_secret,

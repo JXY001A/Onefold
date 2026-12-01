@@ -29,7 +29,7 @@ from .history_compaction import maybe_compact_history
 from .history_context import SUMMARY_KEEP, load_history
 from .history_summary import estimate_tokens
 from .message_reader import load_conversation_messages
-from .run_store import create_run, finish_run, save_transcript
+from .run_store import create_run, finish_run, run_owner_and_status, save_transcript
 
 __all__ = [
     "SUMMARY_KEEP",
@@ -43,5 +43,6 @@ __all__ = [
     "load_conversation_messages",
     "load_history",
     "maybe_compact_history",
+    "run_owner_and_status",
     "save_transcript",
 ]

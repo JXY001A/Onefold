@@ -136,7 +136,7 @@ Trace 字段由评测问题反推，不按“能采集什么”堆字段。
 | 预设 | 使用者 | 语义 |
 |---|---|---|
 | default | member / admin / superadmin | 完整工具、RAG、记忆；max_steps 10 |
-| demo | guest | RAG 开、记忆关、工具限 web_search；max_steps 3 |
+| demo | guest | RAG 开、记忆关、工具限 web_search；max_steps 5 |
 | experiment | 评测 / A-B（专用 eval owner） | fresh、memory off、固定语料；服务端解析，客户端不可选 |
 
 ## 6. 数据模型与迁移
@@ -154,7 +154,7 @@ Trace 字段由评测问题反推，不按“能采集什么”堆字段。
 ### P0 · 契约冻结
 - 定 `RunSpec` v1、`task_hash` 公式、`citation` payload、`/lab/runs/diff` 响应、trace 可见性。
 - 产出 5 条评测问题草案：该查时查、不该查时克制、结论有来源、能用个人背景、降级仍可答；P4 扩成 10 个任务。
-- 已定注册：保持开放；注册 IP 日限 3 个 + 新账号首日 15 轮；member 300 轮/日；全站 300 轮/日（全站先触发，member 上限作为个人天花板）。
+- 已定注册：保持开放；注册 IP 日限 3 个 + 新账号首日 40 轮；member 80 轮/日；全站 300 轮/日（member 上限先触发）。
 - 已定可见性：member 看自己的摘要+时间线（无工具参数原文）；admin 看自己的完整详情；superadmin 全部。
 - 退出：五份契约有文字定义，测试基线更新，争议项清零。
 

@@ -1,6 +1,6 @@
 /** 会话相关的类型与请求封装。 */
 
-import { responseErrorText } from "./http";
+import { apiRequest, responseErrorText } from "./http";
 import type { ToolData } from "./tools";
 
 export type ToolRun = {
@@ -120,6 +120,11 @@ export async function fetchMessages(conversationId: string): Promise<ChatMessage
   if (!res.ok) throw new Error(`加载历史消息失败：${await responseErrorText(res)}`);
   const rows: MessageRow[] = await res.json();
   return foldRows(rows);
+}
+
+/** 通知后端停止正在执行的运行；已结束会被 409 拒绝，停止场景可忽略。 */
+export async function cancelRun(runId: string): Promise<void> {
+  await apiRequest(`/api/runs/${runId}/cancel`, { method: "POST" });
 }
 
 /** 侧栏显示用的简短时间：今天显示时分，更早显示月-日。 */

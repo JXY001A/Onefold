@@ -90,6 +90,7 @@ export type ChatEvent =
   | { type: "tool_result"; id: string; name: string; ok: boolean; summary?: string; detail?: ToolData }
   | { type: "citation"; items: Citation[] }
   | { type: "done"; usage?: unknown }
+  | { type: "cancelled"; runId?: string }
   | { type: "error"; code?: string; message: string };
 
 export async function* streamChat(
@@ -164,6 +165,9 @@ export async function* streamChat(
         break;
       case "done":
         yield { type: "done", usage: payload.usage };
+        break;
+      case "cancelled":
+        yield { type: "cancelled", runId: payload.run_id };
         break;
       case "error":
         yield { type: "error", code: payload.code, message: payload.message ?? "unknown" };

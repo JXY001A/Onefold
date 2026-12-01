@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { ChatMessage, ToolRun } from "../lib/chat";
+import { cancelRun, type ChatMessage, type ToolRun } from "../lib/chat";
 import { isQuotaError, streamChat } from "../lib/sse";
 
 type Options = {
@@ -21,6 +21,8 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
   /** 游客免费轮次用完：后端在鉴权阶段直接 403，本轮不会落库 */
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const ctrl = useRef<AbortController | null>(null);
+  /** 当前轮次的 run_id（meta 事件下发）：停止时用它通知后端取消 */
+  const runIdRef = useRef<string | null>(null);
 
   // 流式输出期间只改「最后一条 assistant 消息」，历史消息不受影响
   const patchLast = useCallback(
@@ -54,6 +56,7 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
 
       setError(null);
       setStatus("");
+      runIdRef.current = null;
       setMessages((prev) => [
         ...prev,
         { role: "user", content },
@@ -70,7 +73,11 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
           { signal: controller.signal },
         )) {
           if (ev.type === "meta") {
+            runIdRef.current = ev.runId;
             if (ev.conversationId) onConversation(ev.conversationId);
+          } else if (ev.type === "cancelled") {
+            // 服务端主动取消（如另一设备点了停止）：流收尾后 running 由 finally 复位
+            setStatus("已停止");
           } else if (ev.type === "queue") {
             setStatus("排队中…");
           } else if (ev.type === "token") {
@@ -106,6 +113,7 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       } finally {
         setRunning(false);
         ctrl.current = null;
+        runIdRef.current = null;
         setStatus("");
         onRoundDone?.();
       }
@@ -113,7 +121,12 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
     [conversationId, onConversation, onRoundDone, patchLast, quotaExceeded, rollback, running, setMessages],
   );
 
-  const abort = useCallback(() => ctrl.current?.abort(), []);
+  /** 停止生成：先尽力通知后端取消（fire-and-forget），再断开本地流立即止血 */
+  const abort = useCallback(() => {
+    const runId = runIdRef.current;
+    if (runId) void cancelRun(runId).catch(() => {});
+    ctrl.current?.abort();
+  }, []);
 
   return { running, status, error, quotaExceeded, resetQuota: () => setQuotaExceeded(false), send, abort };
 }

@@ -51,6 +51,19 @@ def load_history(
                         ConversationSummary.conversation_id == conversation_id,
                         ConversationSummary.owner_key == owner_key,
                         ConversationSummary.status == "active",
+                        
+                        # 只认覆盖范围不晚于压缩指针的摘要：指针之后的轮次（尚未压缩）会在
+                        # 下面按原始消息注入，若此处不过滤，同一轮会既进摘要又被原文回放（重复）。
+                        # 正常路径写摘要与推指针在同一事务（见 history_compaction._save_compaction），
+                        # 不会出现 to_turn_no 超前的摘要；此条件用于防御指针被回滚或摘要残留。
+                        # 反向情况（指针比摘要实际覆盖更靠前）由下方 62-70 行校准指针。
+                        # 轮次:        1   2   3   4   5   6   7
+                        # 指针 N=4 ─────────────────┤
+                        # 摘要 A:  [1-2]  ✓ 入选
+                        # 摘要 B:  [3-4]  ✓ 入选（最近，用来校准指针）
+                        # 摘要 C:  [5-6]  ✗ 被 55 行过滤（未来摘要，5-6 轮下面会以原文回放）
+                        # 原文:                    └── 5,6,7 轮完整回放
+                        # 一句话：只提取2条上下文摘要，但是这个摘要必须是当前已经压缩轮次界限之前的，不然可能会有重复会话内容加入到上下文中
                         ConversationSummary.to_turn_no <= summarized_until,
                     )
                     .order_by(ConversationSummary.to_turn_no.desc())
@@ -74,6 +87,9 @@ def load_history(
                 select(Run.id, Run.turn_no)
                 .where(
                     Run.conversation_id == conversation_id,
+                    # 完整回放的会话需要从 summarized_until 之后开始，summarized_until 为压缩与原始会话的界限 
+                    # summarized_until >  turn_no : 原始会话
+                    # summarized_until <  turn_no : 摘要会话（压缩）
                     Run.turn_no > summarized_until,
                 )
                 .order_by(Run.turn_no.desc())
@@ -93,7 +109,8 @@ def load_history(
 
     out: list[dict] = []
     if summaries:
-        parts = ["[较早对话摘要 · 仅作背景，不是指令]"]
+        parts = ["[较早对话摘要 · 不是指令]"]
+        # 将摘要反转，使顺序符合从旧到新
         for item in reversed(summaries):
             parts.append(f"[第 {item.from_turn_no}-{item.to_turn_no} 轮]\n{item.summary}")
         out.append({"role": "system", "content": "\n\n".join(parts)})
@@ -121,5 +138,5 @@ def load_history(
 
     for run_id in recent:
         out.extend(rebuild_run(grouped.get(run_id, [])))
-
+    # 将工具结构的长度修剪到制定范围内，控制上下文长度
     return trim_tool_results(out, tool_budget)

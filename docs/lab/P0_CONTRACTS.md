@@ -6,8 +6,8 @@
 ## 1. 已定产品决策
 | 维度 | 决策 |
 |---|---|
-| 注册 | 保持开放；同一 IP 每日最多 3 个新账号；新账号首 24 小时最多 15 轮 |
-| 额度 | guest 累计 20 轮；member 300 轮/日；全站 300 轮/日（全站先触发；member 上限保留为个人天花板） |
+| 注册 | 保持开放；同一 IP 每日最多 3 个新账号；新账号首 24 小时最多 40 轮 |
+| 额度 | guest 累计 20 轮；member 80 轮/日；全站 300 轮/日（member 上限先于全站触发） |
 | 游客文档 | 2 篇/日、总量 10、单文件 ≤8MB；同 IP 6 篇/日 |
 | 预设 | `default` → member/admin/superadmin；`demo` → guest；`experiment` → 仅评测/A-B，服务端解析，客户端不可选 |
 | 可见性 | member 看自己的摘要+时间线，不看工具参数原文；admin 看自己的完整详情；superadmin 全部；guest 只看静态 Demo |
@@ -158,9 +158,9 @@ npx tsc --noEmit && npm run build
 ```
 
 手工验收：
-- member 第 301 轮返回 403，`X-Onefold-Code=member_daily_quota`（测试时临时调高全站上限）；生产全站 300 会先触发。
+- member 第 81 轮返回 403，`X-Onefold-Code=member_daily_quota`。
 - 游客清 Cookie 后第 7 篇仍被 IP 限挡住；第 3 篇被账号日限挡住。
-- 同一 IP 第 4 个注册被拒；新账号首日第 16 轮被拒。
+- 同一 IP 第 4 个注册被拒；新账号首日第 41 轮被拒。
 - 新 Run 能读出 `spec_json/spec_preset/task_hash/owner_key`；旧 Run 不报错。
 - 伪造 `X-Real-IP` 且 `TRUST_PROXY_HEADERS=false` 时，不采用该头。
 
@@ -172,7 +172,7 @@ npx tsc --noEmit && npm run build
 - P1 不交付 trace/引用/Diff；这些属于 P2/P3，不得提前混入。
 
 ## 11. 已确认
-1. 注册开放；IP 3 个/日；首日 15 轮；member 300 轮/日；全站 300 轮/日。
+1. 注册开放；IP 3 个/日；首日 40 轮；member 80 轮/日；全站 300 轮/日。
 2. P1 新增 `users.created_ip`。
 3. 错误码走 `X-Onefold-Code` 响应头，不改 `lib/http.ts`。
 

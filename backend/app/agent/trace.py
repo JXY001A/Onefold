@@ -14,16 +14,27 @@ META_MAX_BYTES = 4096
 
 @dataclass
 class TraceStep:
+    # 步骤编号
     step: int
+    # 步骤类型
     kind: str
+    # 步骤名称
     name: str
+    # 开始时间
     started_at: datetime
+    # 耗时毫秒
     elapsed_ms: int = 0
+    # 输入令牌数
     tokens_in: int = 0
+    # 输出令牌数
     tokens_out: int = 0
+    # 成本
     cost: float | None = None
+    # 错误信息
     error: str | None = None
+    # 可见性
     visibility: str = "owner"
+    # 元数据 JSON
     meta_json: str | None = None
 
 

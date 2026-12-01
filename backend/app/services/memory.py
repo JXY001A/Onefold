@@ -21,6 +21,7 @@ from .memory_admin import (
 )
 from .memory_categories import CATEGORIES, CATEGORY_ALIASES, normalize_category
 from .memory_context import (
+    get_chat_memory_snapshot,
     get_memory_snapshot,
     invalidate_memory_snapshots,
     load_memory_context,
@@ -46,6 +47,7 @@ __all__ = [
     "enqueue_memory_job",
     "fail_memory_job",
     "finish_memory_job",
+    "get_chat_memory_snapshot",
     "get_memory_snapshot",
     "invalidate_memory_snapshots",
     "list_memory",

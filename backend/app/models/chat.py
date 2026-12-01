@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from ..run_status import RunStatus
 from .common import (
     Base,
     Boolean,
@@ -60,7 +61,8 @@ class Run(Base):
     owner_key: Mapped[str | None] = mapped_column(String(80))
     conversation_id: Mapped[str | None] = mapped_column(String(36), index=True)
     turn_no: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(16), default="queued")
+    # 状态流转：running → done / cancelled / error（取值见 RunStatus）
+    status: Mapped[str] = mapped_column(String(16), default=RunStatus.RUNNING.value)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)

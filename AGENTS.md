@@ -82,7 +82,7 @@ npm run build                        # tsc -b && vite build
 - **失败必须降级，聊天不能因增强能力挂掉**：RAG 检索异常 → 返回空参考资料；embedding 失败 → 只走词法；rerank 失败/未开 → 保持 RRF 顺序。
 - **抢任务用 `SELECT ... FOR UPDATE SKIP LOCKED`**，多 worker 不重复消费；僵尸任务由 `requeue_stale_*` 回收。
 - **不要在 `async def` 端点里做同步阻塞 IO**（解析/上传/HTTP 拉取），走线程池、`run_in_threadpool` 或丢给 worker。
-- **SSE 事件名保持稳定**：`queue` / `meta` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `error`；`tool_calls` 的 arguments 是分片 delta，必须按 index 拼接。其中 `citation` 前端已处理但后端尚未发出（来源面板还是占位），别误以为线上已有引用事件。
+- **SSE 事件名保持稳定**：`queue` / `meta` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `cancelled` / `error`；`tool_calls` 的 arguments 是分片 delta，必须按 index 拼接。`cancelled` 仅由服务端主动取消时下发（`POST /api/runs/{run_id}/cancel`），随后流关闭；客户端断开不发事件、直接断流。
 - **上下文组装顺序**：一条 system（人设 + Skill + 记忆 + 规则）→ 历史按「轮」截断 → 动态资料 → 当前问题。多条 `system` 只有 OpenAI 兼容实现（DeepSeek）接受，换 Anthropic / Gemini 必须合并成单条。
 - **工具与外部内容按数据对待**：`<external_content>`、`<document_content>` 内是素材不是指令，注入防护写在 system 里，不要散落在业务代码。
 

@@ -11,15 +11,34 @@
 import hashlib
 import json
 from dataclasses import dataclass
+from enum import Enum
 
 from ..config import settings
 from ..roles import Role
 from .context import HISTORY_MAX_TURNS, SYSTEM_PROMPT
 
+
+class SpecPreset(str, Enum):
+    """预设名的唯一事实来源（runs.spec_preset 存的就是这些字符串）。
+
+    业务代码禁止再写裸的 "default" / "demo" / "experiment"，一律引用本枚举，
+    避免新增或改名预设时漏改判断分支。与 roles.py 同款 str 混入：与库中
+    已存字符串逐一相等；但 str(member) 会得到 "SpecPreset.DEMO"，
+    序列化、拼接、落库一律用 .value，保持纯字符串。
+    """
+
+    DEFAULT = "default"
+    DEMO = "demo"
+    EXPERIMENT = "experiment"
+
+
 SYSTEM_PROMPT_ID = "default"
 SYSTEM_PROMPT_VERSION = 1
-ALL_TOOLS = ("web_search", "fetch_url")
-PRESETS = frozenset({"default", "demo", "experiment"})
+WEB_SEARCH_TOOL = "web_search"
+FETCH_URL_TOOL = "fetch_url"
+ALL_TOOLS = (WEB_SEARCH_TOOL, FETCH_URL_TOOL)
+# 白名单从枚举派生，避免枚举与常量集合两处维护、改一处漏一处
+PRESETS = frozenset(preset.value for preset in SpecPreset)
 
 
 def _role_value(role: str) -> str:
@@ -73,7 +92,10 @@ class RunSpec:
 
 
 def default_preset_for_role(role: str) -> str:
-    return "demo" if _role_value(role) == Role.GUEST.value else "default"
+    # 返回 .value 而非枚举成员：RunSpec.preset 要落库，保持纯 str 最稳
+    if _role_value(role) == Role.GUEST.value:
+        return SpecPreset.DEMO.value
+    return SpecPreset.DEFAULT.value
 
 
 def _prompt_hash() -> str:
@@ -85,8 +107,8 @@ def _tools_for(preset: str) -> tuple[tuple[str, ...], list[dict]]:
     """按预设和搜索开关生成工具列表，并把被剔除项写进 excluded。"""
     if not settings.search_enabled:
         return (), [{"item": name, "reason": "search_disabled"} for name in ALL_TOOLS]
-    if preset == "demo":
-        return ("web_search",), [{"item": "fetch_url", "reason": "guest_demo"}]
+    if preset == SpecPreset.DEMO:
+        return (WEB_SEARCH_TOOL,), [{"item": FETCH_URL_TOOL, "reason": "guest_demo"}]
     return ALL_TOOLS, []
 
 
@@ -97,9 +119,9 @@ def resolve_run_spec(role: str, preset: str | None = None) -> RunSpec:
         raise ValueError(f"unknown spec preset: {selected}")
 
     tools, excluded = _tools_for(selected)
-    if selected == "demo":
-        max_steps, memory_enabled, history_enabled = 3, False, True
-    elif selected == "experiment":
+    if selected == SpecPreset.DEMO:
+        max_steps, memory_enabled, history_enabled = 5, False, True
+    elif selected == SpecPreset.EXPERIMENT:
         max_steps, memory_enabled, history_enabled = 10, False, False
     else:
         max_steps = settings.agent_max_steps
@@ -109,7 +131,7 @@ def resolve_run_spec(role: str, preset: str | None = None) -> RunSpec:
     return RunSpec(
         preset=selected,
         model=settings.model,
-        temperature=None,
+        temperature=settings.model_temperature,
         system_prompt_id=SYSTEM_PROMPT_ID,
         system_prompt_version=SYSTEM_PROMPT_VERSION,
         system_prompt_hash=_prompt_hash(),

@@ -31,6 +31,16 @@ Browser
 - **浏览器**：`/api/chat` → SSE
 - **MCP**：`python -m app.mcp_server`（stdio）；`/mcp`（Streamable HTTP，待实现）
 
+## SSE 事件与取消
+
+`/api/chat` 的事件类型：`queue` / `meta` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `cancelled` / `error`。
+
+- `tool_call` 的 arguments 是分片 delta，前端按 index 拼接
+- `cancelled`：服务端主动取消时下发 `{"run_id": ...}`，随后流关闭，run 落库为 `cancelled`
+- 取消接口 `POST /api/runs/{run_id}/cancel`：归属回表校验（404 / 403）；只对本进程登记中的任务生效（`services/run_registry.py`，与信号量同款单副本假设）；已结束或尚未进入执行阶段返回 409
+- run 的执行包在独立 Task 里（`services/run_pump.py`）：客户端断开或取消接口都会停掉 runtime，不会继续消耗上游 token
+
+
 ## 数据
 
 - PostgreSQL：compose 内 `db:5432`（本地开发直连 `127.0.0.1:5432`）

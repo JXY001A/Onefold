@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from ..db import SessionLocal
 from ..models import Conversation, Message, Run, now
+from ..run_status import RunStatus
 
 
 def save_transcript(
@@ -58,6 +59,18 @@ def save_transcript(
         db.close()
 
 
+def run_owner_and_status(run_id: str) -> tuple[str | None, str] | None:
+    """取消接口用：返回 (owner_key, status)；run 不存在返回 None。"""
+    db = SessionLocal()
+    try:
+        row = db.execute(
+            select(Run.owner_key, Run.status).where(Run.id == run_id)
+        ).first()
+        return (row[0], row[1]) if row else None
+    finally:
+        db.close()
+
+
 def create_run(
     user_id: str | None,
     conversation_id: str | None,
@@ -93,7 +106,7 @@ def create_run(
                 owner_key=owner_key,
                 conversation_id=conversation_id,
                 turn_no=int(last_turn or 0) + 1,
-                status="running",
+                status=RunStatus.RUNNING.value,
                 started_at=now(),
                 task_hash=task_hash,
                 spec_preset=spec_preset,
@@ -108,16 +121,17 @@ def create_run(
 
 def finish_run(
     run_id: str,
-    status: str = "done",
+    status: str = RunStatus.DONE.value,
     error: str | None = None,
     usage: dict | None = None,
 ) -> None:
-    """结束一轮对话：更新状态、结束时间与 usage。status: done / cancelled / error。"""
+    """结束一轮对话：更新状态、结束时间与 usage。status 取值见 RunStatus。"""
     db = SessionLocal()
     try:
         run = db.get(Run, run_id)
         if run:
-            run.status = status
+            # 写库边界统一转 .value，避免 str 子类被序列化成成员名
+            run.status = status.value if isinstance(status, RunStatus) else status
             run.ended_at = now()
             run.error = error
             if usage:

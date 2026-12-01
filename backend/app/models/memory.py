@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from ..job_status import MemoryJobStatus
 from .common import (
     JSONB,
     Base,
@@ -101,7 +102,7 @@ class MemoryJob(Base):
             "run_after",
             "priority",
             "created_at",
-            postgresql_where=sql_text("status = 'pending'"),
+            postgresql_where=sql_text(f"status = '{MemoryJobStatus.PENDING.value}'"),
         ),
     )
 
@@ -110,7 +111,7 @@ class MemoryJob(Base):
     owner_kind: Mapped[str] = mapped_column(String(8))
     run_id: Mapped[str] = mapped_column(String(36))  # 唯一：一轮对话只提取一次
     conversation_id: Mapped[str | None] = mapped_column(String(36))
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending/running/done/failed
+    status: Mapped[str] = mapped_column(String(16), default=MemoryJobStatus.PENDING.value)  # 取值见 MemoryJobStatus
     priority: Mapped[int] = mapped_column(Integer, default=0)  # 10 = 用户显式要求「记住」
     attempts: Mapped[int] = mapped_column(Integer, default=0)  # 已尝试次数，用于重试上限
     result: Mapped[str | None] = mapped_column(String(16))  # written/no_change/empty/skipped

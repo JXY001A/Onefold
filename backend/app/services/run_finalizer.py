@@ -9,6 +9,7 @@ import re
 
 from ..config import settings
 from ..roles import Role
+from ..run_status import RunStatus
 from .history import finish_run, save_transcript
 from .history_compaction import schedule_compaction
 from .memory import enqueue_memory_job, memory_enabled_for
@@ -53,7 +54,7 @@ def finalize_run(
     except Exception:
         logger.exception("save trace failed: run=%s", run_id)
 
-    if status != "done" or not conversation_id:
+    if status != RunStatus.DONE or not conversation_id:
         return
 
     # 记忆提取只登记任务，绝不阻塞本轮回答；失败也不影响聊天。

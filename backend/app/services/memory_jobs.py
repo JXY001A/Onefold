@@ -12,6 +12,7 @@ from sqlalchemy import func, select, text as sql_text, update
 
 from ..config import settings
 from ..db import SessionLocal
+from ..job_status import MemoryJobStatus
 from ..models import MemoryJob, now
 from ..roles import OwnerKind
 from .memory_scope import memory_enabled_for, owner_kind
@@ -62,7 +63,7 @@ def enqueue_memory_job(
             run_id=run_id,
             conversation_id=conversation_id,
             priority=priority,
-            status="pending",
+            status=MemoryJobStatus.PENDING.value,
             run_after=now(),
             created_at=now(),
         )
@@ -95,14 +96,14 @@ def claim_memory_job(worker_id: str) -> dict[str, Any] | None:
                     -- 子查询只负责「选」：挑出当前可执行的一条任务并锁在手里
                     SELECT id
                     FROM memory_jobs
-                    WHERE status = 'pending'              -- 只抢待处理的（running/done/failed 不要）
+                    WHERE status = :pending               -- 只抢待处理的（running/done/failed 不要）
                         AND run_after <= now()               -- 跳还在指数退避等待中的任务
                     ORDER BY priority DESC, created_at    -- priority=10（用户说「记住」）优先；同级按先来后到
                     FOR UPDATE SKIP LOCKED                 -- FOR UPDATE：给这行代码加锁、SKIP LOCKED：无法加锁就跳过（已经被其他事务锁住） ；给选中的行加行锁；别人锁住的直接跳过，不阻塞排队
                     LIMIT 1                                -- 一次只抢一条
                 )
                 UPDATE memory_jobs j
-                SET status = 'running',                    -- 抢到即置为运行中，其他人不会再选中
+                SET status = :running,                     -- 抢到即置为运行中，其他人不会再选中
                     locked_at = now(),                     -- 记录加锁时间，供 requeue_stale_jobs 判定僵尸任务
                     locked_by = :worker_id,                -- 记录哪个 worker 在处理，便于排查与人工干预
                     attempts = attempts + 1                -- 抢到就计数，失败重试时据此判断是否超上限
@@ -113,7 +114,8 @@ def claim_memory_job(worker_id: str) -> dict[str, Any] | None:
                           -- RETURNING：把任务内容随更新结果一起带回 Python，省一次 SELECT
                 """
             ),
-            {"worker_id": worker_id},
+            # 状态值统一取枚举，SQL 文本里不再出现裸字符串
+            {"worker_id": worker_id, "pending": MemoryJobStatus.PENDING.value, "running": MemoryJobStatus.RUNNING.value},
         ).mappings().first()
         db.commit()
         return dict(row) if row else None
@@ -128,13 +130,13 @@ def requeue_stale_jobs(minutes: int = 10) -> int:
         result = db.execute(
             update(MemoryJob)
             .where(
-                MemoryJob.status == "running",
+                MemoryJob.status == MemoryJobStatus.RUNNING.value,
                 # 返回一段长度为 minutes 分钟的时间间隔
                 # now() - timedelta(minutes=minutes) 得到 10 分钟前的时间
                 # 总结：找到 running 状态中 locked_at 早于 10 分钟前端的 job
                 MemoryJob.locked_at < now() - timedelta(minutes=minutes),
             )
-            .values(status="pending", locked_at=None, locked_by=None, run_after=now())
+            .values(status=MemoryJobStatus.PENDING.value, locked_at=None, locked_by=None, run_after=now())
         )
         db.commit()
         return int(result.rowcount or 0)
@@ -153,7 +155,7 @@ def finish_memory_job(job_id: str, result: str, stats: dict | None = None) -> No
         db.execute(
             update(MemoryJob)
             .where(MemoryJob.id == job_id)
-            .values(status="done", result=result, stats=stats or {}, processed_at=now())
+            .values(status=MemoryJobStatus.DONE.value, result=result, stats=stats or {}, processed_at=now())
         )
         db.commit()
     finally:
@@ -176,17 +178,17 @@ def fail_memory_job(
     db = SessionLocal()
     try:
         if force or attempts >= settings.memory_max_attempts:
-            status = "failed"
+            status = MemoryJobStatus.FAILED.value
             run_after = now()
         else:
-            status = "pending"
+            status = MemoryJobStatus.PENDING.value
             run_after = now() + timedelta(seconds=min(300, 5 * (2 ** attempts)))
         db.execute(
             update(MemoryJob)
             .where(MemoryJob.id == job_id)
             .values(
                 status=status,
-                result=result if status == "failed" else None,
+                result=result if status == MemoryJobStatus.FAILED.value else None,
                 last_error=error[:1000],
                 run_after=run_after,
                 locked_at=None,

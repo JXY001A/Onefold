@@ -96,6 +96,7 @@ class Settings(BaseSettings):
     api_key: str = ""  # 真实密钥只放 .env / 环境变量,严禁硬编码或提交
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-flash"  # 官方主推模型;旧名 deepseek-chat 仍被接受
+    model_temperature: float | None = 0.7  # 研究任务默认温度；None 表示走上游默认值
     # 成本按百万 token 单价配置；不配置时只记录 token，不伪造金额
     pricing_input_per_mtok: float | None = None
     pricing_output_per_mtok: float | None = None
@@ -148,9 +149,9 @@ class Settings(BaseSettings):
     # ── 配额 ────────────────────────────────────────────────
     # 游客累计免费轮次(一轮 = 一次提问到回答结束),用完引导注册
     guest_max_rounds: int = 20
-    member_daily_rounds: int = 300      # 登录用户每日轮次上限(自然日,Asia/Shanghai)
+    member_daily_rounds: int = 80      # 登录用户每日轮次上限(自然日,Asia/Shanghai)
     global_daily_rounds: int = 300      # 全站每日轮次保险丝(所有身份合计)
-    member_first_day_rounds: int = 15   # 新账号注册后 24 小时内的轮次上限
+    member_first_day_rounds: int = 40   # 新账号注册后 24 小时内的轮次上限
     register_ip_daily: int = 3          # 同一 IP 每日最多注册账号数
     guest_docs_per_day: int = 2         # 游客每日上传篇数
     guest_docs_ip_per_day: int = 6      # 游客同 IP 每日上传篇数(清 Cookie 兜底)
@@ -190,7 +191,6 @@ class Settings(BaseSettings):
         if self.env == "prod" and self.jwt_secret in ("change-me", "change-me-in-env"):
             raise ValueError("生产环境必须通过环境变量设置强随机 JWT_SECRET")
         return self
-
 # 模块级单例:导入本模块的这一刻,就会完成「读取 .env/环境变量 → 类型转换 → 校验」,
 # 任何一步失败都会让进程启动直接崩掉(fail-fast),把配置问题暴露在部署时而非运行时。
 # 全应用共享这一个实例,import 即用,无需重复解析。

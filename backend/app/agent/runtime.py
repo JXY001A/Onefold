@@ -98,6 +98,10 @@ class AgentRuntime:
             content = ""
             calls: list[dict] = []
             step_usage: dict = {}
+            # 记录模型调用开始时间：单调时钟，这个时钟只增不减，永远向前，两次调用之差就是真实经过的时长。它的起点是任意的（通常是系统开机时长），所以：
+            # 不能拿来算“现在几点”（不对应 Unix 时间戳）；
+            # 但做减法 now - started 永远可靠。
+            # 也就是说计算时间差是可靠的，不会因系统时间等相关因素变化而改变
             started = time.monotonic()
 
             async for ev in stream_with_tools(
@@ -115,6 +119,7 @@ class AgentRuntime:
                     step_usage = ev["usage"]
 
             tokens_in, tokens_out = read_usage(step_usage)
+            # 如果没有使用 LLM，则使用估算
             estimated = not bool(step_usage)
             if estimated:
                 tokens_in, tokens_out = estimate_tokens_for(messages, content)

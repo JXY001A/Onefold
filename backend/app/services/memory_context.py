@@ -4,6 +4,8 @@
 超预算时先丢笔记，再丢低分卡片。
 """
 
+import logging
+
 from sqlalchemy import select, update
 
 from ..config import settings
@@ -12,6 +14,8 @@ from ..models import Conversation, MemoryItem, now
 from .memory_categories import normalize_category
 from .memory_scope import memory_enabled_for
 from .memory_scoring import card_score, note_score, relevance
+
+logger = logging.getLogger(__name__)
 
 
 def load_memory_context(owner_key: str, query: str) -> str:
@@ -73,7 +77,7 @@ def load_memory_context(owner_key: str, query: str) -> str:
         if not card_lines and not note_lines:
             return ""
 
-        parts = ["[用户长期记忆 · 仅供参考]"]
+        parts = ["[用户长期记忆]"]
         if card_lines:
             parts.append("卡片：")
             parts.extend(card_lines)
@@ -86,13 +90,13 @@ def load_memory_context(owner_key: str, query: str) -> str:
         budget_chars = max(200, settings.context_memory * 4)
         while len(text) > budget_chars and note_lines:
             note_lines.pop()
-            parts = ["[用户长期记忆 · 仅供参考]"] + (["卡片："] + card_lines if card_lines else [])
+            parts = ["[用户长期记忆]"] + (["卡片："] + card_lines if card_lines else [])
             if note_lines:
                 parts += ["相关背景："] + note_lines
             text = "\n".join(parts)
         while len(text) > budget_chars and card_lines:
             card_lines.pop()
-            parts = ["[用户长期记忆 · 仅供参考]"] + (["卡片："] + card_lines if card_lines else [])
+            parts = ["[用户长期记忆]"] + (["卡片："] + card_lines if card_lines else [])
             if note_lines:
                 parts += ["相关背景："] + note_lines
             text = "\n".join(parts)
@@ -122,7 +126,7 @@ def get_memory_snapshot(conversation_id: str, owner_key: str, query: str) -> str
             return ""
         if conv.memory_snapshot_at is not None:
             return conv.memory_snapshot or ""
-
+        # 在当前会话没有生成记忆快照的时候，重新构建记忆快照，写入到会话记录中。
         snapshot = load_memory_context(owner_key, query)
         # 条件更新：并发进入同一旧会话时只让一个请求写入
         result = db.execute(
@@ -134,12 +138,35 @@ def get_memory_snapshot(conversation_id: str, owner_key: str, query: str) -> str
             .values(memory_snapshot=snapshot, memory_snapshot_at=now())
         )
         db.commit()
+        # rowcount 表示受影响的行数，
         if result.rowcount:
             return snapshot
+        # 无锁并发控制：
+        # db.expire(conv) 让 ORM 缓存失效，140 行从库里重读别人写的快照返回；
+        # 在 memory_snapshot_at 不为  None 的情况下执行到
+        # 多条协程执行情况下防止读到过期的快照
         db.expire(conv)
+        # B进程（后进入者）返回的是 A进程（先写入者）已经提交到数据库的那份快照，B 自己生成的那份直接作废
         return conv.memory_snapshot or ""
     finally:
         db.close()
+
+# “*” 是一个分隔符号，表示后续参数都是关键字参数，不能有位置参数。就是只能制定名称来传
+def get_chat_memory_snapshot(
+    *,
+    conversation_id: str,
+    owner_key: str,
+    query: str,
+    memory_enabled: bool,
+) -> str:
+    """聊天入口的记忆快照：记忆关闭或读取失败一律降级为空，聊天不能因此挂掉。"""
+    if not memory_enabled:
+        return ""
+    try:
+        return get_memory_snapshot(conversation_id, owner_key, query)
+    except Exception:
+        logger.exception("load memory snapshot failed: %s", conversation_id)
+        return ""
 
 
 def invalidate_memory_snapshots(owner_key: str) -> int:

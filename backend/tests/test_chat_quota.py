@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
+from app.config import settings
 from app.services import chat_quota
 
 
@@ -32,7 +33,7 @@ def test_member_first_day_limit(monkeypatch):
         monkeypatch,
         role="member",
         created_at=datetime.now(timezone.utc),
-        first_day=15,
+        first_day=settings.member_first_day_rounds,
     )
     assert denied[1] == "member_first_day_quota"
 
@@ -42,6 +43,6 @@ def test_member_daily_limit_after_first_day(monkeypatch):
         monkeypatch,
         role="member",
         created_at=datetime.now(timezone.utc) - timedelta(days=2),
-        today=300,
+        today=settings.member_daily_rounds,
     )
     assert denied[1] == "member_daily_quota"

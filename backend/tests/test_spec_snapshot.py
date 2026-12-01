@@ -11,7 +11,8 @@ def test_guest_uses_demo_preset_with_limited_tools(monkeypatch):
     spec = resolve_run_spec("guest")
     assert spec.preset == "demo"
     assert spec.tools == ("web_search",)
-    assert spec.max_steps == 3
+    assert spec.max_steps == 5
+    assert spec.temperature == 0.7
     assert spec.memory_enabled is False
     assert {"item": "fetch_url", "reason": "guest_demo"} in spec.excluded
 
@@ -36,4 +37,10 @@ def test_spec_json_contains_requested_sections():
     assert data["system_prompt_hash"].startswith("sha256:")
     assert {"enabled", "turns"} <= set(data["history"])
     assert {"history", "rag", "memory", "tool_result", "full_runs"} <= set(data["budgets"])
-    assert data["temperature"] is None
+    assert data["temperature"] == 0.7
+
+
+def test_temperature_comes_from_settings(monkeypatch):
+    monkeypatch.setattr(settings, "model_temperature", 0.2)
+    spec = resolve_run_spec("member")
+    assert spec.temperature == 0.2
