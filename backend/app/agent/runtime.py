@@ -12,12 +12,12 @@
 from uuid import uuid4
 import time
 
-from ..services.citations import extract_citations
+from ..services.infra.citations import extract_citations
 from ..services.history import load_history
 from ..services.llm import stream_with_tools
 from ..services.memory import load_memory_context
-from ..services.pricing import cost_for
-from ..services.usage import estimate_tokens_for, merge_usage, read_usage
+from ..services.infra.pricing import cost_for
+from ..services.infra.usage import estimate_tokens_for, merge_usage, read_usage
 from . import tools as tool_registry
 from .context import build_messages
 from .rag_context import collect_rag_chunks

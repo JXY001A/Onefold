@@ -10,11 +10,11 @@ from uuid import uuid4
 
 from sqlalchemy import func, select, text as sql_text, update
 
-from ..config import settings
-from ..db import SessionLocal
-from ..job_status import MemoryJobStatus
-from ..models import MemoryJob, now
-from ..roles import OwnerKind
+from ...config import settings
+from ...db import SessionLocal
+from ...job_status import MemoryJobStatus
+from ...models import MemoryJob, now
+from ...roles import OwnerKind
 from .memory_scope import memory_enabled_for, owner_kind
 
 

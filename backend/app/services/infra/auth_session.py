@@ -8,10 +8,10 @@ import jwt
 from fastapi import Request, Response
 from sqlalchemy.orm import Session
 
-from ..capabilities import capabilities_for_role
-from ..config import settings
-from ..models import User
-from ..roles import OwnerKind, Role
+from ...capabilities import capabilities_for_role
+from ...config import settings
+from ...models import User
+from ...roles import OwnerKind, Role
 from .quota import rounds_used
 
 

@@ -4,7 +4,7 @@
 前端显示“成本未配置”，不把 0 当成免费。
 """
 
-from ..config import settings
+from ...config import settings
 
 
 def cost_for(tokens_in: int, tokens_out: int) -> tuple[float | None, str]:

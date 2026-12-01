@@ -7,14 +7,14 @@
 import logging
 import re
 
-from ..config import settings
-from ..roles import Role
-from ..run_status import RunStatus
-from .history import finish_run, save_transcript
-from .history_compaction import schedule_compaction
-from .memory import enqueue_memory_job, memory_enabled_for
-from .quota import rounds_used
-from .trace_store import save_trace
+from ...config import settings
+from ...roles import Role
+from ...run_status import RunStatus
+from ..history import finish_run, save_transcript
+from ..history.history_compaction import schedule_compaction
+from ..memory import enqueue_memory_job, memory_enabled_for
+from ..infra.quota import rounds_used
+from ..infra.trace_store import save_trace
 
 logger = logging.getLogger(__name__)
 

@@ -7,8 +7,8 @@
 import json
 from uuid import uuid4
 
-from ..db import SessionLocal
-from ..models import ToolCall, now
+from ...db import SessionLocal
+from ...models import ToolCall, now
 
 SUMMARY_MAX = 200
 # 结构化结果整体上限：几十条搜索结果也存得下，又能挡住异常的大对象

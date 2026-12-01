@@ -12,9 +12,9 @@ import secrets
 from fastapi import Request, Response
 from sqlalchemy.orm import Session
 
-from ..config import settings
-from ..roles import OwnerKind, owner_key_for
-from ..models import (
+from ...config import settings
+from ...roles import OwnerKind, owner_key_for
+from ...models import (
     Conversation,
     ConversationSummary,
     DocumentJob,

@@ -7,8 +7,8 @@ from ..capabilities import Capability, has_capability, require_capability
 from ..db import get_db
 from ..roles import Role
 from .deps import Principal
-from ..services.lab_diff import build_diff
-from ..services.lab_runs import list_runs, owned_run, run_detail
+from ..services.runs.lab_diff import build_diff
+from ..services.runs.lab_runs import list_runs, owned_run, run_detail
 
 router = APIRouter()
 viewer = require_capability(Capability.LAB_VIEW_OWN)

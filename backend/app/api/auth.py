@@ -18,16 +18,16 @@ from ..config import settings
 from ..db import get_db
 from ..models import User
 from ..roles import OwnerKind, Role
-from ..services import email_codes, guest_data, mail
-from ..services.auth_session import (
+from ..services.infra import email_codes, guest_data, mail
+from ..services.infra.auth_session import (
     client_ip,
     guest_quota,
     set_auth_cookie,
     unique_username,
     user_payload,
 )
-from ..services.email_codes import InvalidCode, TooManyRequests
-from ..services.quota import registrations_today_by_ip
+from ..services.infra.email_codes import InvalidCode, TooManyRequests
+from ..services.infra.quota import registrations_today_by_ip
 from .auth_schemas import EmailIn, LoginIn, RegisterIn, ResetIn
 from .deps import Principal, current_principal
 

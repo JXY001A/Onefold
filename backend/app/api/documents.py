@@ -12,8 +12,8 @@ from ..config import settings
 from ..db import get_db
 from ..models import Document
 from ..roles import OwnerKind
-from ..services.auth_session import client_ip
-from ..services.document_store import (
+from ..services.infra.auth_session import client_ip
+from ..services.documents.document_store import (
     ALLOWED_SUFFIXES,
     collect_document,
     count_owned,
@@ -24,8 +24,8 @@ from ..services.document_store import (
     retry_document,
 )
 from ..services.history import conversation_owned_by
-from ..services.knowledge_access import get_or_create_personal_kb
-from ..services.quota import docs_today, docs_today_by_ip
+from ..services.documents.knowledge_access import get_or_create_personal_kb
+from ..services.infra.quota import docs_today, docs_today_by_ip
 from .deps import Principal, current_principal
 
 router = APIRouter()

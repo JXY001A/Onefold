@@ -7,9 +7,9 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from ..config import settings
-from ..db import SessionLocal
-from ..models import MemoryItem, MemorySetting, now
+from ...config import settings
+from ...db import SessionLocal
+from ...models import MemoryItem, MemorySetting, now
 from .memory_scope import owner_kind
 from .memory_store import record_event, serialize_item, text_fingerprint
 

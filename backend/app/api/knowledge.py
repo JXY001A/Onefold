@@ -11,7 +11,7 @@ from ..capabilities import Capability, require_capability
 from ..config import settings
 from ..db import get_db
 from ..models import Document
-from ..services.document_store import (
+from ..services.documents.document_store import (
     ALLOWED_SUFFIXES,
     create_document,
     get_public,
@@ -19,13 +19,13 @@ from ..services.document_store import (
     remove_document,
     retry_document,
 )
-from ..services.knowledge_access import (
+from ..services.documents.knowledge_access import (
     PUBLIC_KB_ID,
     PUBLIC_OWNER_KEY,
     ensure_public_kb,
     public_read_allowed,
 )
-from ..services.knowledge_publish import publish_public_document
+from ..services.documents.knowledge_publish import publish_public_document
 from .deps import Principal, current_principal
 
 router = APIRouter()

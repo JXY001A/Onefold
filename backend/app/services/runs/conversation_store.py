@@ -8,8 +8,8 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from ..db import SessionLocal
-from ..models import Conversation, now
+from ...db import SessionLocal
+from ...models import Conversation, now
 
 # 标题取首条用户消息的前 N 个字
 TITLE_MAX = 30

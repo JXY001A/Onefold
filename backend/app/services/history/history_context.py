@@ -12,9 +12,9 @@ from collections import defaultdict
 
 from sqlalchemy import select
 
-from ..config import settings
-from ..db import SessionLocal
-from ..models import Conversation, ConversationSummary, Message, Run
+from ...config import settings
+from ...db import SessionLocal
+from ...models import Conversation, ConversationSummary, Message, Run
 from .history_replay import rebuild_run, run_notes, trim_tool_results
 
 # 上下文里常驻的最近摘要条数；更老的摘要留在表中，后续由 RAG 按相关性检索。

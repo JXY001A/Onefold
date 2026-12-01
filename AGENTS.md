@@ -38,8 +38,8 @@ npm run build                        # tsc -b && vite build
 | `backend/app/api/` | HTTP 层：解析、鉴权、状态码 | 不写业务逻辑，不直接跑 SQL |
 | `backend/app/agent/` | ReAct 循环、上下文组装、工具注册 | 保持无状态，状态进 DB |
 | `backend/app/rag/` | parse / chunk / embed / indexer / query / retrieve / rerank / rrf / bm25 | 纯算法与检索，不碰 HTTP |
-| `backend/app/services/` | 业务能力：记忆、历史、文档、配额、邮件、LLM、联网工具 | `memory_*`、`history_*`、`document_*` 按前缀归组 |
-| `backend/app/workers/` | 进程入口与轮询循环 | `main()` 只调 `runner.run_worker_process`；队列 claim/finish/fail 在 `services/*_jobs.py` |
+| `backend/app/services/` | 业务能力：按域分子包 `memory/`、`history/`、`documents/`、`runs/`、`infra/`、`tools/` | 不感知 HTTP；`memory/__init__.py`、`history/__init__.py` 是域门面；根目录只留 `llm.py` 与 `concurrency.py` |
+| `backend/app/workers/` | 进程入口与轮询循环 | `main()` 只调 `runner.run_worker_process`；队列 claim/finish/fail 在 `services/memory/memory_jobs.py`、`services/documents/document_jobs.py` |
 | `backend/app/models/` | SQLAlchemy 表定义（account / chat / document / memory / common） | 无外键，靠应用层维护关联 |
 | `backend/migrations/` | Alembic 版本 | 任何加列必须新建 revision |
 | `frontend/src/pages/` | 路由页，只做编排 | 不直接 fetch，不写复杂状态 |
@@ -52,12 +52,12 @@ npm run build                        # tsc -b && vite build
 
 | 功能 | 后端 | 前端 |
 |---|---|---|
-| 登录 / 注册 / 验证码 | `api/auth.py`、`services/email_codes.py` | `pages/Login.tsx`、`context/AuthContext.tsx` |
+| 登录 / 注册 / 验证码 | `api/auth.py`、`services/infra/email_codes.py` | `pages/Login.tsx`、`context/AuthContext.tsx` |
 | 对话与流式输出 | `api/chat.py`、`agent/runtime.py` | `hooks/useChatStream.ts`、`pages/Chat.tsx` |
-| 会话列表与历史 | `api/conversations.py`、`services/history*.py` | `hooks/useConversations.ts`、`layout/ConversationGroups.tsx` |
+| 会话列表与历史 | `api/conversations.py`、`services/history/` | `hooks/useConversations.ts`、`layout/ConversationGroups.tsx` |
 | 文档与 RAG | `api/documents.py`、`rag/*`、`workers/document_index.py` | `hooks/useDocuments.ts`、`pages/Documents.tsx` |
-| 公开知识库 | `api/knowledge.py`、`services/knowledge_*.py` | `lib/documents.ts`（`/api/knowledge/public/*`） |
-| 长期记忆 | `api/memory.py`、`services/memory_*.py`、`workers/memory*.py` | `hooks/useMemory.ts`、`pages/Memory.tsx` |
+| 公开知识库 | `api/knowledge.py`、`services/documents/knowledge_*.py` | `lib/documents.ts`（`/api/knowledge/public/*`） |
+| 长期记忆 | `api/memory.py`、`services/memory/`、`workers/memory*.py` | `hooks/useMemory.ts`、`pages/Memory.tsx` |
 | Skill 列表 | `api/skills.py` | `pages/Skills.tsx` |
 | 后台与用量 | `api/admin.py` | `pages/Admin.tsx` |
 | 对外 MCP | `api/mcp.py`、`mcp_server.py` | —（外部客户端接入） |

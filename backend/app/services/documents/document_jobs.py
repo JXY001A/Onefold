@@ -9,10 +9,10 @@ from datetime import timedelta
 
 from sqlalchemy import or_, select
 
-from ..config import settings
-from ..db import SessionLocal
-from ..job_status import DocumentJobStage, DocumentJobStatus
-from ..models import Document, DocumentJob, now
+from ...config import settings
+from ...db import SessionLocal
+from ...job_status import DocumentJobStage, DocumentJobStatus
+from ...models import Document, DocumentJob, now
 
 logger = logging.getLogger(__name__)
 

@@ -8,9 +8,9 @@ import logging
 
 from sqlalchemy import select, update
 
-from ..config import settings
-from ..db import SessionLocal
-from ..models import Conversation, MemoryItem, now
+from ...config import settings
+from ...db import SessionLocal
+from ...models import Conversation, MemoryItem, now
 from .memory_categories import normalize_category
 from .memory_scope import memory_enabled_for
 from .memory_scoring import card_score, note_score, relevance

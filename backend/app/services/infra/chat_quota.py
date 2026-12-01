@@ -5,9 +5,9 @@
 
 from datetime import datetime, timedelta, timezone
 
-from ..config import settings
-from ..models import as_utc
-from ..roles import Role
+from ...config import settings
+from ...models import as_utc
+from ...roles import Role
 from .quota import first_day_rounds, global_rounds_today, rounds_today, rounds_used
 
 

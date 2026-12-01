@@ -6,8 +6,8 @@ from uuid import uuid4
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from ..job_status import DocumentJobStage, DocumentJobStatus
-from ..models import Chunk, Document, DocumentJob, now
+from ...job_status import DocumentJobStage, DocumentJobStatus
+from ...models import Chunk, Document, DocumentJob, now
 from .knowledge_access import PUBLIC_KB_ID
 
 ALLOWED_SUFFIXES = {".pdf", ".md", ".markdown", ".txt", ".docx"}

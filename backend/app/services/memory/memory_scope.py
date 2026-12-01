@@ -1,9 +1,9 @@
 """记忆作用域：owner_key 身份解析，以及「全局 + 单用户」两级开关。"""
 
-from ..config import settings
-from ..db import SessionLocal
-from ..models import MemorySetting, now
-from ..roles import GUEST_OWNER_PREFIX, OwnerKind
+from ...config import settings
+from ...db import SessionLocal
+from ...models import MemorySetting, now
+from ...roles import GUEST_OWNER_PREFIX, OwnerKind
 
 
 def owner_kind(owner_key: str) -> OwnerKind:

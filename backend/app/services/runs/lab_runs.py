@@ -8,7 +8,7 @@ import json
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import Conversation, Message, Run, Trace, as_utc
+from ...models import Conversation, Message, Run, Trace, as_utc
 
 ANSWER_MAX = 500
 QUESTION_MAX = 200

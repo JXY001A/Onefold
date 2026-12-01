@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from ..services.history_summary import estimate_tokens
+from ..services.history.history_summary import estimate_tokens
 
 META_MAX_BYTES = 4096
 

@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from ..db import SessionLocal
-from ..models import Conversation, Document, Run, User, as_utc
+from ...db import SessionLocal
+from ...models import Conversation, Document, Run, User, as_utc
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 

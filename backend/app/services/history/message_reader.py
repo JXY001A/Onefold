@@ -10,8 +10,8 @@ import re
 
 from sqlalchemy import select
 
-from ..db import SessionLocal
-from ..models import Message, Run, ToolCall
+from ...db import SessionLocal
+from ...models import Message, Run, ToolCall
 
 # 老会话没有 data_json：从工具正文里还原标题与链接，否则侧栏只剩一段正文碎片（格式见 tools/web.py）
 _HEAD = re.compile(r"^\[(\d+)\]\s*([^\n]+)")

@@ -8,7 +8,7 @@ import math
 import re
 from datetime import datetime, timezone
 
-from ..models import MemoryItem
+from ...models import MemoryItem
 
 
 def recency(value: datetime | None) -> float:

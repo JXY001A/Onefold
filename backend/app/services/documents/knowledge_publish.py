@@ -10,8 +10,8 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
-from ..job_status import DocumentJobStage, DocumentJobStatus
-from ..models import AuditLog, Document, DocumentJob, now
+from ...job_status import DocumentJobStage, DocumentJobStatus
+from ...models import AuditLog, Document, DocumentJob, now
 from .knowledge_access import PUBLIC_OWNER_KEY, ensure_public_kb
 
 

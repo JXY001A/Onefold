@@ -8,7 +8,7 @@ import logging
 import smtplib
 from email.message import EmailMessage
 
-from ..config import settings
+from ...config import settings
 
 log = logging.getLogger("onefold.mail")
 

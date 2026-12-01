@@ -15,8 +15,8 @@ from uuid import uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import settings
-from ..models import EmailCode, as_utc
+from ...config import settings
+from ...models import EmailCode, as_utc
 
 PURPOSES = ("register", "reset")
 

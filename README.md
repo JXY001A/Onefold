@@ -26,7 +26,7 @@ onefold/
 │   │   ├── api/                # auth / chat / conversations / memory / documents / skills / admin / mcp
 │   │   ├── agent/              # ReAct 循环 + 上下文预算 + 工具注册表
 │   │   ├── rag/                # 分块 / 嵌入 / 索引 / 检索 / 重排
-│   │   ├── services/           # 业务能力层：记忆 / 历史 / LLM / 联网 / 邮件 / 配额，memory_* 与 history_* 按职责分文件
+│   │   ├── services/           # 业务能力层，按域分子包：memory / history / documents / runs / infra / tools，根留 llm 与 concurrency
 │   │   ├── workers/            # memory*.py 记忆提取、document_index.py 文档建索引，共用 runner.py 进程骨架
 │   │   └── mcp_server.py       # MCP 服务入口（stdio）
 │   ├── tests/

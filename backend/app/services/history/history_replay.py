@@ -6,7 +6,7 @@
 
 import json
 
-from ..models import Message
+from ...models import Message
 
 
 def run_notes(rows: list[Message]) -> list[str]:

@@ -14,8 +14,8 @@ from uuid import uuid4
 
 from fastapi import Request
 
-from ..db import SessionLocal
-from ..models import Visit, as_utc, now
+from ...db import SessionLocal
+from ...models import Visit, as_utc, now
 from .ua import parse_ua
 
 

@@ -12,7 +12,7 @@ from ..agent.runtime import AgentRuntime
 from ..agent.spec import resolve_run_spec
 from ..config import settings
 from ..run_status import RunStatus
-from ..services.chat_quota import chat_quota_denied
+from ..services.infra.chat_quota import chat_quota_denied
 from ..services.concurrency import GLOBAL_SEM, principal_lock
 from ..services.history import (
     conversation_owned_by,
@@ -20,9 +20,9 @@ from ..services.history import (
     get_or_create_conversation,
 )
 from ..services.memory import get_chat_memory_snapshot
-from ..services.run_finalizer import finalize_run
-from ..services.run_pump import cancellable_events
-from ..services.task_hash import task_hash
+from ..services.runs.run_finalizer import finalize_run
+from ..services.runs.run_pump import cancellable_events
+from ..services.runs.task_hash import task_hash
 from .deps import Principal, current_principal
 from .sse import event_stream, sse_event
 

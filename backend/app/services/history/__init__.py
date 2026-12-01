@@ -19,7 +19,7 @@
     run_store           轮次与消息落库
 """
 
-from .conversation_store import (
+from ..runs.conversation_store import (
     TITLE_MAX,
     conversation_owned_by,
     get_or_create_conversation,
@@ -29,7 +29,7 @@ from .history_compaction import maybe_compact_history
 from .history_context import SUMMARY_KEEP, load_history
 from .history_summary import estimate_tokens
 from .message_reader import load_conversation_messages
-from .run_store import create_run, finish_run, run_owner_and_status, save_transcript
+from ..runs.run_store import create_run, finish_run, run_owner_and_status, save_transcript
 
 __all__ = [
     "SUMMARY_KEEP",

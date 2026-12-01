@@ -5,8 +5,8 @@
 
 import json
 
-from ..config import settings
-from ..models import Message, Run
+from ...config import settings
+from ...models import Message, Run
 
 SUMMARY_PROMPT_VERSION = "history_summary_v1"
 # 送给摘要模型的原文上限（字符）。压缩本身会读旧消息，但不希望一次塞进无限长正文。

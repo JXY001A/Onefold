@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from ..config import settings
 from ..services import tools as web
-from ..services.tool_audit import save_tool_call
+from ..services.infra.tool_audit import save_tool_call
 
 log = logging.getLogger("onefold.tools")
 

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 
 from ..services.history import run_owner_and_status
-from ..services.run_registry import request_cancel
+from ..services.runs.run_registry import request_cancel
 from .deps import Principal, current_principal
 
 router = APIRouter()

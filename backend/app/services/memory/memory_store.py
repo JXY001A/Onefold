@@ -9,8 +9,8 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from ..db import SessionLocal
-from ..models import MemoryEvent, MemoryItem, now
+from ...db import SessionLocal
+from ...models import MemoryEvent, MemoryItem, now
 from .memory_categories import normalize_category
 from .memory_scope import owner_kind
 

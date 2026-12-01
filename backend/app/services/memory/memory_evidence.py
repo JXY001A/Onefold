@@ -2,8 +2,8 @@
 
 from sqlalchemy import select
 
-from ..db import SessionLocal
-from ..models import Message, Run
+from ...db import SessionLocal
+from ...models import Message, Run
 
 
 def run_turns(run_id: str, max_turns: int = 10) -> list[dict[str, str]]:

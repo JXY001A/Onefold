@@ -21,8 +21,8 @@ Browser
 | `api/` | HTTP 契约；不写业务 |
 | `agent/` | 上下文预算、ReAct 循环、工具路由（`tools.py` = 工具注册表） |
 | `rag/` | 分块、嵌入、索引、检索、重排 |
-| `services/` | 业务能力层，不感知 HTTP：LLM / 搜索适配、`tools/` 联网与抓取；`memory.py` / `history.py` 是域门面，实现拆在同前缀模块（`memory_*`、`history_*`） |
-| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引（队列状态在 `services/memory_jobs.py` / `document_jobs.py`） |
+| `services/` | 业务能力层，不感知 HTTP，按域分子包：`memory/` 长期记忆、`history/` 会话历史、`documents/` 文档与知识库、`runs/` 对话运行、`infra/` 配额/账号/邮件/链路、`tools/` 联网与抓取；`memory/__init__.py` / `history/__init__.py` 是域门面，根目录只留 `llm.py` 与 `concurrency.py` |
+| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引（队列状态在 `services/memory/memory_jobs.py` / `services/documents/document_jobs.py`） |
 | `mcp_server.py` | MCP stdio 入口；HTTP 后续挂载 |
 | `models/` | 数据表，按业务域分文件（account / chat / document / memory），`__init__.py` 统一导出；PostgreSQL（timestamptz / 索引） |
 
@@ -37,8 +37,8 @@ Browser
 
 - `tool_call` 的 arguments 是分片 delta，前端按 index 拼接
 - `cancelled`：服务端主动取消时下发 `{"run_id": ...}`，随后流关闭，run 落库为 `cancelled`
-- 取消接口 `POST /api/runs/{run_id}/cancel`：归属回表校验（404 / 403）；只对本进程登记中的任务生效（`services/run_registry.py`，与信号量同款单副本假设）；已结束或尚未进入执行阶段返回 409
-- run 的执行包在独立 Task 里（`services/run_pump.py`）：客户端断开或取消接口都会停掉 runtime，不会继续消耗上游 token
+- 取消接口 `POST /api/runs/{run_id}/cancel`：归属回表校验（404 / 403）；只对本进程登记中的任务生效（`services/runs/run_registry.py`，与信号量同款单副本假设）；已结束或尚未进入执行阶段返回 409
+- run 的执行包在独立 Task 里（`services/runs/run_pump.py`）：客户端断开或取消接口都会停掉 runtime，不会继续消耗上游 token
 
 
 ## 数据
@@ -131,7 +131,7 @@ build_messages(query, load_history(...))
 - 注册/登录时把当前浏览器的 `guest:<id>` 会话与访问记录并入 `user:<id>`，历史与画像不断档
 - 账号以邮箱为主（`email` 唯一），`username` 只作展示昵称；`email` 为 NULL 的早期账号仍可用用户名登录
 - 注册与找回密码共用一套验证码：只存 `sha256(email + code + jwt_secret)`，`purpose` 区分用途；60 秒冷却 + 每小时/每天上限挡刷信，错 5 次与用过即作废
-- 发信走 `services/mail.py`：`SMTP_HOST` 为空即 dev 模式（码写日志 + 响应回 `dev_code`），配置后自动真实发送；失败转 502 不回滚已生成的码
+- 发信走 `services/infra/mail.py`：`SMTP_HOST` 为空即 dev 模式（码写日志 + 响应回 `dev_code`），配置后自动真实发送；失败转 502 不回滚已生成的码
 - 重置密码写 `password_changed_at`，`current_principal` 比对该时间与 JWT 的 `iat`，更早的令牌一律 401（改密即踢下线）
 
 ## 待实现

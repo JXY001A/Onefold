@@ -1,6 +1,6 @@
 """usage 读取与估算：上游不提供 usage 时，明确走估算路径。"""
 
-from .history_summary import estimate_tokens
+from ..history.history_summary import estimate_tokens
 
 
 def read_usage(usage: dict | None) -> tuple[int, int]:
