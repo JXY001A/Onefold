@@ -114,7 +114,7 @@ async def main6():
         print("wait_for 超时")
 
     try:
-        # 上下文管理器版本
+        # 上下文管理器版本    
         async with asyncio.timeout(1.1):
             await asyncio.sleep(1)
     except asyncio.TimeoutError:

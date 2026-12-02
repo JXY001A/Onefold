@@ -50,6 +50,9 @@ def save_transcript(
                     tool_call_id=m.get("tool_call_id"),
                     tool_name=m.get("name"),
                     tool_calls_json=json.dumps(calls, ensure_ascii=False) if calls else None,
+                    # citations 只挂最终回答：last_assistant 是「最后一条不带 tool_calls 的
+                    # assistant」的下标，而 seq 从 1 开始（enumerate(messages, 1)），
+                    # 因此 last_assistant + 1 正是它的 seq；无最终回答时条件恒不成立。
                     citations_json=citations_json if seq == last_assistant + 1 else None,
                     created_at=now(),
                 )
