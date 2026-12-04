@@ -45,6 +45,7 @@ def relevance(query: str, text: str) -> float:
     query_terms = terms(query)
     if not query_terms:
         return 0.0
+    # query_terms & terms(text) ： 取查询词与文本词的交集
     return len(query_terms & terms(text)) / len(query_terms)
 
 
@@ -67,6 +68,7 @@ def card_score(item: MemoryItem) -> float:
 def note_score(item: MemoryItem, query: str) -> float:
     """笔记排序权重：与当前问题相关占一半，其余看置信度、新近与使用频率。"""
     return (
+        # relevance 相关度
         0.50 * relevance(query, item.text)
         + 0.15 * max(0.0, min(1.0, item.confidence))
         + 0.10 * recency(item.last_mentioned_at or item.updated_at)

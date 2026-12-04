@@ -20,7 +20,9 @@ async def cancel_run(
     principal: Principal = Depends(current_principal),
 ):
     """取消自己的运行；未登录由依赖层给 401，非本人 403，未命中 409。"""
-    # 同步 DB 查询放线程池，避免阻塞事件循环
+    # DB 
+    # run_in_threadpool: 同步 DB 查询放线程池，避免阻塞事件循环
+    # run_in_threadpool 将数据查询推入工作线程池，在 await 时让出控制权，让事件循环照常调度其他协程，查完再将结果送回主线程
     meta = await run_in_threadpool(run_owner_and_status, run_id)
     if meta is None:
         raise HTTPException(404, "运行不存在")
