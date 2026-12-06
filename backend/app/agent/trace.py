@@ -79,6 +79,17 @@ class TraceCollector:
             )
         )
 
+    def add_status(self, *, step: int, text: str) -> None:
+        self.add(
+            kind="context",
+            name="status_bar",
+            meta={
+                "step": step,
+                "chars": len(text),
+                "text": text[:3800],
+            },
+        )
+
     def add_context(self, messages: list[dict], chunks: list[dict], memory_text: str) -> None:
         system = "".join(m.get("content") or "" for m in messages if m.get("role") == "system")
         history = "".join(m.get("content") or "" for m in messages if m.get("role") != "system")

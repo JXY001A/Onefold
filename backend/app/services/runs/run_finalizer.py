@@ -35,6 +35,7 @@ def finalize_run(
     citations: list[dict] | None = None,
     trace_steps: list | None = None,
     usage: dict | None = None,
+    plan=None,
 ) -> None:
     """把本轮结果落库并触发后续任务；任何一步失败都只记日志。
 
@@ -47,8 +48,10 @@ def finalize_run(
     saved = list(transcript or [])
     if not saved:
         saved = [{"role": "user", "content": message}]
+    if plan is not None:
+        plan.finalize(status)
     save_transcript(run_id, saved, citations=citations)
-    finish_run(run_id, status, usage=usage)
+    finish_run(run_id, status, usage=usage, plan=plan)
     try:
         save_trace(run_id, trace_steps)
     except Exception:

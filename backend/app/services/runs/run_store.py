@@ -127,8 +127,9 @@ def finish_run(
     status: str = RunStatus.DONE.value,
     error: str | None = None,
     usage: dict | None = None,
+    plan=None,
 ) -> None:
-    """结束一轮对话：更新状态、结束时间与 usage。status 取值见 RunStatus。"""
+    """结束一轮对话：更新状态、结束时间、usage 与任务计划。"""
     db = SessionLocal()
     try:
         run = db.get(Run, run_id)
@@ -145,6 +146,9 @@ def finish_run(
                     run.cost = float(cost)
                 run.pricing_version = usage.get("pricing_version")
                 run.usage_estimated = bool(usage.get("estimated"))
+            if plan is not None and plan.items:
+                run.plan_json = plan.to_json()
+                run.plan_status = plan.status
             db.commit()
     finally:
         db.close()

@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
 import type { ChatMessage, Citation } from "../../lib/chat";
+import type { RunPlan } from "../../lib/planTypes";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import BrandMark from "../layout/BrandMark";
 import MessageItem from "./MessageItem";
+import PlanStrip from "./PlanStrip";
 
 type Props = {
   messages: ChatMessage[];
+  plan?: RunPlan | null;
   status?: string;
   error?: string | null;
   /** 点击空态示例问题：回填到输入框 */
@@ -26,7 +29,7 @@ const EXAMPLES = [
 ];
 
 /** 研究画布：居中限宽的编辑式报告流，新内容自动滚到底部。 */
-export default function MessageList({ messages, status, error, onPick, onCitation, focus = false, expanded = false }: Props) {
+export default function MessageList({ messages, plan, status, error, onPick, onCitation, focus = false, expanded = false }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const tail = messages[messages.length - 1];
 
@@ -40,6 +43,7 @@ export default function MessageList({ messages, status, error, onPick, onCitatio
     // 窄屏随整页滚动，lg 及以上保持画布内独立滚动
     <div className="lg:h-full lg:overflow-y-auto">
       <div className={`mx-auto flex w-full flex-col ${width}`}>
+        <PlanStrip plan={plan ?? null} />
         {messages.length === 0 && (
           <div className="flex flex-col items-center gap-gutter-md py-section text-center">
             <BrandMark className="h-12 w-12" />

@@ -51,6 +51,39 @@ _SPECS = [
     },
 ]
 
+_TODO_SPEC = {
+    "type": "function",
+    "function": {
+        "name": "todo_write",
+        "description": "创建或更新当前 Run 的任务计划。提交完整 items；status 由代码派生。"
+        "复杂任务先建计划，开始一步标 in_progress，工具结果后标 done/failed/skipped。"
+        "并行执行时可以同时标记多个 in_progress。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "goal": {"type": "string", "description": "任务目标，≤200 字"},
+                "items": {
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string", "description": "稳定 id；缺省自动补 t1.."},
+                            "title": {"type": "string", "description": "任务标题，≤200 字"},
+                            "status": {
+                                "type": "string",
+                                "enum": ["pending", "in_progress", "done", "failed", "skipped"],
+                            },
+                        },
+                        "required": ["title", "status"],
+                    },
+                },
+            },
+            "required": ["items"],
+        },
+    },
+}
+
 
 @dataclass
 class ToolContext:
@@ -59,6 +92,7 @@ class ToolContext:
     run_id: str
     query: str  # 本轮用户原始问题，用作搜索的 ori_question
     step: int
+    plan: object | None = None  # PlanState；内部工具 todo_write 使用
 
 
 @dataclass
@@ -77,11 +111,13 @@ def available() -> list[dict]:
 
 
 def specs_for(names: tuple[str, ...] | list[str]) -> list[dict]:
-    """按 RunSpec 生效工具过滤；execute 的 if/elif 分支保持不变。"""
-    if not settings.search_enabled:
-        return []
+    """按 RunSpec 生效工具过滤；todo_write 是内部工具，始终可用。"""
     wanted = set(names)
-    return [spec for spec in _SPECS if spec["function"]["name"] in wanted]
+    selected = [spec for spec in _SPECS if spec["function"]["name"] in wanted]
+    if settings.search_enabled:
+        # 搜索开关只影响外部工具，不影响内部计划工具
+        return selected + [_TODO_SPEC]
+    return [_TODO_SPEC]
 
 
 async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> ToolResult:
@@ -103,6 +139,14 @@ async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> T
             elif name == "fetch_url":
                 text, size, data = await web.fetch(str(args.get("url") or ""))
                 summary = f"读取 {size} 字" if size else "没有可读正文"
+            elif name == "todo_write":
+                if ctx.plan is None:
+                    raise ValueError("todo_write 未初始化计划状态")
+                ok, text, plan = ctx.plan.update(args)
+                summary = text[:120]
+                data = {"kind": "plan", "plan": plan} if plan else None
+                if not ok:
+                    error = text
             else:
                 raise ValueError(f"未知工具 {name}")
     except TimeoutError:

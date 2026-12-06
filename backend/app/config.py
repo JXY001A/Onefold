@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     tool_http_timeout_s: int = 20     # 单次上游请求超时
     tool_http_retries: int = 2        # 408/429/5xx 的重试次数(4xx 不重试)
     # ── Agent 循环 ────────────────────────────────────────
-    agent_max_steps: int = 10          # 单轮最多几轮工具循环,防死循环
+    agent_max_steps: int = 20          # 单轮最多几轮工具循环,防死循环
     agent_tool_timeout_s: int = 15    # 单个工具执行超时(秒)
     # ── 嵌入 / 重排（在线 API，不在服务器加载模型）──────────
     embed_provider: str = "openrouter"

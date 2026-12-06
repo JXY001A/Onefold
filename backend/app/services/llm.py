@@ -83,10 +83,12 @@ async def stream_with_tools(
             **request, **extra, stream_options={"include_usage": True}
         )
     except Exception as exc:
-        # 个别兼容端点不认 stream_options：退回普通流式，usage 由运行时估算
-        if "stream_options" not in str(exc).lower():
+        message = str(exc).lower()
+        if "stream_options" in message:
+            # 个别兼容端点不认 stream_options：退回普通流式，usage 由运行时估算
+            stream = await client.chat.completions.create(**request, **extra)
+        else:
             raise
-        stream = await client.chat.completions.create(**request, **extra)
 
     pending: dict[int, dict] = {}
     async for chunk in stream:

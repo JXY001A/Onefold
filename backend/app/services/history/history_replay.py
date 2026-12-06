@@ -7,6 +7,8 @@
 import json
 
 from ...models import Message
+from ...agent.plan import TODO_TOOL
+from ...agent.context_notes import system_note
 
 
 def run_notes(rows: list[Message]) -> list[str]:
@@ -23,6 +25,8 @@ def run_notes(rows: list[Message]) -> list[str]:
         for c in calls:
             fn = c.get("function") or {}
             name = fn.get("name") or "tool"
+            if name == TODO_TOOL:
+                continue
             args = (fn.get("arguments") or "").replace("\n", " ")[:80]
             notes.append(f"- {stamp} {name}({args}) → 结果正文已省略")
     return notes
@@ -48,6 +52,14 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
                 calls = json.loads(m.tool_calls_json)
             except ValueError:
                 calls = []
+        # 计划工具组只供前端回放；不再喂回下一轮模型，计划由状态栏承载
+        if calls and all(
+            (call.get("function") or {}).get("name") == TODO_TOOL for call in calls
+        ):
+            i += 1
+            while i < len(rows) and rows[i].role == "tool":
+                i += 1
+            continue
         item: dict = {"role": "assistant", "content": m.content or ""}
         if calls:
             item["tool_calls"] = calls
@@ -102,9 +114,7 @@ def trim_tool_results(messages: list[dict], budget: int) -> list[dict]:
             total -= cost
             if m.get("content"):
                 out.append({"role": "assistant", "content": m["content"]})
-            out.append(
-                {"role": "system", "content": "[早前的工具结果已省略，需要时可重新调用]"}
-            )
+            out.append(system_note("trim_notice", "[早前的工具结果已省略，需要时可重新调用]"))
         else:
             out.extend(group)
         i = j

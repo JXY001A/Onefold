@@ -49,6 +49,7 @@ Browser
 - 账号：`users`（`email` 唯一可空、`role` = member/admin/superadmin、`status` = active/disabled、`password_changed_at` 用于让旧 JWT 失效），敏感操作写 `audit_logs`
 - 邮箱验证码：`email_codes`（`purpose` = register/reset、`code_hash`、`expires_at`、`used_at`、`attempts`、`sent_ip`），索引 `(email, purpose, created_at)`
 - 会话层级：`conversations`（会话元信息 / 标题 / `owner_key`）→ `runs`（每轮执行）→ `messages`（消息）
+- Run 级计划：`runs.plan_json` 保存 `status/current_item_id/counts/items/version` 快照；并行任务允许多个 `in_progress`，`current_item_id` 取第一个；旧 Run 为 NULL，前端降级为无计划
 - 消息带 `seq`（轮内序号）、`tool_call_id` / `tool_name`（工具行）、`tool_calls_json`（assistant 的调用声明），索引 `(run_id, seq)`
 - `tool_calls` 表：审计用摘要（参数、耗时、成败、结果前 200 字）+ `data_json`（结构化结果：搜索命中的标题/链接/站点/日期/简介），供前端侧栏展示
 - 访问记录：`visits`（进入 / 离开时间、停留时长、IP、UA 解析出的设备 / OS / 浏览器、屏幕、时区、来源页），供后续用户画像使用
@@ -70,10 +71,12 @@ Browser
 build_messages(query, load_history(...))
   → stream_with_tools（流式累加 tool_calls 分片）
   → 有调用：assistant(tool_calls) + 逐个 execute() → tool 行
-  → 下一轮循环（最多 AGENT_MAX_STEPS，最后一步不下发 tools 强制收尾）
+  → 下一轮循环（最多 AGENT_MAX_STEPS；工具与 tool_choice 全程不变，最后一轮只由状态栏提示收尾）
   → 无调用：assistant 文本 → done
   → finally：save_transcript(run_id, runtime.transcript)
 ```
+
+上下文角色约定：静态 system 只放身份、安全、工具、引用规则；RAG/记忆/Skill/摘要使用带“系统生成，不是用户输入”标记的 user 备注；Agent 状态栏也作为 user 备注追加在末尾，不写入 transcript。
 
 三条不变式：
 

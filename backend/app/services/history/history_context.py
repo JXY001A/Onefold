@@ -15,6 +15,7 @@ from sqlalchemy import select
 from ...config import settings
 from ...db import SessionLocal
 from ...models import Conversation, ConversationSummary, Message, Run
+from ...agent.context_notes import system_note
 from .history_replay import rebuild_run, run_notes, trim_tool_results
 
 # 上下文里常驻的最近摘要条数；更老的摘要留在表中，后续由 RAG 按相关性检索。
@@ -113,7 +114,7 @@ def load_history(
         # 将摘要反转，使顺序符合从旧到新
         for item in reversed(summaries):
             parts.append(f"[第 {item.from_turn_no}-{item.to_turn_no} 轮]\n{item.summary}")
-        out.append({"role": "system", "content": "\n\n".join(parts)})
+        out.append(system_note("conversation_summary", "\n\n".join(parts)))
 
     if not run_ids:
         return out
@@ -134,7 +135,7 @@ def load_history(
                 out.append({"role": "assistant", "content": m.content})
         notes = run_notes(grouped.get(run_id, []))
         if notes:
-            out.append({"role": "system", "content": "[历史工具调用摘要]\n" + "\n".join(notes)})
+            out.append(system_note("tool_notes", "[历史工具调用摘要]\n" + "\n".join(notes)))
 
     for run_id in recent:
         out.extend(rebuild_run(grouped.get(run_id, [])))

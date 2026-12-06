@@ -71,6 +71,16 @@ def _duration_ms(run: Run) -> int | None:
     return int((as_utc(run.ended_at) - as_utc(run.started_at)).total_seconds() * 1000)
 
 
+def _plan(run: Run) -> dict | None:
+    if not run.plan_json:
+        return None
+    try:
+        value = json.loads(run.plan_json)
+        return value if isinstance(value, dict) else None
+    except ValueError:
+        return None
+
+
 def run_summary(db: Session, run: Run) -> dict:
     spec = spec_of(run)
     citations = _citation_items(db, run.id)
@@ -82,6 +92,7 @@ def run_summary(db: Session, run: Run) -> dict:
         "spec_preset": run.spec_preset,
         "model": spec.get("model"),
         "status": run.status,
+        "plan_status": run.plan_status,
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "ended_at": run.ended_at.isoformat() if run.ended_at else None,
         "duration_ms": _duration_ms(run),
@@ -166,6 +177,7 @@ def run_detail(db: Session, run: Run, *, full: bool) -> dict:
         "spec": spec_of(run),
         "trace": _trace_rows(db, run.id, full),
         "citations": _citation_items(db, run.id),
+        "plan": _plan(run),
         "answer": _answer(db, run.id),
     }
 

@@ -186,6 +186,7 @@ async def chat(
                         citations=runtime.citations if runtime else None,
                         trace_steps=runtime.trace.steps if runtime else None,
                         usage=runtime.usage if runtime else None,
+                        plan=runtime.plan if runtime else None,
                     )
 
                 # 走到这里说明本轮已收尾（正常完成 / 服务端取消 / runtime 异常都已处理）。

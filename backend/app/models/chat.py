@@ -76,6 +76,9 @@ class Run(Base):
     pricing_version: Mapped[str | None] = mapped_column(String(32))
     # 上游未给 usage 时为 true，UI 不要把估算值显示成精确值
     usage_estimated: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Run 级计划快照；旧 Run 为 NULL，前端降级为无计划
+    plan_json: Mapped[str | None] = mapped_column(Text)
+    plan_status: Mapped[str | None] = mapped_column(String(16))
 
 
 class Message(Base):

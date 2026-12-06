@@ -1,0 +1,62 @@
+"""ReAct 单步里的工具调用执行：把事件、审计与回填收在一处。"""
+
+import time
+
+from . import tools as tool_registry
+from .plan import TODO_TOOL
+from .tool_calls import brief
+
+
+async def run_tool_calls(
+    calls: list[dict],
+    *,
+    step: int,
+    run_id: str,
+    query: str,
+    messages: list[dict],
+    transcript: list[dict],
+    trace,
+    stats: dict,
+    plan=None,
+):
+    """逐个执行工具，产出 SSE 事件并回填 tool 消息；保持调用成组。"""
+    for call in calls:
+        fn = call["function"]
+        yield {
+            "type": "tool_call",
+            "data": {"id": call["id"], "name": fn["name"], "arguments": brief(fn["arguments"])},
+        }
+        started = time.monotonic()
+        ctx = tool_registry.ToolContext(run_id=run_id, query=query, step=step, plan=plan)
+        result = await tool_registry.execute(fn["name"], fn["arguments"], ctx, call["id"])
+        if fn["name"] != TODO_TOOL:
+            stats["calls"] += 1
+            stats["last"] = {"name": fn["name"], "ok": result.ok, "summary": result.summary}
+        trace.add_tool(
+            fn["name"],
+            fn["arguments"],
+            result.ok,
+            int((time.monotonic() - started) * 1000),
+            result.error,
+        )
+        if not result.ok:
+            trace.add_fallback(fn["name"], result.error or "tool_failed")
+        yield {
+            "type": "tool_result",
+            "data": {
+                "id": call["id"],
+                "name": fn["name"],
+                "ok": result.ok,
+                "summary": result.summary,
+                "ms": result.elapsed_ms,
+                "detail": result.data,
+            },
+        }
+        tool_msg = {
+            "role": "tool",
+            "tool_call_id": call["id"],
+            "name": fn["name"],
+            "content": result.text,
+        }
+        messages.append(tool_msg)
+        transcript.append(tool_msg)
