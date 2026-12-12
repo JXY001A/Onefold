@@ -51,10 +51,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   error: null,
   running: false,
   navCollapsed: wide < 1024,
-  inspectorOpen: wide >= 1280,
+  inspectorOpen: true,
   inspectorExpanded: false,
   focusMode: false,
-  inspectorTab: "sources",
+  inspectorTab: "context",
 
   init: async () => {
     if (initialized) return;

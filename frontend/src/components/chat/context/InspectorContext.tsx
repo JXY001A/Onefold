@@ -5,13 +5,14 @@ import { timelinePoints, visibleCategories, type ContextMode } from "../../../li
 import { Card, EmptyText } from "../../ui/kit";
 import ContextCategoryList from "./ContextCategoryList";
 import ContextComposition from "./ContextComposition";
+import ContextSkeleton from "./ContextSkeleton";
 import ContextTimeline from "./ContextTimeline";
 import ContextTiming from "./ContextTiming";
 import ContextToolbar from "./ContextToolbar";
 type Props = { conversationId: string | null; refreshKey: number };
 /** 会话右侧上下文洞察：轮次/步骤、组成、分类与条目回源。 */
 export default function InspectorContext({ conversationId, refreshKey }: Props) {
-  const { latest, runId, detail, loading, error, selectRun } =
+  const { latest, runId, detail, error, selectRun } =
     useContextSnapshot(conversationId, refreshKey);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -44,9 +45,9 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
     }
   };
   if (!conversationId) return <EmptyText>选择会话后查看上下文。</EmptyText>;
-  if (error) return <EmptyText>{error}</EmptyText>;
-  if (!latest) return <EmptyText>加载上下文…</EmptyText>;
-  if (latest.runs.length === 0) return <EmptyText>还没有上下文快照；本轮结束后生成。</EmptyText>;
+  if (error && !detail) return <EmptyText>{error}</EmptyText>;
+  if (!latest) return <ContextSkeleton />;
+  if (latest.runs.length === 0) return <ContextSkeleton />;
 
   return (
     <div
@@ -57,10 +58,7 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
       }
     >
       <ContextToolbar fullscreen={fullscreen} onToggle={() => setFullscreen((value) => !value)} />
-      {loading && !detail && <EmptyText>加载上下文…</EmptyText>}
-      {detail && !detail.step && (
-        <EmptyText>这一轮没有上下文快照：旧 Run 或本轮仍在生成。</EmptyText>
-      )}
+      {!detail?.step && <ContextSkeleton />}
       {detail?.step && (
         <div
           className="grid gap-gutter-md"

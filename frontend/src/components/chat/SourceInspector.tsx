@@ -11,11 +11,11 @@ import InspectorDocs from "./InspectorDocs";
 import InspectorMemory from "./InspectorMemory";
 import InspectorTools from "./InspectorTools";
 const TABS: { key: InspectorTab; label: string }[] = [
+  { key: "context", label: "上下文" },
   { key: "sources", label: "来源" },
   { key: "memory", label: "记忆" },
   { key: "tools", label: "工具" },
   { key: "docs", label: "文档" },
-  { key: "context", label: "上下文" },
 ];
 
 /** 展开态：来源页签文案为「来源详情」（设计稿），其余沿用短标签 */
