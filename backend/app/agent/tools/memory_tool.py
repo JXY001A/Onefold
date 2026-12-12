@@ -3,8 +3,8 @@
 import asyncio
 from typing import Protocol
 
-from ..services.memory.memory_query import MAX_ITEMS, search_memory
-from ..services.memory.memory_scope import memory_enabled_for
+from app.services.memory.memory_query import MAX_ITEMS, search_memory
+from app.services.memory.memory_scope import memory_enabled_for
 
 MEMORY_TOOL = "memory_search"
 MAX_TEXT_CHARS = 4000

@@ -9,10 +9,10 @@ import logging
 import time
 from dataclasses import dataclass, field
 
-from ..config import settings
-from ..services import tools as web
-from ..services.infra.tool_audit import save_tool_call
-from .citation_registry import CitationRegistry
+from app.config import settings
+from app.services import tools as web
+from app.services.infra.tool_audit import save_tool_call
+from ..context.citation_registry import CitationRegistry
 from .history_tool import HISTORY_SPEC, HISTORY_TOOL, run_read_history
 from .knowledge_tool import KNOWLEDGE_SPEC, KNOWLEDGE_TOOL, run_search_knowledge
 from .memory_tool import MEMORY_SPEC, MEMORY_TOOL, run_search_memory

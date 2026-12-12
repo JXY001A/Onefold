@@ -2,7 +2,7 @@
 
 import time
 
-from . import tools as tool_registry
+from ..tools import registry as tool_registry
 from .plan import TODO_TOOL
 from .tool_calls import brief
 

@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.agent import history_tool, memory_tool
-from app.agent import tools as tool_mod
-from app.agent.tools import ToolContext, ToolScope, execute, specs_for
+from app.agent.tools import history_tool, memory_tool
+from app.agent.tools import registry as tool_mod
+from app.agent.tools.registry import ToolContext, ToolScope, execute, specs_for
 
 
 def _history_scope():

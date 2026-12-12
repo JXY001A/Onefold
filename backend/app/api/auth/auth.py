@@ -13,23 +13,23 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
-from ..capabilities import capabilities_for
-from ..config import settings
-from ..db import get_db
-from ..models import User
-from ..roles import OwnerKind, Role
-from ..services.infra import email_codes, guest_data, mail
-from ..services.infra.auth_session import (
+from app.capabilities import capabilities_for
+from app.config import settings
+from app.db import get_db
+from app.models import User
+from app.roles import OwnerKind, Role
+from app.services.infra import email_codes, guest_data, mail
+from app.services.infra.auth_session import (
     client_ip,
     guest_quota,
     set_auth_cookie,
     unique_username,
     user_payload,
 )
-from ..services.infra.email_codes import InvalidCode, TooManyRequests
-from ..services.infra.quota import registrations_today_by_ip
+from app.services.infra.email_codes import InvalidCode, TooManyRequests
+from app.services.infra.quota import registrations_today_by_ip
 from .auth_schemas import EmailIn, LoginIn, RegisterIn, ResetIn
-from .deps import Principal, current_principal
+from ..core.deps import Principal, current_principal
 
 router = APIRouter()
 log = logging.getLogger("onefold.auth")

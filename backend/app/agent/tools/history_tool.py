@@ -3,7 +3,7 @@
 import asyncio
 from typing import Protocol
 
-from ..services.history.history_query import MAX_QUERY_CHARS, MAX_TURNS, read_history
+from app.services.history.history_query import MAX_QUERY_CHARS, MAX_TURNS, read_history
 
 HISTORY_TOOL = "conversation_history"
 MAX_TOTAL_CHARS = 8000

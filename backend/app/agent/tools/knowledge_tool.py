@@ -4,8 +4,8 @@ import asyncio
 from enum import Enum
 from typing import Protocol
 
-from ..rag.retrieve import RetrievedChunk, retrieve
-from .citation_registry import CitationRegistry
+from app.rag.retrieve import RetrievedChunk, retrieve
+from ..context.citation_registry import CitationRegistry
 
 KNOWLEDGE_TOOL = "search_knowledge"
 MAX_TOP_K = 6

@@ -7,11 +7,11 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from ..capabilities import Capability, require_capability
-from ..config import settings
-from ..db import get_db
-from ..models import Document
-from ..services.documents.document_store import (
+from app.capabilities import Capability, require_capability
+from app.config import settings
+from app.db import get_db
+from app.models import Document
+from app.services.documents.document_store import (
     ALLOWED_SUFFIXES,
     create_document,
     get_public,
@@ -19,14 +19,14 @@ from ..services.documents.document_store import (
     remove_document,
     retry_document,
 )
-from ..services.documents.knowledge_access import (
+from app.services.documents.knowledge_access import (
     PUBLIC_KB_ID,
     PUBLIC_OWNER_KEY,
     ensure_public_kb,
     public_read_allowed,
 )
-from ..services.documents.knowledge_publish import publish_public_document
-from .deps import Principal, current_principal
+from app.services.documents.knowledge_publish import publish_public_document
+from ..core.deps import Principal, current_principal
 
 router = APIRouter()
 UPLOAD_DIR = settings.data_dir / "uploads"

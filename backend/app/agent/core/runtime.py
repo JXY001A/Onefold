@@ -12,19 +12,19 @@
 from uuid import uuid4
 import time
 
-from ..services.infra.citations import extract_citations
-from ..services.history import load_history
-from ..services.llm import stream_with_tools
-from ..services.memory import load_memory_context
-from ..services.infra.pricing import cost_for
-from ..services.infra.usage import estimate_tokens_for, merge_usage, read_usage
-from . import tools as tool_registry
-from .context import build_messages
-from .context_notes import strip_internal
+from app.services.infra.citations import extract_citations
+from app.services.history import load_history
+from app.services.llm import stream_with_tools
+from app.services.memory import load_memory_context
+from app.services.infra.pricing import cost_for
+from app.services.infra.usage import estimate_tokens_for, merge_usage, read_usage
+from ..tools import registry as tool_registry
+from ..context.context import build_messages
+from ..context.context_notes import strip_internal
 from .plan import PlanState
-from .rag_context import collect_rag_chunks
+from ..context.rag_context import collect_rag_chunks
 from .spec import RunSpec
-from .status_bar import build_status_bar
+from ..context.status_bar import build_status_bar
 from .tool_calls import openai_call
 from .tool_step import run_tool_calls
 from .trace import TraceCollector

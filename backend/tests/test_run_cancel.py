@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
-from app.api import runs as runs_api
+from app.api.chat import runs as runs_api
 from app.db import SessionLocal
 from app.main import app
 from app.models import Run, User, now

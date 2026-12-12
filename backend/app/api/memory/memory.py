@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..services.memory import (
+from app.services.memory import (
     clear_memory,
     delete_memory_item,
     invalidate_memory_snapshots,
@@ -21,7 +21,7 @@ from ..services.memory import (
     set_memory_enabled,
     update_memory_item,
 )
-from .deps import Principal, current_principal
+from ..core.deps import Principal, current_principal
 
 router = APIRouter()  # 自身不带 prefix，prefix 由 main.py 注入
 

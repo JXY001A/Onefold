@@ -3,7 +3,7 @@
 编号 c1..cN 在这里一次性确定，后续上下文与引用解析都引用同一份快照。
 """
 
-from ..rag.retrieve import retrieve
+from app.rag.retrieve import retrieve
 from .citation_registry import CitationRegistry
 
 

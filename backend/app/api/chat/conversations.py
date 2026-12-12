@@ -5,12 +5,12 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..services.history import (
+from app.services.history import (
     conversation_owned_by,
     list_conversations,
     load_conversation_messages,
 )
-from .deps import Principal, current_principal
+from ..core.deps import Principal, current_principal
 
 router = APIRouter()
 

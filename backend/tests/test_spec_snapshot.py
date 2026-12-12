@@ -2,7 +2,7 @@
 
 import json
 
-from app.agent.spec import resolve_run_spec
+from app.agent.core.spec import resolve_run_spec
 from app.config import settings
 
 

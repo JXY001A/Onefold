@@ -13,12 +13,12 @@ import json
 from dataclasses import dataclass
 from enum import Enum
 
-from ..config import settings
-from ..roles import Role
-from .context import HISTORY_MAX_TURNS, SYSTEM_PROMPT
-from .history_tool import HISTORY_TOOL
-from .knowledge_tool import KNOWLEDGE_TOOL
-from .memory_tool import MEMORY_TOOL
+from app.config import settings
+from app.roles import Role
+from ..context.context import HISTORY_MAX_TURNS, SYSTEM_PROMPT
+from ..tools.history_tool import HISTORY_TOOL
+from ..tools.knowledge_tool import KNOWLEDGE_TOOL
+from ..tools.memory_tool import MEMORY_TOOL
 from .plan import TODO_TOOL
 
 

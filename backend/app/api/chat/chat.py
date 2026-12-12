@@ -8,23 +8,23 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..agent.runtime import AgentRuntime
-from ..agent.spec import resolve_run_spec
-from ..config import settings
-from ..run_status import RunStatus
-from ..services.infra.chat_quota import chat_quota_denied
-from ..services.concurrency import GLOBAL_SEM, principal_lock
-from ..services.history import (
+from app.agent.core.runtime import AgentRuntime
+from app.agent.core.spec import resolve_run_spec
+from app.config import settings
+from app.run_status import RunStatus
+from app.services.infra.chat_quota import chat_quota_denied
+from app.services.concurrency import GLOBAL_SEM, principal_lock
+from app.services.history import (
     conversation_owned_by,
     create_run,
     get_or_create_conversation,
 )
-from ..services.memory import get_chat_memory_snapshot
-from ..services.runs.run_finalizer import finalize_run
-from ..services.runs.run_pump import cancellable_events
-from ..services.runs.task_hash import task_hash
-from .deps import Principal, current_principal
-from .sse import event_stream, sse_event
+from app.services.memory import get_chat_memory_snapshot
+from app.services.runs.run_finalizer import finalize_run
+from app.services.runs.run_pump import cancellable_events
+from app.services.runs.task_hash import task_hash
+from ..core.deps import Principal, current_principal
+from ..core.sse import event_stream, sse_event
 
 router = APIRouter()
 

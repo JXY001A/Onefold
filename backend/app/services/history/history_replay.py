@@ -7,8 +7,8 @@
 import json
 
 from ...models import Message
-from ...agent.plan import TODO_TOOL
-from ...agent.context_notes import system_note
+from ...agent.core.plan import TODO_TOOL
+from ...agent.context.context_notes import system_note
 
 
 def run_notes(rows: list[Message], include_results: bool = False) -> list[str]:

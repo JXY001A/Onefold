@@ -2,8 +2,8 @@
 
 import pytest
 
-from app.agent.plan import PlanState
-from app.agent.tools import ToolContext, execute
+from app.agent.core.plan import PlanState
+from app.agent.tools.registry import ToolContext, execute
 
 
 @pytest.mark.asyncio

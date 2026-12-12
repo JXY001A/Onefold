@@ -4,9 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.agent import knowledge_tool
-from app.agent.citation_registry import CitationRegistry
-from app.agent.tools import ToolContext, ToolScope, execute, specs_for
+from app.agent.tools import knowledge_tool
+from app.agent.context.citation_registry import CitationRegistry
+from app.agent.tools.registry import ToolContext, ToolScope, execute, specs_for
 from app.rag.retrieve import RetrievedChunk
 from app.services.infra.citations import extract_citations
 

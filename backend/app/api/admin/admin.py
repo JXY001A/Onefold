@@ -12,12 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..capabilities import Capability, require_capability
-from ..config import settings
-from ..db import get_db
-from ..models import AuditLog, Message, Run, ToolCall, UsageDaily, User
-from ..roles import Role
-from .deps import Principal, require_role
+from app.capabilities import Capability, require_capability
+from app.config import settings
+from app.db import get_db
+from app.models import AuditLog, Message, Run, ToolCall, UsageDaily, User
+from app.roles import Role
+from ..core.deps import Principal, require_role
 
 router = APIRouter()
 

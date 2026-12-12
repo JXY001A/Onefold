@@ -1,6 +1,6 @@
 """Run 级引用登记：自动检索与工具检索共用同一套 cN 编号。"""
 
-from ..rag.retrieve import RetrievedChunk
+from app.rag.retrieve import RetrievedChunk
 
 
 class CitationRegistry:

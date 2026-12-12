@@ -1,7 +1,7 @@
 """上下文角色布局：静态 system + 带标记的 user 备注。"""
 
-from app.agent.context import build_messages
-from app.agent.context_notes import strip_internal
+from app.agent.context.context import build_messages
+from app.agent.context.context_notes import strip_internal
 
 
 def test_only_static_system_and_dynamic_notes():

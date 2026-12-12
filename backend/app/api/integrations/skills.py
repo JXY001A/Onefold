@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..db import get_db
-from ..models import Skill
+from app.db import get_db
+from app.models import Skill
 
 router = APIRouter()
 

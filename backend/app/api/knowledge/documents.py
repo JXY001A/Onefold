@@ -8,12 +8,12 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy.orm import Session
 
-from ..config import settings
-from ..db import get_db
-from ..models import Document
-from ..roles import OwnerKind
-from ..services.infra.auth_session import client_ip
-from ..services.documents.document_store import (
+from app.config import settings
+from app.db import get_db
+from app.models import Document
+from app.roles import OwnerKind
+from app.services.infra.auth_session import client_ip
+from app.services.documents.document_store import (
     ALLOWED_SUFFIXES,
     collect_document,
     count_owned,
@@ -23,10 +23,10 @@ from ..services.documents.document_store import (
     remove_document,
     retry_document,
 )
-from ..services.history import conversation_owned_by
-from ..services.documents.knowledge_access import get_or_create_personal_kb
-from ..services.infra.quota import docs_today, docs_today_by_ip
-from .deps import Principal, current_principal
+from app.services.history import conversation_owned_by
+from app.services.documents.knowledge_access import get_or_create_personal_kb
+from app.services.infra.quota import docs_today, docs_today_by_ip
+from ..core.deps import Principal, current_principal
 
 router = APIRouter()
 UPLOAD_DIR = settings.data_dir / "uploads"

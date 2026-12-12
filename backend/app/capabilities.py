@@ -8,7 +8,7 @@ from enum import Enum
 
 from fastapi import Depends, HTTPException
 
-from .api.deps import Principal, current_principal
+from .api.core.deps import Principal, current_principal
 from .roles import Role
 
 

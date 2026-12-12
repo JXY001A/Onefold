@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import delete, select
 
-from app.agent.history_tool import run_read_history
+from app.agent.tools.history_tool import run_read_history
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Conversation, ConversationSummary, Message, Run

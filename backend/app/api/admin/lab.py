@@ -3,12 +3,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from ..capabilities import Capability, has_capability, require_capability
-from ..db import get_db
-from ..roles import Role
-from .deps import Principal
-from ..services.runs.lab_diff import build_diff
-from ..services.runs.lab_runs import list_runs, owned_run, run_detail
+from app.capabilities import Capability, has_capability, require_capability
+from app.db import get_db
+from app.roles import Role
+from ..core.deps import Principal
+from app.services.runs.lab_diff import build_diff
+from app.services.runs.lab_runs import list_runs, owned_run, run_detail
 
 router = APIRouter()
 viewer = require_capability(Capability.LAB_VIEW_OWN)

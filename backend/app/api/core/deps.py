@@ -7,10 +7,10 @@ import jwt
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from ..config import settings
-from ..db import get_db
-from ..models import GuestSession, User, as_utc
-from ..roles import OwnerKind, Role, owner_key_for
+from app.config import settings
+from app.db import get_db
+from app.models import GuestSession, User, as_utc
+from app.roles import OwnerKind, Role, owner_key_for
 
 # 角色取值见 app/roles.py 的 Role 枚举；权限比较一律用白名单（require_role），
 # 不做"等级大小"比较，避免漏改。

@@ -8,20 +8,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .api import (
-    admin,
-    auth,
-    chat,
-    conversations,
-    documents,
-    knowledge,
-    lab,
-    mcp,
-    memory,
-    runs,
-    skills,
-    visits,
-)
+from .api.admin import admin, lab, visits
+from .api.auth import auth
+from .api.chat import chat, conversations, runs
+from .api.integrations import mcp, skills
+from .api.knowledge import documents, knowledge
+from .api.memory import memory
 from .config import settings
 from .db import init_db
 

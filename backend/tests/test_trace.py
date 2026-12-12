@@ -2,7 +2,7 @@
 
 import json
 
-from app.agent.trace import TraceCollector
+from app.agent.core.trace import TraceCollector
 
 
 def test_collector_orders_steps_and_truncates_meta():

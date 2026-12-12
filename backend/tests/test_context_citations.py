@@ -1,6 +1,6 @@
 """上下文里的 RAG 编号与引用规则。"""
 
-from app.agent.context import build_messages
+from app.agent.context.context import build_messages
 
 
 def test_rag_chunks_are_numbered_and_keep_source_metadata():
