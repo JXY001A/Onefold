@@ -34,6 +34,15 @@ export function timelinePoints(runs: ContextRun[], mode: ContextMode): TimelineP
   });
 }
 
+/** 分类 token 跟随过滤后的条目重算，避免增量态显示全量合计。 */
+function withItems(category: ContextCategory, items: ContextCategory["items"]): ContextCategory {
+  return {
+    ...category,
+    items,
+    tokens: items.reduce((sum, item) => sum + (item.tokens ?? 0), 0),
+  };
+}
+
 /** 右侧只展示当前柱子里的分类；增量只保留本轮新增的 user/assistant。 */
 export function visibleCategories(
   categories: ContextCategory[],
@@ -45,10 +54,16 @@ export function visibleCategories(
     .map((category) => {
       if (mode === "total") return category;
       if (category.key === "user_messages") {
-        return { ...category, items: category.items.filter((item) => String(item.id).startsWith("current_query:")) };
+        return withItems(
+          category,
+          category.items.filter((item) => String(item.id).startsWith("current_query:")),
+        );
       }
       if (category.key === "assistant_messages") {
-        return { ...category, items: category.items.filter((item) => String(item.id).startsWith("assistant:")) };
+        return withItems(
+          category,
+          category.items.filter((item) => String(item.id).startsWith("assistant:")),
+        );
       }
       return category;
     })
