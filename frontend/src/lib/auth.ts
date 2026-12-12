@@ -14,6 +14,8 @@ export type Me = {
   email: string | null;
   /** 游客为「已用/上限」轮次；登录用户不限量，为 null */
   quota: { used: number; limit: number } | null;
+  /** 后端下发的入口能力；前端只用于显示/隐藏，真正权限仍由后端校验 */
+  capabilities?: string[];
 };
 
 export type CodePurpose = "register" | "reset";

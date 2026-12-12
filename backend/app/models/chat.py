@@ -2,8 +2,10 @@
 
 from datetime import datetime
 
+from ..run_status import RunStatus
 from .common import (
     Base,
+    Boolean,
     DateTime,
     Float,
     Index,
@@ -47,19 +49,36 @@ class Run(Base):
     __table_args__ = (
         # 会话内单调递增的轮次号；UUID 不适合做范围查询
         Index("uq_runs_conversation_turn", "conversation_id", "turn_no", unique=True),
+        # 同任务历史与 Run Diff：owner + task_hash + 时间，避免跨表 join
+        Index("ix_runs_owner_task_started", "owner_key", "task_hash", "started_at"),
+        # 全站日限与按时间清理
+        Index("ix_runs_started_at", "started_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    # 从 conversations.owner_key 冗余而来，便于配额、Diff 与越权判断少一次 join
+    owner_key: Mapped[str | None] = mapped_column(String(80))
     conversation_id: Mapped[str | None] = mapped_column(String(36), index=True)
     turn_no: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(16), default="queued")
+    # 状态流转：running → done / cancelled / error（取值见 RunStatus）
+    status: Mapped[str] = mapped_column(String(16), default=RunStatus.RUNNING.value)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     cost: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text)
+    # 本轮实际生效配置的快照与任务指纹；旧 Run 保持 NULL，读取时降级
+    task_hash: Mapped[str | None] = mapped_column(String(64))
+    spec_preset: Mapped[str | None] = mapped_column(String(32))
+    spec_json: Mapped[str | None] = mapped_column(Text)
+    pricing_version: Mapped[str | None] = mapped_column(String(32))
+    # 上游未给 usage 时为 true，UI 不要把估算值显示成精确值
+    usage_estimated: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Run 级计划快照；旧 Run 为 NULL，前端降级为无计划
+    plan_json: Mapped[str | None] = mapped_column(Text)
+    plan_status: Mapped[str | None] = mapped_column(String(16))
 
 
 class Message(Base):
@@ -94,6 +113,8 @@ class Message(Base):
     tool_name: Mapped[str | None] = mapped_column(String(64))
     # 仅 assistant 行：本步要调的工具列表 [{"id","name","arguments"}]
     tool_calls_json: Mapped[str | None] = mapped_column(Text)
+    # 仅最终 assistant 行：引用快照，不依赖 documents/chunks 存活
+    citations_json: Mapped[str | None] = mapped_column(Text)
 
 
 class ToolCall(Base):

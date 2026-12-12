@@ -1,4 +1,6 @@
-/** 工具展示用的类型与文案：搜索结果、抓取页、工具名映射。 */
+/** 工具展示用的类型与文案：搜索结果、抓取页、计划、工具名映射。 */
+
+import type { RunPlan } from "./planTypes";
 
 /** 一条搜索命中 */
 export type ToolItem = {
@@ -11,13 +13,14 @@ export type ToolItem = {
 
 /** 工具的结构化结果（后端 tool_calls.data_json / SSE detail） */
 export type ToolData = {
-  kind: "search" | "fetch";
+  kind: "search" | "fetch" | "plan";
   query?: string;
   url?: string;
   title?: string;
   chars?: number;
   items?: ToolItem[];
   snippet?: string;
+  plan?: RunPlan;
 };
 
 export const TOOL_LABEL: Record<string, string> = {

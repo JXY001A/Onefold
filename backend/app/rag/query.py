@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import Chunk, Document, KnowledgeBase
-from ..services.knowledge_access import visible_kb_condition
+from ..services.documents.knowledge_access import visible_kb_condition
 from .bm25 import tokenize
 
 
@@ -47,6 +47,8 @@ def lexical_candidates(
     owner_key: str,
     conversation_id: str | None,
     limit: int,
+    document_ids: list[str] | None = None,
+    kb_ids: list[str] | None = None,
 ) -> list[Candidate]:
     """tsvector 召回 child；中文由 jieba 分词后写入 search_text。"""
     # 分词
@@ -56,10 +58,25 @@ def lexical_candidates(
     ts_query = " ".join(terms)
     # 文本入库时已由 jieba 切好（空格分隔）；用 simple 配置：只切词、转小写，
     # 不做词干化与停用词过滤，检索词原样匹配；且必须与下方 tsquery 配置一致才能算 rank。
+    
     # coalesce 兜住 NULL：tsvector(NULL) 会让比较结果为 NULL，该行被静默漏掉。
+    # tsvector：词元+位置+词频，如 ：'记忆 系统 与 长期 记忆'，其中记忆出现两次分别在 1,5 位置
+    # '与':3 '系统':2 '记忆':1,5 '长期':4； 
+    # tsvector 的价值是把“文本”变成“可索引、可布尔运算、可打分的结构化词元表”
     tsv = func.to_tsvector("simple", func.coalesce(Chunk.search_text, ""))
+
+    
+    # tsquery：词元+操作符，如 '记忆' & '系统' | '长期'
     tsq = func.websearch_to_tsquery("simple", ts_query)
+    
     rank = func.ts_rank_cd(tsv, tsq).label("rank")
+    # 模型/用户给的 id 只能缩小范围，可见性仍由 scope_filter 兜底
+    filters = [scope_filter(owner_key, conversation_id), Chunk.kind == "child"]
+    if document_ids:
+        filters.append(Document.id.in_(document_ids))
+    if kb_ids:
+        filters.append(KnowledgeBase.id.in_(kb_ids))
+
     stmt = (
         select(
             Chunk.id,
@@ -79,8 +96,7 @@ def lexical_candidates(
         .join(Document, Document.id == Chunk.document_id)
         .join(KnowledgeBase, KnowledgeBase.id == Document.kb_id)
         .where(
-            scope_filter(owner_key, conversation_id),
-            Chunk.kind == "child",
+            *filters,
             # tsvector @@ tsquery
             tsv.op("@@")(tsq),
         )
@@ -113,6 +129,8 @@ def vector_candidates(
     conversation_id: str | None,
     limit: int,
     max_distance: float | None = None,
+    document_ids: list[str] | None = None,
+    kb_ids: list[str] | None = None,
 ) -> list[Candidate]:
     """pgvector 余弦距离召回 child；超过 max_distance 的明显不相关块直接丢弃。"""
 
@@ -124,6 +142,11 @@ def vector_candidates(
         Chunk.embed_status == "ready",
         Chunk.embedding.is_not(None),
     ]
+    # 指定范围只能继续缩小可见集合，不能绕过 scope_filter
+    if document_ids:
+        filters.append(Document.id.in_(document_ids))
+    if kb_ids:
+        filters.append(KnowledgeBase.id.in_(kb_ids))
     if max_distance is not None:
         filters.append(distance <= max_distance)
     stmt = (

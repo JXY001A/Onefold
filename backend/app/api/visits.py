@@ -7,7 +7,7 @@
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from ..services.visits import end_visit, record_visit, touch_visit
+from ..services.infra.visits import end_visit, record_visit, touch_visit
 from .deps import Principal, current_principal
 
 router = APIRouter()

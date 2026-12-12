@@ -24,6 +24,8 @@ class Principal:
     id: str
     # 有效角色：游客固定为 guest，登录用户取自 users.role
     role: str = Role.GUEST
+    # 登录用户注册时间；新账号首日额度需要，游客为 None
+    created_at: datetime | None = None
 
     # @property 是 Python 内置装饰器：作用是把方法包装成「属性」——调用时不写括号,看起来就像在读取一个数据字段,实际上背后执行的是方法。
     @property
@@ -53,6 +55,12 @@ def current_principal(
     # 登录用户优先：JWT 自带 exp/sub，不依赖服务端会话表
     token = request.cookies.get("access_token")
     if token:
+        # Cookie 由客户端完全控制，坏 token 是必然输入而非意外，必须兜底成 401。
+        # jwt.decode 不只解析，还做全套校验，任一失败都抛 InvalidTokenError 的子类：
+        # 签名不符（密钥变更/篡改）、算法不是 HS256（如 alg=none 伪造）、
+        # exp 过期（到期后浏览器里的 Cookie 仍可能残留）、缺少 require 的 exp/sub、
+        # iat 在未来（服务器或客户端时钟偏差）。
+        # 只捕获基类：漏掉的子类会变成 500，把异常细节暴露给攻击者。
         try:
             payload = jwt.decode(
                 token,
@@ -62,7 +70,10 @@ def current_principal(
             )
         except jwt.InvalidTokenError as exc:
             raise HTTPException(401, "登录已失效") from exc
-        # 角色故意不写进 JWT：每次回表查，改角色/停用账号能立即生效
+        # 以下三道 401（用户不存在/已停用/改密后旧 token）不走异常路径：
+        # token 格式合法，只是账号层面已无效，与上面的签名、过期校验刻意分成两层。
+        # 角色故意不写进 JWT：每次回表查，改角色/停用账号能立即生效；
+        # payload["sub"]：从 token 中解析出来的用户 ID
         user = db.get(User, str(payload["sub"]))
         if user is None:
             raise HTTPException(401, "登录已失效")
@@ -76,7 +87,7 @@ def current_principal(
             and int(issued_at) < as_utc(user.password_changed_at).timestamp()
         ):
             raise HTTPException(401, "密码已修改，请重新登录")
-        return Principal(OwnerKind.USER, user.id, user.role)
+        return Principal(OwnerKind.USER, user.id, user.role, user.created_at)
 
     # 访客身份只认 Cookie + 数据库记录；客户端无法伪造一个不存在的 id
     guest_id = request.cookies.get("guest_id")

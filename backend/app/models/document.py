@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pgvector.sqlalchemy import HALFVEC
 
+from ..job_status import DocumentJobStatus
 from .common import (
     Base,
     Boolean,
@@ -48,6 +49,9 @@ class Document(Base):
         # 文档列表和检索都按 owner + kind + status 过滤
         Index("ix_documents_owner_kind_status", "owner_key", "kind", "status"),
         Index("ix_documents_kb_status", "kb_id", "status"),
+        # 游客日限：按 owner / 来源 IP + 创建时间计数
+        Index("ix_documents_owner_created", "owner_key", "created_at"),
+        Index("ix_documents_source_created", "source_ip", "created_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -69,6 +73,8 @@ class Document(Base):
     content_hash: Mapped[str | None] = mapped_column(String(64))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # 上传来源 IP：游客日限兜底，不作为归属依据
+    source_ip: Mapped[str | None] = mapped_column(String(64))
 
 
 class Chunk(Base):
@@ -141,7 +147,7 @@ class DocumentJob(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     document_id: Mapped[str] = mapped_column(String(36), index=True)
     owner_key: Mapped[str] = mapped_column(String(80), index=True)
-    status: Mapped[str] = mapped_column(String(16), default="pending")
+    status: Mapped[str] = mapped_column(String(16), default=DocumentJobStatus.PENDING.value)
     stage: Mapped[str | None] = mapped_column(String(16))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text)

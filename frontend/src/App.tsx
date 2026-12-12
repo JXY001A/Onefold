@@ -6,6 +6,7 @@ import { useWorkspace } from "./store/workspace";
 import Landing from "./pages/Landing";
 import Chat from "./pages/Chat";
 import Documents from "./pages/Documents";
+import Lab from "./pages/Lab";
 import Memory from "./pages/Memory";
 import Skills from "./pages/Skills";
 import Admin from "./pages/Admin";
@@ -41,6 +42,7 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route element={<AppShell />}>
         <Route path="/chat" element={<Chat />} />
+        <Route path="/lab" element={<Lab />} />
         <Route path="/documents" element={<Documents />} />
         <Route path="/memory" element={<Memory />} />
         <Route path="/skills" element={<Skills />} />

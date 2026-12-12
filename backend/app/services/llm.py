@@ -49,7 +49,12 @@ async def stream_chat(messages: list[dict]):
             yield delta
 
 
-async def stream_with_tools(messages: list[dict], tools: list[dict] | None = None):
+async def stream_with_tools(
+    messages: list[dict],
+    tools: list[dict] | None = None,
+    model: str | None = None,
+    temperature: float | None = None,
+):
     """带工具的流式调用，产出两类事件：
 
         {"type": "delta", "content": str}            正文增量
@@ -60,16 +65,38 @@ async def stream_with_tools(messages: list[dict], tools: list[dict] | None = Non
     会拿到半截 JSON。必须按 index 归组、逐段拼接，结束后统一 json.loads。
     """
     client = get_client()
-    stream = await client.chat.completions.create(
-        model=settings.model,
-        messages=messages,
-        tools=tools or None,
-        tool_choice="auto" if tools else None,
-        stream=True,
-    )
+    extra: dict = {}
+    if temperature is not None:
+        extra["temperature"] = temperature
+    request = {
+        "model": model or settings.model,
+        "messages": messages,
+        "tools": tools or None,
+        "tool_choice": "auto" if tools else None,
+        "stream": True,
+    }
+    try:
+        # include_usage：流式响应默认不带 token 用量，加上后服务端会在流末尾
+        # 补发一个 choices 为空、仅含 usage 的 chunk（下方据此产出 usage 事件，
+        # 供计费与配额使用；拿不到时 runtime 会退回估算）。
+        stream = await client.chat.completions.create(
+            **request, **extra, stream_options={"include_usage": True}
+        )
+    except Exception as exc:
+        message = str(exc).lower()
+        if "stream_options" in message:
+            # 个别兼容端点不认 stream_options：退回普通流式，usage 由运行时估算
+            stream = await client.chat.completions.create(**request, **extra)
+        else:
+            raise
 
     pending: dict[int, dict] = {}
     async for chunk in stream:
+        usage = getattr(chunk, "usage", None)
+        if usage is not None:
+            payload = usage.model_dump() if hasattr(usage, "model_dump") else dict(usage)
+            yield {"type": "usage", "usage": payload}
+        # 没有数据继续循环
         if not chunk.choices:
             continue
         delta = chunk.choices[0].delta

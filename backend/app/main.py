@@ -15,8 +15,10 @@ from .api import (
     conversations,
     documents,
     knowledge,
+    lab,
     mcp,
     memory,
+    runs,
     skills,
     visits,
 )
@@ -51,6 +53,8 @@ app.include_router(documents.router, prefix="/api/documents", tags=["documents"]
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["knowledge"])
 app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
+app.include_router(lab.router, prefix="/api/lab", tags=["lab"])
+app.include_router(runs.router, prefix="/api", tags=["runs"])
 app.include_router(mcp.router, prefix="/mcp", tags=["mcp"])
 
 # 健康检查

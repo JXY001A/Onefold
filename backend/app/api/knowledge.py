@@ -7,11 +7,11 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
+from ..capabilities import Capability, require_capability
 from ..config import settings
 from ..db import get_db
 from ..models import Document
-from ..roles import Role
-from ..services.document_store import (
+from ..services.documents.document_store import (
     ALLOWED_SUFFIXES,
     create_document,
     get_public,
@@ -19,19 +19,19 @@ from ..services.document_store import (
     remove_document,
     retry_document,
 )
-from ..services.knowledge_access import (
+from ..services.documents.knowledge_access import (
     PUBLIC_KB_ID,
     PUBLIC_OWNER_KEY,
     ensure_public_kb,
     public_read_allowed,
 )
-from ..services.knowledge_publish import publish_public_document
-from .deps import Principal, current_principal, require_role
+from ..services.documents.knowledge_publish import publish_public_document
+from .deps import Principal, current_principal
 
 router = APIRouter()
 UPLOAD_DIR = settings.data_dir / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-require_admin = require_role(Role.ADMIN, Role.SUPERADMIN)
+require_admin = require_capability(Capability.ADMIN_ACCESS)
 
 
 def _serialize(doc: Document) -> dict:

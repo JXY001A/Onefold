@@ -18,13 +18,13 @@ import time
 from ..config import settings
 from ..db import SessionLocal
 from ..rag.indexer import index_document
-from ..services.document_jobs import (
+from ..services.documents.document_jobs import (
     claim_document_job,
     fail_document_job,
     finish_document_job,
     requeue_stale_document_jobs,
 )
-from ..services.document_store import cleanup_expired
+from ..services.documents.document_store import cleanup_expired
 from .runner import run_worker_process
 
 logger = logging.getLogger("onefold.index_worker")

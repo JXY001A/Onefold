@@ -123,7 +123,8 @@ async def test_compact_history_keeps_recent_raw_runs(monkeypatch):
             assert summaries[0].summary == "第 1-2 轮摘要"
 
         history = load_history(owner_key, conversation_id)
-        assert history[0]["role"] == "system"
+        assert history[0]["role"] == "user"
+        assert history[0].get("_note") is True
         assert "第 1-2 轮摘要" in history[0]["content"]
 
         joined = "\n".join(m.get("content") or "" for m in history)

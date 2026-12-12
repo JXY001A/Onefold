@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from ..capabilities import Capability, require_capability
 from ..config import settings
 from ..db import get_db
 from ..models import AuditLog, Message, Run, ToolCall, UsageDaily, User
@@ -20,10 +21,9 @@ from .deps import Principal, require_role
 
 router = APIRouter()
 
-# 两个校验依赖：读接口要 admin 起，写角色要 superadmin
-require_admin = require_role(Role.ADMIN, Role.SUPERADMIN)
+# 读接口走 capability，写角色/停用仍保留超管白名单
+require_admin = require_capability(Capability.ADMIN_ACCESS)
 require_superadmin = require_role(Role.SUPERADMIN)
-
 
 def _audit(
     db: Session,

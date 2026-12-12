@@ -1,9 +1,11 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ChatMessage } from "../../lib/chat";
+import type { ChatMessage, Citation } from "../../lib/chat";
+import CitationBadges from "./CitationBadges";
 import RetrievalStatus from "./RetrievalStatus";
 import ToolDrawer from "./ToolDrawer";
+import UserBubble from "./UserBubble";
 
 type Props = {
   message: ChatMessage;
@@ -11,12 +13,14 @@ type Props = {
   focus?: boolean;
   /** 检查器展开态：画布不显示提问卡 */
   expanded?: boolean;
+  onCitation?: (citation: Citation) => void;
 };
 
 /** 单条消息：提问卡 / 专注问题行；助手报告按设计稿编辑式排版（无核心结论标记则不套竖线）。 */
-export default function MessageItem({ message, focus = false, expanded = false }: Props) {
+export default function MessageItem({ message, focus = false, expanded = false, onCitation }: Props) {
   const [open, setOpen] = useState(false);
-  const tools = message.tools ?? [];
+  const tools = (message.tools ?? []).filter((tool) => tool.name !== "todo_write");
+  const citations = message.citations ?? [];
 
   if (message.role === "user") {
     if (expanded) return null;
@@ -31,11 +35,7 @@ export default function MessageItem({ message, focus = false, expanded = false }
     return (
       // 用户消息：右对齐胶囊气泡，主题淡色容器（primary-container）底，柔和区别于助手排版
       <div className="flex justify-end">
-        <div className="max-w-[80%] rounded-full bg-light-primary-container px-gutter-lg py-gutter-sm dark:bg-dark-primary-container">
-          <p className="whitespace-pre-wrap font-body text-body-md text-light-on-primary-container dark:text-dark-on-primary-container">
-            {message.content}
-          </p>
-        </div>
+        <UserBubble content={message.content} />
       </div>
     );
   }
@@ -50,6 +50,8 @@ export default function MessageItem({ message, focus = false, expanded = false }
         <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>{message.content}</ReactMarkdown>
         {message.content === "" && <span className="of-caret" />}
       </div>
+
+      <CitationBadges citations={citations} onPick={onCitation} />
 
       {open && tools.length > 0 && <ToolDrawer tools={tools} onClose={() => setOpen(false)} />}
     </article>

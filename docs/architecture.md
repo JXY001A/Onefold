@@ -1,6 +1,6 @@
 # 归一 · 架构说明
 
-> 当前已跑通：认证 / 会话 / ReAct + 联网工具；RAG 与文档索引仍是骨架。
+> 当前已跑通：认证 / 会话 / ReAct + 联网与知识库工具；混合检索与文档索引已闭环；MCP HTTP 仍是骨架。
 
 ## 请求链路
 
@@ -21,8 +21,8 @@ Browser
 | `api/` | HTTP 契约；不写业务 |
 | `agent/` | 上下文预算、ReAct 循环、工具路由（`tools.py` = 工具注册表） |
 | `rag/` | 分块、嵌入、索引、检索、重排 |
-| `services/` | 业务能力层，不感知 HTTP：LLM / 搜索适配、`tools/` 联网与抓取；`memory.py` / `history.py` 是域门面，实现拆在同前缀模块（`memory_*`、`history_*`） |
-| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引（队列状态在 `services/memory_jobs.py` / `document_jobs.py`） |
+| `services/` | 业务能力层，不感知 HTTP，按域分子包：`memory/` 长期记忆、`history/` 会话历史、`documents/` 文档与知识库、`runs/` 对话运行、`infra/` 配额/账号/邮件/链路、`tools/` 联网与抓取；`memory/__init__.py` / `history/__init__.py` 是域门面，根目录只留 `llm.py` 与 `concurrency.py` |
+| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引（队列状态在 `services/memory/memory_jobs.py` / `services/documents/document_jobs.py`） |
 | `mcp_server.py` | MCP stdio 入口；HTTP 后续挂载 |
 | `models/` | 数据表，按业务域分文件（account / chat / document / memory），`__init__.py` 统一导出；PostgreSQL（timestamptz / 索引） |
 
@@ -30,6 +30,16 @@ Browser
 
 - **浏览器**：`/api/chat` → SSE
 - **MCP**：`python -m app.mcp_server`（stdio）；`/mcp`（Streamable HTTP，待实现）
+
+## SSE 事件与取消
+
+`/api/chat` 的事件类型：`queue` / `meta` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `cancelled` / `error`。
+
+- `tool_call` 的 arguments 是分片 delta，前端按 index 拼接
+- `cancelled`：服务端主动取消时下发 `{"run_id": ...}`，随后流关闭，run 落库为 `cancelled`
+- 取消接口 `POST /api/runs/{run_id}/cancel`：归属回表校验（404 / 403）；只对本进程登记中的任务生效（`services/runs/run_registry.py`，与信号量同款单副本假设）；已结束或尚未进入执行阶段返回 409
+- run 的执行包在独立 Task 里（`services/runs/run_pump.py`）：客户端断开或取消接口都会停掉 runtime，不会继续消耗上游 token
+
 
 ## 数据
 
@@ -39,6 +49,7 @@ Browser
 - 账号：`users`（`email` 唯一可空、`role` = member/admin/superadmin、`status` = active/disabled、`password_changed_at` 用于让旧 JWT 失效），敏感操作写 `audit_logs`
 - 邮箱验证码：`email_codes`（`purpose` = register/reset、`code_hash`、`expires_at`、`used_at`、`attempts`、`sent_ip`），索引 `(email, purpose, created_at)`
 - 会话层级：`conversations`（会话元信息 / 标题 / `owner_key`）→ `runs`（每轮执行）→ `messages`（消息）
+- Run 级计划：`runs.plan_json` 保存 `status/current_item_id/counts/items/version` 快照；并行任务允许多个 `in_progress`，`current_item_id` 取第一个；旧 Run 为 NULL，前端降级为无计划
 - 消息带 `seq`（轮内序号）、`tool_call_id` / `tool_name`（工具行）、`tool_calls_json`（assistant 的调用声明），索引 `(run_id, seq)`
 - `tool_calls` 表：审计用摘要（参数、耗时、成败、结果前 200 字）+ `data_json`（结构化结果：搜索命中的标题/链接/站点/日期/简介），供前端侧栏展示
 - 访问记录：`visits`（进入 / 离开时间、停留时长、IP、UA 解析出的设备 / OS / 浏览器、屏幕、时区、来源页），供后续用户画像使用
@@ -46,13 +57,15 @@ Browser
 - 记忆 worker：独立进程 `python -m app.workers.memory`，通过 `SKIP LOCKED` 抢 `memory_jobs`，不阻塞 Uvicorn
 - 临时文档 7 天；收藏后转 personal
 
-## 工具调用（联网搜索 / 网页抓取）
+## 工具调用（联网 / 知识库 / 计划）
 
 模型侧永远是标准 function calling，不走 MCP：MCP 是「接入层」，用于把外部服务接进来；内置工具没必要绕一圈。
 
 - 接口：DeepSeek 官方独立 API —— `POST /v1/tools/search`、`POST /v1/tools/fetch`，与聊天共用同一把 `api_key`
 - 为什么不用服务端联网工具 `deepseek_web_search`：它不能与自定义 tools 共存、用过不能续写、回放要 `signature`，锁死在单一供应商的协议里
-- 工具集（`agent/tools.py`）：`web_search(query, count)`、`fetch_url(url)`；`SEARCH_ENABLED=false` 即全部下线，行为回到未接入状态
+- 工具集（`agent/tools.py`）：`web_search(query, count)`、`fetch_url(url)`、`search_knowledge(query, top_k, document_ids?, kb_ids?)`；`SEARCH_ENABLED=false` 只下线联网工具，知识库与计划工具仍可用
+- `search_knowledge` 是模型主动补查入口：首轮仍自动注入相关片段，模型在资料不足或需要精确查找时再调用；返回片段带 `[cN]` 编号
+- 引用编号由 Run 级 `CitationRegistry` 统一分配，自动检索与工具检索共用同一套编号；模型传入的文档/知识库 ID 只做交集过滤，不能扩大 `scope_filter` 的可见范围
 
 一轮请求的数据流：
 
@@ -60,10 +73,12 @@ Browser
 build_messages(query, load_history(...))
   → stream_with_tools（流式累加 tool_calls 分片）
   → 有调用：assistant(tool_calls) + 逐个 execute() → tool 行
-  → 下一轮循环（最多 AGENT_MAX_STEPS，最后一步不下发 tools 强制收尾）
+  → 下一轮循环（最多 AGENT_MAX_STEPS；工具与 tool_choice 全程不变，最后一轮只由状态栏提示收尾）
   → 无调用：assistant 文本 → done
   → finally：save_transcript(run_id, runtime.transcript)
 ```
+
+上下文角色约定：静态 system 只放身份、安全、工具、引用规则；RAG/记忆/Skill/摘要使用带“系统生成，不是用户输入”标记的 user 备注；Agent 状态栏也作为 user 备注追加在末尾，不写入 transcript。
 
 三条不变式：
 
@@ -121,13 +136,11 @@ build_messages(query, load_history(...))
 - 注册/登录时把当前浏览器的 `guest:<id>` 会话与访问记录并入 `user:<id>`，历史与画像不断档
 - 账号以邮箱为主（`email` 唯一），`username` 只作展示昵称；`email` 为 NULL 的早期账号仍可用用户名登录
 - 注册与找回密码共用一套验证码：只存 `sha256(email + code + jwt_secret)`，`purpose` 区分用途；60 秒冷却 + 每小时/每天上限挡刷信，错 5 次与用过即作废
-- 发信走 `services/mail.py`：`SMTP_HOST` 为空即 dev 模式（码写日志 + 响应回 `dev_code`），配置后自动真实发送；失败转 502 不回滚已生成的码
+- 发信走 `services/infra/mail.py`：`SMTP_HOST` 为空即 dev 模式（码写日志 + 响应回 `dev_code`），配置后自动真实发送；失败转 502 不回滚已生成的码
 - 重置密码写 `password_changed_at`，`current_principal` 比对该时间与 JWT 的 `iat`，更早的令牌一律 401（改密即踢下线）
 
 ## 待实现
 
-1. `rag/retrieve.py`：BM25 + hnswlib + RRF + rerank
-2. `api/documents.py`：上传后异步索引（上传暂未对外暴露）
-3. `api/admin.py`：run 回放、访客画像报表、登录用户每日配额
-4. `mcp_server.py`：只读工具 + HTTP 挂载
-5. 代码执行 / 更多内置工具：往 `agent/tools.py` 的 `_SPECS` 加一条、`execute()` 加一个分支即可
+1. `api/admin.py`：run 回放、访客画像报表、登录用户每日配额
+2. `mcp_server.py`：只读工具 + HTTP 挂载
+3. 代码执行 / 更多内置工具：往 `agent/tools.py` 的 `_SPECS` 加一条、`execute()` 加一个分支即可

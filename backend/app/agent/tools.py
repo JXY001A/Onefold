@@ -1,18 +1,19 @@
 """工具注册表：声明给模型的 tools，并负责执行与审计。
 
-只放「进程内、无隔离需求、需要用户上下文」的工具：联网搜索与网页抓取。
-将来接 RAG、代码执行时往 SPECS 里加一条、在 execute 里加一个分支即可，runtime 不用改。
-"""
+只放「进程内、无隔离需求、需要用户上下文」的工具：联网、知识库与计划。
+新增工具时往 _SPECS 加声明（或内部 spec）并在 execute 加分支即可。"""
 
 import asyncio
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..config import settings
 from ..services import tools as web
-from ..services.tool_audit import save_tool_call
+from ..services.infra.tool_audit import save_tool_call
+from .citation_registry import CitationRegistry
+from .knowledge_tool import KNOWLEDGE_SPEC, KNOWLEDGE_TOOL, run_search_knowledge
 
 log = logging.getLogger("onefold.tools")
 
@@ -51,6 +52,49 @@ _SPECS = [
     },
 ]
 
+_TODO_SPEC = {
+    "type": "function",
+    "function": {
+        "name": "todo_write",
+        "description": "创建或更新当前 Run 的任务计划。提交完整 items；status 由代码派生。"
+        "复杂任务先建计划，开始一步标 in_progress，工具结果后标 done/failed/skipped。"
+        "并行执行时可以同时标记多个 in_progress。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "goal": {"type": "string", "description": "任务目标，≤200 字"},
+                "items": {
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string", "description": "稳定 id；缺省自动补 t1.."},
+                            "title": {"type": "string", "description": "任务标题，≤200 字"},
+                            "status": {
+                                "type": "string",
+                                "enum": ["pending", "in_progress", "done", "failed", "skipped"],
+                            },
+                        },
+                        "required": ["title", "status"],
+                    },
+                },
+            },
+            "required": ["items"],
+        },
+    },
+}
+
+
+@dataclass(frozen=True)
+class ToolScope:
+    """工具可见范围：身份只由 Runtime 传入，模型参数不能改写。"""
+
+    owner_key: str
+    conversation_id: str | None = None
+    # 当 ToolScope 初始化时，citations 会自动初始化；指定了工厂类
+    citations: CitationRegistry = field(default_factory=CitationRegistry)
+
 
 @dataclass
 class ToolContext:
@@ -59,6 +103,8 @@ class ToolContext:
     run_id: str
     query: str  # 本轮用户原始问题，用作搜索的 ori_question
     step: int
+    plan: object | None = None  # PlanState；内部工具 todo_write 使用
+    scope: ToolScope | None = None  # 知识库检索的可见范围与引用登记
 
 
 @dataclass
@@ -74,6 +120,16 @@ class ToolResult:
 def available() -> list[dict]:
     """当前可用工具的 schema；关闭开关时返回空列表（行为与未接入一致）。"""
     return _SPECS if settings.search_enabled else []
+
+
+def specs_for(names: tuple[str, ...] | list[str]) -> list[dict]:
+    """按 RunSpec 过滤外部工具；知识库/计划是内部能力，按开关独立挂载。"""
+    wanted = set(names)
+    specs = [spec for spec in _SPECS if spec["function"]["name"] in wanted]
+    if settings.rag_enabled:
+        specs.append(KNOWLEDGE_SPEC)
+    specs.append(_TODO_SPEC)
+    return specs
 
 
 async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> ToolResult:
@@ -95,6 +151,16 @@ async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> T
             elif name == "fetch_url":
                 text, size, data = await web.fetch(str(args.get("url") or ""))
                 summary = f"读取 {size} 字" if size else "没有可读正文"
+            elif name == KNOWLEDGE_TOOL:
+                text, summary, ok, error, data = await run_search_knowledge(args, ctx.scope)
+            elif name == "todo_write":
+                if ctx.plan is None:
+                    raise ValueError("todo_write 未初始化计划状态")
+                ok, text, plan = ctx.plan.update(args)
+                summary = text[:120]
+                data = {"kind": "plan", "plan": plan} if plan else None
+                if not ok:
+                    error = text
             else:
                 raise ValueError(f"未知工具 {name}")
     except TimeoutError:

@@ -22,7 +22,7 @@
 | 数据库 | PostgreSQL 16 + pgvector | `docker-compose.yml`（`pgvector/pg16`）、`app/rag/query.py` |
 | 迁移 | Alembic，4 个 revision | `backend/migrations/versions/` |
 | 校验/配置 | pydantic v2 + pydantic-settings | `app/config.py` |
-| 鉴权 | JWT（pyjwt）+ HttpOnly Cookie；密码 argon2 | `app/services/auth_session.py`、`app/api/deps.py` |
+| 鉴权 | JWT（pyjwt）+ HttpOnly Cookie；密码 argon2 | `app/services/infra/auth_session.py`、`app/api/deps.py` |
 | 模型服务 | DeepSeek（OpenAI 兼容 SDK），`model=deepseek-flash` | `app/config.py`、`app/services/llm.py` |
 | 向量化 | OpenRouter 的 `baai/bge-m3`，维度 1024 | `app/config.py`、`app/rag/embed.py` |
 | 检索栈 | jieba 分词 → PG `tsvector` 词法 / BM25 / pgvector → RRF 融合 → 可选 rerank | `app/rag/*.py` |
@@ -203,12 +203,12 @@ App
 | ReAct 工具循环 | `agent/runtime.py` | 最多 `agent_max_steps=10` 步，最后一步强制收尾 |
 | 联网工具 | `agent/tools.py`、`services/tools/web.py` | `web_search`、`fetch_url`，带注入防护与审计落库 |
 | 并发控制 | `services/concurrency.py` | 身份锁（同身份串行）+ 全局信号量 8 + 60s 排队超时 |
-| 游客配额 | `api/chat.py`、`services/quota.py` | 20 轮，超限 403，前端识别后回滚消息 |
-| 会话/历史 | `api/conversations.py`、`services/history*.py` | 近 20 天会话、按轮截断、超 token 压缩、run 回放 |
+| 游客配额 | `api/chat.py`、`services/infra/quota.py` | 20 轮，超限 403，前端识别后回滚消息 |
+| 会话/历史 | `api/conversations.py`、`services/history/` | 近 20 天会话、按轮截断、超 token 压缩、run 回放 |
 | 文档 RAG | `rag/*`、`api/documents.py`、`workers/document_index.py` | 词法+向量+BM25+RRF（rerank 可选）、父块扩展、引用元数据（文件名/页码/标题路径） |
 | 公开知识库 | `api/knowledge.py` | 访客可读（`public_kb_guest_read=True`）、管理员发布/删除/重试 |
-| 长期记忆 | `api/memory.py`、`services/memory_*.py`、`workers/memory*.py` | 提取队列、评分排序、按预算注入、会话级快照、前端可增删改 |
-| 账号体系 | `api/auth.py`、`services/email_codes.py` | 邮箱验证码注册、登录、改密、访客转正 |
+| 长期记忆 | `api/memory.py`、`services/memory/`、`workers/memory*.py` | 提取队列、评分排序、按预算注入、会话级快照、前端可增删改 |
+| 账号体系 | `api/auth.py`、`services/infra/email_codes.py` | 邮箱验证码注册、登录、改密、访客转正 |
 | 后台 | `api/admin.py` | 用户列表/角色/停用、每日用量、run 详情、存储统计 |
 | 访问统计 | `api/visits.py`、`hooks/useVisitTracker.ts` | enter / heartbeat / leave，离开用 `sendBeacon` |
 
@@ -443,8 +443,8 @@ App
 | `backend/app/rag/retrieve.py` | 混合检索主流程与降级 | 中 |
 | `backend/app/rag/query.py` | 词法/向量候选与父块加载 | 中 |
 | `backend/app/api/documents.py`、`api/knowledge.py` | 文档上传/重试/收藏/发布 | 中 |
-| `backend/app/api/memory.py`、`services/memory_context.py` | 记忆读写与注入格式 | 中 |
-| `backend/app/api/auth.py`、`services/auth_session.py` | 身份与 Cookie | 低 |
+| `backend/app/api/memory.py`、`services/memory/memory_context.py` | 记忆读写与注入格式 | 中 |
+| `backend/app/api/auth.py`、`services/infra/auth_session.py` | 身份与 Cookie | 低 |
 | `backend/app/config.py` | 所有预算/开关（rerank、RAG、配额、上下文） | 高 |
 
 ### 前端

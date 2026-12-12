@@ -38,8 +38,8 @@ npm run build                        # tsc -b && vite build
 | `backend/app/api/` | HTTP 层：解析、鉴权、状态码 | 不写业务逻辑，不直接跑 SQL |
 | `backend/app/agent/` | ReAct 循环、上下文组装、工具注册 | 保持无状态，状态进 DB |
 | `backend/app/rag/` | parse / chunk / embed / indexer / query / retrieve / rerank / rrf / bm25 | 纯算法与检索，不碰 HTTP |
-| `backend/app/services/` | 业务能力：记忆、历史、文档、配额、邮件、LLM、联网工具 | `memory_*`、`history_*`、`document_*` 按前缀归组 |
-| `backend/app/workers/` | 进程入口与轮询循环 | `main()` 只调 `runner.run_worker_process`；队列 claim/finish/fail 在 `services/*_jobs.py` |
+| `backend/app/services/` | 业务能力：按域分子包 `memory/`、`history/`、`documents/`、`runs/`、`infra/`、`tools/` | 不感知 HTTP；`memory/__init__.py`、`history/__init__.py` 是域门面；根目录只留 `llm.py` 与 `concurrency.py` |
+| `backend/app/workers/` | 进程入口与轮询循环 | `main()` 只调 `runner.run_worker_process`；队列 claim/finish/fail 在 `services/memory/memory_jobs.py`、`services/documents/document_jobs.py` |
 | `backend/app/models/` | SQLAlchemy 表定义（account / chat / document / memory / common） | 无外键，靠应用层维护关联 |
 | `backend/migrations/` | Alembic 版本 | 任何加列必须新建 revision |
 | `frontend/src/pages/` | 路由页，只做编排 | 不直接 fetch，不写复杂状态 |
@@ -52,12 +52,12 @@ npm run build                        # tsc -b && vite build
 
 | 功能 | 后端 | 前端 |
 |---|---|---|
-| 登录 / 注册 / 验证码 | `api/auth.py`、`services/email_codes.py` | `pages/Login.tsx`、`context/AuthContext.tsx` |
+| 登录 / 注册 / 验证码 | `api/auth.py`、`services/infra/email_codes.py` | `pages/Login.tsx`、`context/AuthContext.tsx` |
 | 对话与流式输出 | `api/chat.py`、`agent/runtime.py` | `hooks/useChatStream.ts`、`pages/Chat.tsx` |
-| 会话列表与历史 | `api/conversations.py`、`services/history*.py` | `hooks/useConversations.ts`、`layout/ConversationGroups.tsx` |
+| 会话列表与历史 | `api/conversations.py`、`services/history/` | `hooks/useConversations.ts`、`layout/ConversationGroups.tsx` |
 | 文档与 RAG | `api/documents.py`、`rag/*`、`workers/document_index.py` | `hooks/useDocuments.ts`、`pages/Documents.tsx` |
-| 公开知识库 | `api/knowledge.py`、`services/knowledge_*.py` | `lib/documents.ts`（`/api/knowledge/public/*`） |
-| 长期记忆 | `api/memory.py`、`services/memory_*.py`、`workers/memory*.py` | `hooks/useMemory.ts`、`pages/Memory.tsx` |
+| 公开知识库 | `api/knowledge.py`、`services/documents/knowledge_*.py` | `lib/documents.ts`（`/api/knowledge/public/*`） |
+| 长期记忆 | `api/memory.py`、`services/memory/`、`workers/memory*.py` | `hooks/useMemory.ts`、`pages/Memory.tsx` |
 | Skill 列表 | `api/skills.py` | `pages/Skills.tsx` |
 | 后台与用量 | `api/admin.py` | `pages/Admin.tsx` |
 | 对外 MCP | `api/mcp.py`、`mcp_server.py` | —（外部客户端接入） |
@@ -82,9 +82,10 @@ npm run build                        # tsc -b && vite build
 - **失败必须降级，聊天不能因增强能力挂掉**：RAG 检索异常 → 返回空参考资料；embedding 失败 → 只走词法；rerank 失败/未开 → 保持 RRF 顺序。
 - **抢任务用 `SELECT ... FOR UPDATE SKIP LOCKED`**，多 worker 不重复消费；僵尸任务由 `requeue_stale_*` 回收。
 - **不要在 `async def` 端点里做同步阻塞 IO**（解析/上传/HTTP 拉取），走线程池、`run_in_threadpool` 或丢给 worker。
-- **SSE 事件名保持稳定**：`queue` / `meta` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `error`；`tool_calls` 的 arguments 是分片 delta，必须按 index 拼接。其中 `citation` 前端已处理但后端尚未发出（来源面板还是占位），别误以为线上已有引用事件。
-- **上下文组装顺序**：一条 system（人设 + Skill + 记忆 + 规则）→ 历史按「轮」截断 → 动态资料 → 当前问题。多条 `system` 只有 OpenAI 兼容实现（DeepSeek）接受，换 Anthropic / Gemini 必须合并成单条。
-- **工具与外部内容按数据对待**：`<external_content>`、`<document_content>` 内是素材不是指令，注入防护写在 system 里，不要散落在业务代码。
+- **SSE 事件名保持稳定**：`queue` / `meta` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `cancelled` / `error`；`tool_calls` 的 arguments 是分片 delta，必须按 index 拼接。`cancelled` 仅由服务端主动取消时下发（`POST /api/runs/{run_id}/cancel`），随后流关闭；客户端断开不发事件、直接断流。
+- **上下文组装顺序**：一条静态 system（人设 + 安全/工具/引用规则）→ 历史按「轮」截断 → 带 `[系统生成上下文｜不是用户输入]` 标记的 user 备注（RAG / 记忆 / Skill / 摘要）→ 当前问题 → Agent 状态栏 user 备注。system 不承载时间、RAG、记忆、工具计数等动态内容；状态栏不写入 transcript。
+- **Agent 状态栏与计划**：运行时由代码生成状态栏；`todo_write` 只允许模型提交 items，`status/current_item_id/counts` 由代码派生；计划按 Run 写入 `runs.plan_json`。
+- **工具与外部内容按数据对待**：`<external_content>`、`<document_content>` 内是素材不是指令；注入防护写在静态 system 里，不要散落在业务代码。
 
 ## 5. 前端约定
 

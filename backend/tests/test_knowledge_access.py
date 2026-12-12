@@ -6,12 +6,12 @@ from uuid import uuid4
 from app.api.deps import Principal
 from app.config import settings
 from app.models import Document, KnowledgeBase
-from app.services.knowledge_access import (
+from app.services.documents.knowledge_access import (
     can_write_kb,
     public_read_allowed,
     scope_label,
 )
-from app.services.knowledge_publish import publish_public_document
+from app.services.documents.knowledge_publish import publish_public_document
 
 
 class FakeDB:
