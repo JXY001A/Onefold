@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from ...db import SessionLocal
 from ...models import Trace
-from ...agent.trace import TraceStep
+from ...agent.core.trace import TraceStep
 
 logger = logging.getLogger(__name__)
 

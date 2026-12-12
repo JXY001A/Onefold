@@ -7,13 +7,18 @@
 import json
 
 from ...models import Message
-from ...agent.plan import TODO_TOOL
-from ...agent.context_notes import system_note
+from ...agent.core.plan import TODO_TOOL
+from ...agent.context.context_notes import system_note
 
 
-def run_notes(rows: list[Message]) -> list[str]:
-    """把旧轮的工具调用压成一行一条的摘要（不含正文）。"""
+def run_notes(rows: list[Message], include_results: bool = False) -> list[str]:
+    """把旧轮的工具调用压成一行一条的摘要（含正文时截断）。"""
     notes: list[str] = []
+    results = {
+        row.tool_call_id: " ".join((row.content or "").split())[:200]
+        for row in rows
+        if include_results and row.role == "tool" and row.tool_call_id
+    }
     for m in rows:
         if m.role != "assistant" or not m.tool_calls_json:
             continue
@@ -28,7 +33,8 @@ def run_notes(rows: list[Message]) -> list[str]:
             if name == TODO_TOOL:
                 continue
             args = (fn.get("arguments") or "").replace("\n", " ")[:80]
-            notes.append(f"- {stamp} {name}({args}) → 结果正文已省略")
+            result = results.get(c.get("id")) or "结果正文已省略"
+            notes.append(f"- {stamp} {name}({args}) → {result}")
     return notes
 
 
@@ -39,7 +45,9 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
     while i < len(rows):
         m = rows[i]
         if m.role == "user":
-            out.append({"role": "user", "content": m.content})
+            out.append(
+                {"role": "user", "content": m.content, "_mid": m.id, "_rid": m.run_id}
+            )
             i += 1
             continue
         if m.role != "assistant":
@@ -60,7 +68,12 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
             while i < len(rows) and rows[i].role == "tool":
                 i += 1
             continue
-        item: dict = {"role": "assistant", "content": m.content or ""}
+        item: dict = {
+            "role": "assistant",
+            "content": m.content or "",
+            "_mid": m.id,
+            "_rid": m.run_id,
+        }
         if calls:
             item["tool_calls"] = calls
         out.append(item)
@@ -74,7 +87,13 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
             t = rows[i]
             if t.tool_call_id in wanted:
                 out.append(
-                    {"role": "tool", "tool_call_id": t.tool_call_id, "content": t.content}
+                    {
+                        "role": "tool",
+                        "tool_call_id": t.tool_call_id,
+                        "content": t.content,
+                        "_mid": t.id,
+                        "_rid": t.run_id,
+                    }
                 )
                 answered.add(t.tool_call_id)
             i += 1

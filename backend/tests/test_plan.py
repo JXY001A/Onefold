@@ -1,6 +1,6 @@
 """PlanState：状态派生、非法计划不污染、取消收口。"""
 
-from app.agent.plan import PlanState
+from app.agent.core.plan import PlanState
 
 
 def test_plan_derives_current_item_and_counts():

@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { fetchConversations, fetchMessages, type ChatMessage, type Conversation } from "../lib/chat";
 import { ensureSession } from "../lib/session";
 
-export type InspectorTab = "sources" | "memory" | "tools" | "docs";
+export type InspectorTab = "sources" | "memory" | "tools" | "docs" | "context";
 
 type WorkspaceState = {
   conversations: Conversation[];

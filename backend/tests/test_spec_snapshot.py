@@ -2,12 +2,13 @@
 
 import json
 
-from app.agent.spec import resolve_run_spec
+from app.agent.core.spec import resolve_run_spec
 from app.config import settings
 
 
 def test_guest_uses_demo_preset_with_limited_tools(monkeypatch):
     monkeypatch.setattr(settings, "search_enabled", True)
+    monkeypatch.setattr(settings, "rag_enabled", True)
     spec = resolve_run_spec("guest")
     assert spec.preset == "demo"
     assert spec.tools == ("web_search",)
@@ -15,6 +16,9 @@ def test_guest_uses_demo_preset_with_limited_tools(monkeypatch):
     assert spec.temperature == 0.7
     assert spec.memory_enabled is False
     assert {"item": "fetch_url", "reason": "guest_demo"} in spec.excluded
+    assert "conversation_history" in spec.internal_tools
+    assert "memory_search" not in spec.internal_tools
+    assert "todo_write" in spec.internal_tools
 
 
 def test_member_uses_default_preset():
@@ -38,6 +42,7 @@ def test_spec_json_contains_requested_sections():
     assert {"enabled", "turns"} <= set(data["history"])
     assert {"history", "rag", "memory", "tool_result", "full_runs"} <= set(data["budgets"])
     assert data["temperature"] == 0.7
+    assert "todo_write" in data["internal_tools"]
 
 
 def test_temperature_comes_from_settings(monkeypatch):

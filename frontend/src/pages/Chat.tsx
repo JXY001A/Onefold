@@ -14,6 +14,7 @@ import { useWorkspace } from "../store/workspace";
 export default function Chat() {
   const [input, setInput] = useState("");
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const [roundSeq, setRoundSeq] = useState(0);
   const { me, refresh: refreshMe } = useAuth();
 
   const messages = useWorkspace((s) => s.messages);
@@ -43,6 +44,7 @@ export default function Chat() {
     conversationId: activeId,
     onConversation: setActiveId,
     onRoundDone: () => {
+      setRoundSeq((value) => value + 1);
       void refresh();
       void refreshMe();
     },
@@ -107,7 +109,11 @@ export default function Chat() {
 
       {/* 窄屏与桌面均为内联堆叠/右栏，不使用浮层与遮罩 */}
       {inspectorOpen && !focusMode && (
-        <SourceInspector selected={selectedCitation} onPick={setSelectedCitation} />
+        <SourceInspector
+          selected={selectedCitation}
+          onPick={setSelectedCitation}
+          refreshKey={roundSeq}
+        />
       )}
     </div>
   );

@@ -5,9 +5,9 @@ from dataclasses import replace
 
 import pytest
 
-from app.agent import runtime as runtime_module
-from app.agent.runtime import AgentRuntime
-from app.agent.spec import resolve_run_spec
+from app.agent.core import runtime as runtime_module
+from app.agent.core.runtime import AgentRuntime
+from app.agent.core.spec import resolve_run_spec
 
 
 @pytest.mark.asyncio

@@ -3,7 +3,7 @@
 import pytest
 from fastapi import HTTPException
 
-from app.api.deps import Principal
+from app.api.core.deps import Principal
 from app.capabilities import (
     Capability,
     capabilities_for,

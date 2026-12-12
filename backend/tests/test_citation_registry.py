@@ -1,6 +1,6 @@
 """引用注册表：编号只增不重，同一 chunk 复用旧编号。"""
 
-from app.agent.citation_registry import CitationRegistry
+from app.agent.context.citation_registry import CitationRegistry
 from app.rag.retrieve import RetrievedChunk
 
 

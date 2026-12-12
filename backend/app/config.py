@@ -97,6 +97,7 @@ class Settings(BaseSettings):
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-flash"  # 官方主推模型;旧名 deepseek-chat 仍被接受
     model_temperature: float | None = 0.7  # 研究任务默认温度；None 表示走上游默认值
+    model_context_window: int = 1_000_000  # 仅供洞察面板展示窗口占用率
     # 成本按百万 token 单价配置；不配置时只记录 token，不伪造金额
     pricing_input_per_mtok: float | None = None
     pricing_output_per_mtok: float | None = None

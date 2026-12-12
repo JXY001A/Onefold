@@ -54,18 +54,33 @@ Browser
 - `tool_calls` 表：审计用摘要（参数、耗时、成败、结果前 200 字）+ `data_json`（结构化结果：搜索命中的标题/链接/站点/日期/简介），供前端侧栏展示
 - 访问记录：`visits`（进入 / 离开时间、停留时长、IP、UA 解析出的设备 / OS / 浏览器、屏幕、时区、来源页），供后续用户画像使用
 - 长期记忆：`memory_items`（卡片 / 笔记）、`memory_jobs`（提取任务队列）、`memory_events`（变更审计）、`memory_settings`（用户/访客开关）
+- 上下文洞察：`context_snapshots` 按 Run + step 保存每次模型调用的分类、条目元数据、预览和真实 usage；正文按 message/chunk 回源，源删除时保留预览
+- 新快照 `payload_version=2`：system 只存 1 项、消息标题用正文预览；旧 v1 读取时合并 system 并替换泛标题
 - 记忆 worker：独立进程 `python -m app.workers.memory`，通过 `SKIP LOCKED` 抢 `memory_jobs`，不阻塞 Uvicorn
 - 临时文档 7 天；收藏后转 personal
 
-## 工具调用（联网 / 知识库 / 计划）
+## 上下文洞察
+
+- 采集在 Runtime 每次模型响应后、工具回填前完成，经 finalizer 写 `context_snapshots`；写失败不影响聊天
+- 会话面板 API：`GET /api/conversations/{id}/context/latest`、`GET /api/runs/{id}/context`、`GET /api/runs/{id}/context/steps/{n}/items/{item_id}`
+- 游客与登录成员都可查看自己的上下文，按 `owner_key` 隔离；他人 404
+- 前端入口在聊天右侧 `SourceInspector` 的「上下文」tab，本轮结束后刷新，不做实时每步推送；面板可拖拽宽度，宽屏自动两列，也支持全屏
+- 面板展示当前上下文窗口占用、Token 组成、缓存命中、模型/工具/总耗时、轮次时间线（全量=该轮最终上下文，增量=与上一轮的差值；按上下文类型堆叠；hover 看轮次/步数/合计/耗时，点击切轮）与分类浏览器；图例一行 3 列
+- 上下文窗口来自 `MODEL_CONTEXT_WINDOW`（默认 1,000,000），仅用于占用率展示，不影响请求
+
+## 工具调用（联网 / 知识库 / 历史 / 记忆 / 计划）
 
 模型侧永远是标准 function calling，不走 MCP：MCP 是「接入层」，用于把外部服务接进来；内置工具没必要绕一圈。
 
 - 接口：DeepSeek 官方独立 API —— `POST /v1/tools/search`、`POST /v1/tools/fetch`，与聊天共用同一把 `api_key`
 - 为什么不用服务端联网工具 `deepseek_web_search`：它不能与自定义 tools 共存、用过不能续写、回放要 `signature`，锁死在单一供应商的协议里
-- 工具集（`agent/tools.py`）：`web_search(query, count)`、`fetch_url(url)`、`search_knowledge(query, top_k, document_ids?, kb_ids?)`；`SEARCH_ENABLED=false` 只下线联网工具，知识库与计划工具仍可用
+- 工具集（`agent/tools.py`）：`web_search`、`fetch_url`、`search_knowledge`、`conversation_history`、`memory_search`；`SEARCH_ENABLED=false` 只下线联网工具
+- `RunSpec.tools` 仅记录外部联网工具；`spec.internal_tools` 按 `RAG/history/memory` 开关派生，并写入 `spec_json.internal_tools`，快照可自描述完整工具集
+- `EXTERNAL_TOOLS` 只包含 `web_search` / `fetch_url`；内部工具由 `specs_for` 按 flags 挂载
 - `search_knowledge` 是模型主动补查入口：首轮仍自动注入相关片段，模型在资料不足或需要精确查找时再调用；返回片段带 `[cN]` 编号
 - 引用编号由 Run 级 `CitationRegistry` 统一分配，自动检索与工具检索共用同一套编号；模型传入的文档/知识库 ID 只做交集过滤，不能扩大 `scope_filter` 的可见范围
+- `conversation_history` 按 `runs.turn_no` 读取当前会话原始 `messages`；压缩只写摘要并推进指针，不删原文，原文缺失时回退到 `conversation_summaries` 的轮次区间
+- `memory_search` 读取 live `memory_items`，补会话级记忆快照的盲区；当前用关键词 + 类目/置信度/新近/提及权重排序，后续可替换为 pgvector hybrid
 
 一轮请求的数据流：
 

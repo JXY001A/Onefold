@@ -3,7 +3,7 @@
 from pathlib import Path
 from uuid import uuid4
 
-from app.api.deps import Principal
+from app.api.core.deps import Principal
 from app.config import settings
 from app.models import Document, KnowledgeBase
 from app.services.documents.knowledge_access import (

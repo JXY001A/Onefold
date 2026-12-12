@@ -112,12 +112,13 @@ export function Tabs({
     <TabsPrimitive.Root value={active} onValueChange={onChange}>
       <TabsPrimitive.List
         ref={listRef}
+        style={grid ? { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` } : undefined}
         className={clsx(
           "relative",
           segmented
             ? "inline-flex items-center gap-1 rounded-full bg-light-surface-container-low p-1 dark:bg-dark-surface-container-low"
             : grid
-              ? `grid grid-cols-4 ${borderless ? "" : "border-b border-light-outline-variant dark:border-dark-outline-variant"}`
+              ? `grid ${borderless ? "" : "border-b border-light-outline-variant dark:border-dark-outline-variant"}`
               : `flex flex-wrap items-center gap-gutter-lg ${borderless ? "" : "border-b border-light-outline-variant dark:border-dark-outline-variant"}`,
           className,
         )}

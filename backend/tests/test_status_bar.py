@@ -1,6 +1,6 @@
 """Agent 状态栏：代码派生字段，不包含外部正文。"""
 
-from app.agent.status_bar import build_status_bar
+from app.agent.context.status_bar import build_status_bar
 
 
 def test_status_bar_contains_runtime_metrics_only():

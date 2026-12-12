@@ -15,6 +15,7 @@ from ..history.history_compaction import schedule_compaction
 from ..memory import enqueue_memory_job, memory_enabled_for
 from ..infra.quota import rounds_used
 from ..infra.trace_store import save_trace
+from .context_store import save_context_snapshots
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ def finalize_run(
     transcript: list[dict] | None = None,
     citations: list[dict] | None = None,
     trace_steps: list | None = None,
+    context_steps: list[dict] | None = None,
     usage: dict | None = None,
     plan=None,
 ) -> None:
@@ -56,6 +58,10 @@ def finalize_run(
         save_trace(run_id, trace_steps)
     except Exception:
         logger.exception("save trace failed: run=%s", run_id)
+    try:
+        save_context_snapshots(run_id, context_steps)
+    except Exception:
+        logger.exception("save context snapshots failed: run=%s", run_id)
 
     if status != RunStatus.DONE or not conversation_id:
         return

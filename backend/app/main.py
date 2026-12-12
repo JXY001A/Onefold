@@ -8,20 +8,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .api import (
-    admin,
-    auth,
-    chat,
-    conversations,
-    documents,
-    knowledge,
-    lab,
-    mcp,
-    memory,
-    runs,
-    skills,
-    visits,
-)
+from .api.admin import admin, lab, visits
+from .api.auth import auth
+from .api.chat import chat, context, conversations, runs
+from .api.integrations import mcp, skills
+from .api.knowledge import documents, knowledge
+from .api.memory import memory
 from .config import settings
 from .db import init_db
 
@@ -47,6 +39,7 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(chat.router, prefix="/api", tags=["chat"])
 app.include_router(conversations.router, prefix="/api", tags=["conversations"])
+app.include_router(context.router, prefix="/api", tags=["context"])
 app.include_router(memory.router, prefix="/api/memory", tags=["memory"])
 app.include_router(visits.router, prefix="/api/visits", tags=["visits"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])

@@ -32,6 +32,13 @@ export default {
         "light-on-surface-variant": "#5C655E",
         "light-outline": "#666F68",
         "light-outline-variant": "#E5E9E3",
+        // 上下文洞察分类色：与暗色分类保持同一身份
+        "light-context-1": "#8B7CF6",
+        "light-context-2": "#E0A13B",
+        "light-context-3": "#4F9CF0",
+        "light-context-4": "#B07CF6",
+        "light-context-5": "#4CAF8B",
+        "light-context-6": "#E8825A",
         // 暗色主题
         "dark-primary": "#668FFF",
         "dark-on-primary": "#070B16",
@@ -59,6 +66,12 @@ export default {
         "dark-on-surface-variant": "#A3AEC4",
         "dark-outline": "#7C8CA8",
         "dark-outline-variant": "#1E2C47",
+        "dark-context-1": "#A99BFF",
+        "dark-context-2": "#E5B869",
+        "dark-context-3": "#6EB4FF",
+        "dark-context-4": "#C89BFF",
+        "dark-context-5": "#62D6B0",
+        "dark-context-6": "#F09A73",
         // 落地页（The Neural Universe）独立色组：仅 / 落地页使用，不参与双主题，勿在其他页面引用
         cosmic: {
           bg: "#070B16",

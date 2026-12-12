@@ -12,6 +12,23 @@ def read_usage(usage: dict | None) -> tuple[int, int]:
     return int(tokens_in), int(tokens_out)
 
 
+def read_cache_usage(usage: dict | None) -> tuple[int, int]:
+    """读取缓存命中/未命中；不同 Provider 字段不同，缺失返回 (0, 0)。"""
+    if not isinstance(usage, dict):
+        return 0, 0
+    hit = int(usage.get("prompt_cache_hit_tokens") or 0)
+    miss = int(usage.get("prompt_cache_miss_tokens") or 0)
+    if hit or miss:
+        return hit, miss
+    details = usage.get("prompt_tokens_details")
+    cached = details.get("cached_tokens") if isinstance(details, dict) else None
+    if cached is None:
+        return 0, 0
+    tokens_in, _ = read_usage(usage)
+    cached = int(cached or 0)
+    return cached, max(0, tokens_in - cached)
+
+
 def estimate_tokens_for(messages: list[dict], content: str) -> tuple[int, int]:
     """输入按消息正文估算，输出按本次生成正文估算。"""
     prompt = 0
