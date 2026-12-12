@@ -136,7 +136,7 @@ Trace 字段由评测问题反推，不按“能采集什么”堆字段。
 | 预设 | 使用者 | 语义 |
 |---|---|---|
 | default | member / admin / superadmin | 完整工具、RAG、记忆；max_steps 10 |
-| demo | guest | RAG 开、记忆关、工具限 web_search；max_steps 5 |
+| demo | guest | RAG 开、记忆开、工具限 web_search；max_steps 5 |
 | experiment | 评测 / A-B（专用 eval owner） | fresh、memory off、固定语料；服务端解析，客户端不可选 |
 
 ## 6. 数据模型与迁移

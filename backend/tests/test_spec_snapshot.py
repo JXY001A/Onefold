@@ -14,10 +14,10 @@ def test_guest_uses_demo_preset_with_limited_tools(monkeypatch):
     assert spec.tools == ("web_search",)
     assert spec.max_steps == 5
     assert spec.temperature == 0.7
-    assert spec.memory_enabled is False
+    assert spec.memory_enabled is True
     assert {"item": "fetch_url", "reason": "guest_demo"} in spec.excluded
     assert "conversation_history" in spec.internal_tools
-    assert "memory_search" not in spec.internal_tools
+    assert "memory_search" in spec.internal_tools
     assert "todo_write" in spec.internal_tools
 
 
