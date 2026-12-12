@@ -16,6 +16,9 @@ from ..core.deps import Principal, current_principal
 
 router = APIRouter()
 
+# 这些条目由提示词动态生成，正文只存在于快照里，不存在可回源的消息/文档
+_SNAPSHOT_NOTES = {"tool_notes", "trim_notice", "note", "conversation_summary"}
+
 def _run_info(run: Run, model: str) -> dict:
     return {
         "id": run.id,
@@ -160,6 +163,13 @@ def context_item(
             "content": item["content"],
             "source_alive": True,
             "precision": item.get("precision") or "exact",
+        }
+    if item.get("type") in _SNAPSHOT_NOTES:
+        return {
+            "item": item,
+            "content": item.get("preview") or "",
+            "source_alive": True,
+            "precision": item.get("precision") or "preview",
         }
     source = item.get("source") or {}
     if source.get("type") == "message" and source.get("message_id"):

@@ -34,6 +34,10 @@ def _seed(owner: str = "user:u1"):
                     "id": "history:1", "type": "user", "title": "用户消息",
                     "tokens": 60, "preview": "预览", "precision": "ref",
                     "source": {"type": "message", "message_id": message_id},
+                }, {
+                    "id": "history:2", "type": "tool_notes", "title": "历史工具调用摘要",
+                    "tokens": 10, "preview": "[历史工具调用摘要] memory_search(...)",
+                    "precision": "preview", "source": {},
                 }],
             },
             {
@@ -87,10 +91,19 @@ def test_context_endpoints_scope_and_resolve_items():
 
             detail = run_context(run_id, None, _principal(), db)
             assert detail["step"]["step"] == 1
-            assert detail["steps"][0]["categories"][0]["item_count"] == 1
+            counts = {
+                category["key"]: category["item_count"]
+                for category in detail["steps"][0]["categories"]
+            }
+            assert counts["user_messages"] == 1 and counts["history"] == 1
+            assert "conversation_summary" not in counts
 
             message = context_item(run_id, 1, "history:1", _principal(), db)
             assert message["content"] == "原始历史正文" and message["source_alive"] is True
+
+            note = context_item(run_id, 1, "history:2", _principal(), db)
+            assert note["source_alive"] is True
+            assert note["content"].startswith("[历史工具调用摘要]")
 
             missing = context_item(run_id, 1, "rag:c1", _principal(), db)
             assert missing["source_alive"] is False

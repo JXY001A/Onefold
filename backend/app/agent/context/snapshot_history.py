@@ -4,6 +4,12 @@ import json
 
 from .snapshot_items import LABELS, MAX_ITEMS, item, note_kind, preview
 
+NOTE_TITLES = {
+    "conversation_summary": "会话摘要",
+    "tool_notes": "历史工具调用摘要",
+    "trim_notice": "裁剪提示",
+}
+
 
 def _message_text(message: dict) -> str:
     text = str(message.get("content") or "")
@@ -91,10 +97,11 @@ def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict
                     item(
                         f"history:{index}",
                         kind or "note",
-                        preview(text) or LABELS["history"],
+                        NOTE_TITLES.get(kind) or preview(text) or LABELS["history"],
                         text,
                         "preview",
                         source,
+                        content=text[:4000],
                     )
                 )
             continue
