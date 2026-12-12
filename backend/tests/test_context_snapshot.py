@@ -90,8 +90,8 @@ def test_tool_result_keeps_tool_name_and_arguments():
     entry = next(item for item in category["items"] if item["type"] == "tool_result")
     assert entry["type"] == "tool_result"
     assert entry["tool_name"] == "search_knowledge"
-    assert entry["title"].startswith("search_knowledge")
-    assert "测试" in entry["title"]
+    assert entry["title"] == "search_knowledge"
+    assert entry["tool_args"] == '{"query":"测试"}'
     assert entry["content"].startswith("没有找到")
 
 

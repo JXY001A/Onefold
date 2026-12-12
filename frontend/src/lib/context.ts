@@ -16,6 +16,7 @@ export type ContextItem = {
   content?: string;
   tool_name?: string;
   tool_args?: string | null;
+  elapsed_ms?: number | null;
 };
 
 export type ContextCategory = {
@@ -106,6 +107,7 @@ export type ContextItemDetail = {
   content: string;
   source_alive: boolean;
   precision: ContextPrecision;
+  elapsed_ms?: number | null;
 };
 
 export function fetchLatestContext(conversationId: string): Promise<ContextLatest> {

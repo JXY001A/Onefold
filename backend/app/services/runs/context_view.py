@@ -70,6 +70,7 @@ def _restore_tool_result(item: dict, key: str, message) -> None:
         return
     item["type"] = "tool_result"
     if item.get("tool_name"):
+        item["title"] = item["tool_name"]
         return
     name = message.tool_name if message and message.role == "tool" else None
     item["tool_name"] = name or "工具结果"

@@ -53,6 +53,9 @@ export function visibleCategories(
     .filter((category) => keys.has(category.key))
     .map((category) => {
       if (mode === "total") return category;
+      if (category.key === "history" || category.key === "conversation_summary") {
+        return withItems(category, []);
+      }
       if (category.key === "user_messages") {
         return withItems(
           category,

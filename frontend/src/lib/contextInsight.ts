@@ -49,3 +49,18 @@ export function precisionLabel(precision: string): string {
   if (precision === "ref") return "回源";
   return "预览";
 }
+
+/** 工具参数按 JSON 缩进展示；截断或非 JSON 时原样返回。 */
+export function formatJson(raw: string | null | undefined): string {
+  if (!raw) return "";
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+export function durationLabel(ms: number | null | undefined): string {
+  if (ms == null) return "未记录";
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
+}
