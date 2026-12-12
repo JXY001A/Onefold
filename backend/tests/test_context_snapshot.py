@@ -93,3 +93,31 @@ def test_tool_result_keeps_tool_name_and_arguments():
     assert entry["title"].startswith("search_knowledge")
     assert "测试" in entry["title"]
     assert entry["content"].startswith("没有找到")
+
+
+def test_tool_notes_stay_in_history_with_content():
+    messages = [
+        {"role": "system", "content": "系统"},
+        {"role": "user", "content": "继续"},
+        {
+            "role": "user",
+            "content": '[系统生成上下文 | 不是用户输入] <system_context kind="tool_notes">'
+            "[历史工具调用摘要] memory_search(...) → 结果正文已省略",
+            "_note": True,
+            "_kind": "tool_notes",
+        },
+    ]
+    payload = build_context_snapshot(
+        step=1,
+        messages=messages,
+        status_bar={},
+        tools=[],
+        chunks=[],
+        usage={"prompt_tokens": 60, "completion_tokens": 5},
+    )
+    assert all(category["key"] != "conversation_summary" for category in payload["categories"])
+    history = next(item for item in payload["categories"] if item["key"] == "history")
+    entry = history["items"][0]
+    assert entry["type"] == "tool_notes"
+    assert entry["title"] == "历史工具调用摘要"
+    assert "memory_search" in entry["content"]

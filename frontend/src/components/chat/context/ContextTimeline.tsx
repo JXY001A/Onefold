@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ContextRun } from "../../../lib/context";
 import { CATEGORY_COLOR, tokenLabel } from "../../../lib/contextInsight";
 import { timelinePoints, type ContextMode, type TimelinePoint } from "../../../lib/contextTimeline";
@@ -18,6 +18,19 @@ type Props = {
 export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRun }: Props) {
   const [hovered, setHovered] = useState<{ point: TimelinePoint; x: number; y: number; side: "left" | "right" } | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const active = activeRef.current;
+    if (!scroller || !active) return;
+    const view = scroller.getBoundingClientRect();
+    const bar = active.getBoundingClientRect();
+    const delta = bar.left + bar.width / 2 - (view.left + view.width / 2);
+    if (Math.abs(delta) > 4) {
+      scroller.scrollTo({ left: scroller.scrollLeft + delta, behavior: "smooth" });
+    }
+  }, [currentRunId, runs.length]);
   if (runs.length === 0) return null;
   const points = timelinePoints(runs, mode);
   const max = Math.max(...points.map((point) => point.displayTokens), 1);
@@ -49,7 +62,7 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
         <div className="flex h-48 w-10 shrink-0 flex-col justify-between text-right font-mono text-mono-sm text-light-outline dark:text-dark-outline">
           {ticks.map((tick, index) => <span key={index}>{tick}</span>)}
         </div>
-        <div className="min-w-0 flex-1 overflow-x-auto pb-1" onScroll={() => setHovered(null)}>
+        <div ref={scrollRef} className="min-w-0 flex-1 overflow-x-auto pb-1" onScroll={() => setHovered(null)}>
           <div className="flex h-48 w-max items-end gap-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
             {points.map((point) => {
               const height = Math.max(2, (point.displayTokens / max) * 100);
@@ -58,6 +71,7 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
               return (
                 <div key={point.run_id} className="flex h-full w-10 shrink-0 items-end">
                   <button
+                    ref={active ? activeRef : undefined}
                     type="button"
                     aria-label={`第 ${point.turn_no} 轮，${tokenLabel(point.displayTokens)} tokens`}
                     aria-pressed={active}

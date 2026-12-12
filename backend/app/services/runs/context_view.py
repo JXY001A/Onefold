@@ -8,6 +8,7 @@ from ...models import Message, Run, Trace, as_utc
 from ..history.history_summary import estimate_tokens
 
 _TEXT_TYPES = {"user", "assistant", "current_query", "memory", "skill"}
+_NOTE_TYPES = {"tool_notes", "trim_notice", "note", "conversation_summary"}
 CATEGORY_ORDER = (
     "system", "tools", "user_messages", "assistant_messages", "tool_results",
     "rag", "skill", "memory", "conversation_summary", "status",
@@ -35,6 +36,8 @@ def _title(item: dict) -> str:
     kind = str(item.get("type") or "")
     if kind == "tool_result":
         return str(item.get("title") or item.get("tool_name") or "工具结果")
+    if kind in ("tool_notes", "trim_notice", "note"):
+        return str(item.get("title") or "历史备注")
     if kind in _TEXT_TYPES:
         return _clip(str(item.get("preview") or item.get("content") or "")) or item.get("title") or kind
     if kind == "system":
@@ -132,7 +135,8 @@ def normalize_payload(payload: dict | None, db=None) -> dict:
                     "assistant": "assistant_messages",
                     "tool": "tool_results",
                     "tool_result": "tool_results",
-                }.get(str(item.get("type") or ""), "conversation_summary")
+                    "conversation_summary": "conversation_summary",
+                }.get(str(item.get("type") or ""), "history")
             entry = grouped.setdefault(target, {
                 "key": target,
                 "label": LABELS.get(target, category.get("label") or target),

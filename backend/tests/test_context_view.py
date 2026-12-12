@@ -77,3 +77,42 @@ def test_legacy_tool_result_title_restored_from_message():
     assert entry["type"] == "tool_result"
     assert entry["tool_name"] == "search_knowledge"
     assert entry["title"] == "search_knowledge"
+
+
+def test_notes_are_split_between_history_and_real_summary():
+    payload = {
+        "categories": [{
+            "key": "history",
+            "label": "历史消息",
+            "tokens": 30,
+            "pct": 30,
+            "items": [
+                {
+                    "id": "history:2",
+                    "type": "tool_notes",
+                    "title": "历史工具调用摘要",
+                    "tokens": 10,
+                    "preview": "[历史工具调用摘要] memory_search(...)",
+                    "precision": "preview",
+                    "source": {},
+                },
+                {
+                    "id": "history:3",
+                    "type": "conversation_summary",
+                    "title": "较早对话摘要",
+                    "tokens": 20,
+                    "preview": "[第 1-2 轮] 用户询问了偏好",
+                    "precision": "preview",
+                    "source": {},
+                },
+            ],
+        }],
+    }
+    out = normalize_payload(payload)
+    history = next(category for category in out["categories"] if category["key"] == "history")
+    summary = next(
+        category for category in out["categories"] if category["key"] == "conversation_summary"
+    )
+    assert [item["type"] for item in history["items"]] == ["tool_notes"]
+    assert [item["type"] for item in summary["items"]] == ["conversation_summary"]
+    assert history["items"][0]["title"] == "历史工具调用摘要"
