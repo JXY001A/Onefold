@@ -45,7 +45,9 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
     while i < len(rows):
         m = rows[i]
         if m.role == "user":
-            out.append({"role": "user", "content": m.content})
+            out.append(
+                {"role": "user", "content": m.content, "_mid": m.id, "_rid": m.run_id}
+            )
             i += 1
             continue
         if m.role != "assistant":
@@ -66,7 +68,12 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
             while i < len(rows) and rows[i].role == "tool":
                 i += 1
             continue
-        item: dict = {"role": "assistant", "content": m.content or ""}
+        item: dict = {
+            "role": "assistant",
+            "content": m.content or "",
+            "_mid": m.id,
+            "_rid": m.run_id,
+        }
         if calls:
             item["tool_calls"] = calls
         out.append(item)
@@ -80,7 +87,13 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
             t = rows[i]
             if t.tool_call_id in wanted:
                 out.append(
-                    {"role": "tool", "tool_call_id": t.tool_call_id, "content": t.content}
+                    {
+                        "role": "tool",
+                        "tool_call_id": t.tool_call_id,
+                        "content": t.content,
+                        "_mid": t.id,
+                        "_rid": t.run_id,
+                    }
                 )
                 answered.add(t.tool_call_id)
             i += 1

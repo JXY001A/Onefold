@@ -18,6 +18,7 @@ def system_note(kind: str, content: str) -> dict:
             "</system_context>"
         ),
         "_note": True,
+        "_kind": kind,
     }
 
 

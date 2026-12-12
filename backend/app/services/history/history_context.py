@@ -130,9 +130,18 @@ def load_history(
     for run_id in older:
         for m in grouped.get(run_id, []):
             if m.role == "user":
-                out.append({"role": "user", "content": m.content})
+                out.append(
+                    {"role": "user", "content": m.content, "_mid": m.id, "_rid": m.run_id}
+                )
             elif m.role == "assistant" and (m.content or "").strip():
-                out.append({"role": "assistant", "content": m.content})
+                out.append(
+                    {
+                        "role": "assistant",
+                        "content": m.content,
+                        "_mid": m.id,
+                        "_rid": m.run_id,
+                    }
+                )
         notes = run_notes(grouped.get(run_id, []))
         if notes:
             out.append(system_note("tool_notes", "[历史工具调用摘要]\n" + "\n".join(notes)))

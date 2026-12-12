@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from app.services.history.history_summary import estimate_tokens
+from ..context.snapshot import build_context_snapshot
 
 META_MAX_BYTES = 4096
 
@@ -42,6 +43,9 @@ class TraceStep:
 class TraceCollector:
     run_id: str
     steps: list[TraceStep] = field(default_factory=list)
+    context_chunks: list[dict] = field(default_factory=list)
+    context_tools: list[dict] = field(default_factory=list)
+    context_snapshots: list[dict] = field(default_factory=list)
 
     def add(
         self,
@@ -90,7 +94,15 @@ class TraceCollector:
             },
         )
 
-    def add_context(self, messages: list[dict], chunks: list[dict], memory_text: str) -> None:
+    def add_context(
+        self,
+        messages: list[dict],
+        chunks: list[dict],
+        memory_text: str,
+        tools: list[dict] | None = None,
+    ) -> None:
+        self.context_chunks = chunks
+        self.context_tools = tools or []
         system = "".join(m.get("content") or "" for m in messages if m.get("role") == "system")
         history = "".join(m.get("content") or "" for m in messages if m.get("role") != "system")
         rag = "".join(c.get("text") or "" for c in chunks)
@@ -106,6 +118,18 @@ class TraceCollector:
                 "estimated": True,
             },
         )
+
+    def add_context_snapshot(self, step, messages, status_bar, usage) -> None:
+        snapshot = build_context_snapshot(
+            step=step,
+            messages=messages,
+            status_bar=status_bar,
+            tools=self.context_tools,
+            chunks=self.context_chunks,
+            usage=usage,
+        )
+        if snapshot is not None:
+            self.context_snapshots.append(snapshot)
 
     def add_retrieval(self, chunks: list[dict], top_k: int, rerank: bool) -> None:
         self.add(

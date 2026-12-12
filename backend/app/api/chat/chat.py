@@ -185,6 +185,7 @@ async def chat(
                         transcript=list(runtime.transcript) if runtime else [],
                         citations=runtime.citations if runtime else None,
                         trace_steps=runtime.trace.steps if runtime else None,
+                        context_steps=runtime.trace.context_snapshots if runtime else None,
                         usage=runtime.usage if runtime else None,
                         plan=runtime.plan if runtime else None,
                     )

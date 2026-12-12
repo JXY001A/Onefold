@@ -96,7 +96,7 @@ class AgentRuntime:
         tools = tool_registry.specs_for(spec.tools, *spec.tool_flags)
         self.messages = messages
         self.transcript = [{"role": "user", "content": query}]
-        self.trace.add_context(messages, chunks, memory_text or "")
+        self.trace.add_context(messages, chunks, memory_text or "", tools=tools)
         self.trace.add_retrieval(chunks, spec.retrieval_top_k, spec.rerank)
         steps = spec.max_steps if tools else 1
         final_text = ""
@@ -154,6 +154,7 @@ class AgentRuntime:
                 cost=cost,
                 estimated=estimated,
             )
+            self.trace.add_context_snapshot(step, messages, status_bar, step_usage)
             final_text = content
             if not calls:
                 final = {"role": "assistant", "content": content}
