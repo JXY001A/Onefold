@@ -7,7 +7,6 @@ import pytest
 from app.agent import knowledge_tool
 from app.agent.citation_registry import CitationRegistry
 from app.agent.tools import ToolContext, ToolScope, execute, specs_for
-from app.config import settings
 from app.rag.retrieve import RetrievedChunk
 from app.services.infra.citations import extract_citations
 
@@ -90,9 +89,8 @@ async def test_search_knowledge_rejects_missing_scope_and_empty_query(monkeypatc
     assert called["count"] == 0
 
 
-def test_tool_specs_include_knowledge_when_rag_enabled(monkeypatch):
-    monkeypatch.setattr(settings, "rag_enabled", True)
-    names = [spec["function"]["name"] for spec in specs_for(("web_search",))]
+def test_tool_specs_include_knowledge_when_enabled():
+    names = [spec["function"]["name"] for spec in specs_for(("web_search",), knowledge=True)]
     assert knowledge_tool.KNOWLEDGE_TOOL in names
     assert "todo_write" in names
 

@@ -93,7 +93,7 @@ class AgentRuntime:
             max_turns=spec.history_turns,
         )
         # 可用工具由 Spec 过滤；最后一轮也不改变 tools/tool_choice，只靠状态栏提示收尾
-        tools = tool_registry.specs_for(spec.tools)
+        tools = tool_registry.specs_for(spec.tools, *spec.tool_flags)
         self.messages = messages
         self.transcript = [{"role": "user", "content": query}]
         self.trace.add_context(messages, chunks, memory_text or "")

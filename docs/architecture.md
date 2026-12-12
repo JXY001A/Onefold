@@ -57,15 +57,19 @@ Browser
 - 记忆 worker：独立进程 `python -m app.workers.memory`，通过 `SKIP LOCKED` 抢 `memory_jobs`，不阻塞 Uvicorn
 - 临时文档 7 天；收藏后转 personal
 
-## 工具调用（联网 / 知识库 / 计划）
+## 工具调用（联网 / 知识库 / 历史 / 记忆 / 计划）
 
 模型侧永远是标准 function calling，不走 MCP：MCP 是「接入层」，用于把外部服务接进来；内置工具没必要绕一圈。
 
 - 接口：DeepSeek 官方独立 API —— `POST /v1/tools/search`、`POST /v1/tools/fetch`，与聊天共用同一把 `api_key`
 - 为什么不用服务端联网工具 `deepseek_web_search`：它不能与自定义 tools 共存、用过不能续写、回放要 `signature`，锁死在单一供应商的协议里
-- 工具集（`agent/tools.py`）：`web_search(query, count)`、`fetch_url(url)`、`search_knowledge(query, top_k, document_ids?, kb_ids?)`；`SEARCH_ENABLED=false` 只下线联网工具，知识库与计划工具仍可用
+- 工具集（`agent/tools.py`）：`web_search`、`fetch_url`、`search_knowledge`、`conversation_history`、`memory_search`；`SEARCH_ENABLED=false` 只下线联网工具
+- `RunSpec.tools` 仅记录外部联网工具；`spec.internal_tools` 按 `RAG/history/memory` 开关派生，并写入 `spec_json.internal_tools`，快照可自描述完整工具集
+- `EXTERNAL_TOOLS` 只包含 `web_search` / `fetch_url`；内部工具由 `specs_for` 按 flags 挂载
 - `search_knowledge` 是模型主动补查入口：首轮仍自动注入相关片段，模型在资料不足或需要精确查找时再调用；返回片段带 `[cN]` 编号
 - 引用编号由 Run 级 `CitationRegistry` 统一分配，自动检索与工具检索共用同一套编号；模型传入的文档/知识库 ID 只做交集过滤，不能扩大 `scope_filter` 的可见范围
+- `conversation_history` 按 `runs.turn_no` 读取当前会话原始 `messages`；压缩只写摘要并推进指针，不删原文，原文缺失时回退到 `conversation_summaries` 的轮次区间
+- `memory_search` 读取 live `memory_items`，补会话级记忆快照的盲区；当前用关键词 + 类目/置信度/新近/提及权重排序，后续可替换为 pgvector hybrid
 
 一轮请求的数据流：
 

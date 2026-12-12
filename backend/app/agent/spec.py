@@ -16,6 +16,10 @@ from enum import Enum
 from ..config import settings
 from ..roles import Role
 from .context import HISTORY_MAX_TURNS, SYSTEM_PROMPT
+from .history_tool import HISTORY_TOOL
+from .knowledge_tool import KNOWLEDGE_TOOL
+from .memory_tool import MEMORY_TOOL
+from .plan import TODO_TOOL
 
 
 class SpecPreset(str, Enum):
@@ -33,10 +37,11 @@ class SpecPreset(str, Enum):
 
 
 SYSTEM_PROMPT_ID = "default"
-SYSTEM_PROMPT_VERSION = 3
+SYSTEM_PROMPT_VERSION = 4
 WEB_SEARCH_TOOL = "web_search"
 FETCH_URL_TOOL = "fetch_url"
-ALL_TOOLS = (WEB_SEARCH_TOOL, FETCH_URL_TOOL)
+# 仅外部联网工具；知识库/历史/记忆/计划是内部能力，由 internal_tools 派生
+EXTERNAL_TOOLS = (WEB_SEARCH_TOOL, FETCH_URL_TOOL)
 # 白名单从枚举派生，避免枚举与常量集合两处维护、改一处漏一处
 PRESETS = frozenset(preset.value for preset in SpecPreset)
 
@@ -53,6 +58,7 @@ class RunSpec:
     system_prompt_id: str
     system_prompt_version: int
     system_prompt_hash: str
+    # 仅外部联网工具；内部工具由 internal_tools 按 flags 派生
     tools: tuple[str, ...]
     retrieval_enabled: bool
     retrieval_top_k: int
@@ -65,6 +71,24 @@ class RunSpec:
     tool_mode: str
     excluded: tuple[dict, ...]
 
+    @property
+    def internal_tools(self) -> tuple[str, ...]:
+        """本轮生效的内部工具；顺序与 specs_for 挂载顺序一致。"""
+        names: list[str] = []
+        if self.retrieval_enabled:
+            names.append(KNOWLEDGE_TOOL)
+        if self.history_enabled:
+            names.append(HISTORY_TOOL)
+        if self.memory_enabled:
+            names.append(MEMORY_TOOL)
+        names.append(TODO_TOOL)
+        return tuple(names)
+
+    @property
+    def tool_flags(self) -> tuple[bool, bool, bool]:
+        """供 specs_for 使用：(history, memory, knowledge)。"""
+        return (self.history_enabled, self.memory_enabled, self.retrieval_enabled)
+
     def to_dict(self) -> dict:
         return {
             "version": 1,
@@ -74,6 +98,7 @@ class RunSpec:
             "system_prompt_version": self.system_prompt_version,
             "system_prompt_hash": self.system_prompt_hash,
             "tools": list(self.tools),
+            "internal_tools": list(self.internal_tools),
             "retrieval": {
                 "enabled": self.retrieval_enabled,
                 "top_k": self.retrieval_top_k,
@@ -106,10 +131,10 @@ def _prompt_hash() -> str:
 def _tools_for(preset: str) -> tuple[tuple[str, ...], list[dict]]:
     """按预设和搜索开关生成工具列表，并把被剔除项写进 excluded。"""
     if not settings.search_enabled:
-        return (), [{"item": name, "reason": "search_disabled"} for name in ALL_TOOLS]
+        return (), [{"item": name, "reason": "search_disabled"} for name in EXTERNAL_TOOLS]
     if preset == SpecPreset.DEMO:
         return (WEB_SEARCH_TOOL,), [{"item": FETCH_URL_TOOL, "reason": "guest_demo"}]
-    return ALL_TOOLS, []
+    return EXTERNAL_TOOLS, []
 
 
 def resolve_run_spec(role: str, preset: str | None = None) -> RunSpec:

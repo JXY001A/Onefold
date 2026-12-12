@@ -11,9 +11,14 @@ from ...agent.plan import TODO_TOOL
 from ...agent.context_notes import system_note
 
 
-def run_notes(rows: list[Message]) -> list[str]:
-    """把旧轮的工具调用压成一行一条的摘要（不含正文）。"""
+def run_notes(rows: list[Message], include_results: bool = False) -> list[str]:
+    """把旧轮的工具调用压成一行一条的摘要（含正文时截断）。"""
     notes: list[str] = []
+    results = {
+        row.tool_call_id: " ".join((row.content or "").split())[:200]
+        for row in rows
+        if include_results and row.role == "tool" and row.tool_call_id
+    }
     for m in rows:
         if m.role != "assistant" or not m.tool_calls_json:
             continue
@@ -28,7 +33,8 @@ def run_notes(rows: list[Message]) -> list[str]:
             if name == TODO_TOOL:
                 continue
             args = (fn.get("arguments") or "").replace("\n", " ")[:80]
-            notes.append(f"- {stamp} {name}({args}) → 结果正文已省略")
+            result = results.get(c.get("id")) or "结果正文已省略"
+            notes.append(f"- {stamp} {name}({args}) → {result}")
     return notes
 
 

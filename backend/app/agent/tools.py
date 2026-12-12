@@ -13,7 +13,9 @@ from ..config import settings
 from ..services import tools as web
 from ..services.infra.tool_audit import save_tool_call
 from .citation_registry import CitationRegistry
+from .history_tool import HISTORY_SPEC, HISTORY_TOOL, run_read_history
 from .knowledge_tool import KNOWLEDGE_SPEC, KNOWLEDGE_TOOL, run_search_knowledge
+from .memory_tool import MEMORY_SPEC, MEMORY_TOOL, run_search_memory
 
 log = logging.getLogger("onefold.tools")
 
@@ -122,12 +124,18 @@ def available() -> list[dict]:
     return _SPECS if settings.search_enabled else []
 
 
-def specs_for(names: tuple[str, ...] | list[str]) -> list[dict]:
-    """按 RunSpec 过滤外部工具；知识库/计划是内部能力，按开关独立挂载。"""
+def specs_for(
+    names: tuple[str, ...] | list[str],
+    history: bool = False,
+    memory: bool = False,
+    knowledge: bool = False,
+) -> list[dict]:
+    """按 RunSpec 过滤外部工具；知识库/历史/记忆/计划按各自开关独立挂载。"""
     wanted = set(names)
     specs = [spec for spec in _SPECS if spec["function"]["name"] in wanted]
-    if settings.rag_enabled:
-        specs.append(KNOWLEDGE_SPEC)
+    if knowledge: specs.append(KNOWLEDGE_SPEC)
+    if history: specs.append(HISTORY_SPEC)
+    if memory: specs.append(MEMORY_SPEC)
     specs.append(_TODO_SPEC)
     return specs
 
@@ -153,6 +161,10 @@ async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> T
                 summary = f"读取 {size} 字" if size else "没有可读正文"
             elif name == KNOWLEDGE_TOOL:
                 text, summary, ok, error, data = await run_search_knowledge(args, ctx.scope)
+            elif name == HISTORY_TOOL:
+                text, summary, ok, error, data = await run_read_history(args, ctx.scope)
+            elif name == MEMORY_TOOL:
+                text, summary, ok, error, data = await run_search_memory(args, ctx.scope)
             elif name == "todo_write":
                 if ctx.plan is None:
                     raise ValueError("todo_write 未初始化计划状态")
