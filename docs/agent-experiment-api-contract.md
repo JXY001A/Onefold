@@ -1,6 +1,6 @@
 # Onefold Agent 实验平台：API 与前后端契约
 
-> 一期采用 REST + 轮询，不修改现有聊天 SSE 事件。所有接口前缀为 `/api`，请求通过 `lib/http.ts` 携带 Cookie。
+> 状态：已停止实施，仅作历史草案。当前方案见[主线与轻量 Run 对比](onefold-mainline-run-comparison-plan.md)；不得按本文新增实验 API。
 
 ## 1. 通用约定
 

@@ -1,6 +1,6 @@
 # Onefold Agent 实验平台：一期产品与录入设计
 
-> 本文是一期范围的唯一口径；总体原则见[系统架构设计](agent-experiment-platform-architecture.md)。一期只做离线实验，不做线上用户分流。
+> 状态：已停止实施，仅作历史草案。当前方案见[主线与轻量 Run 对比](onefold-mainline-run-comparison-plan.md)；以下内容不再作为开发依据。
 
 ## 1. 一期交付目标
 

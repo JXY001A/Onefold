@@ -1,6 +1,6 @@
 # Onefold Agent 实验平台系统架构设计
 
-> 状态：设计提案，尚未全部实现｜版本：v0.1｜日期：2026-12-06  
+> 状态：已停止实施，仅作历史研究草案｜替代方案：[主线与轻量 Run 对比](onefold-mainline-run-comparison-plan.md)｜日期：2026-12-07
 > 关联文档：[现有系统架构](architecture.md)｜[平台规划审计](ONEFOLD_PLAN_V3_AUDIT.md)
 > 实施附册：[一期范围](agent-experiment-phase-one.md)｜[领域与数据](agent-experiment-domain-data.md)｜[API 契约](agent-experiment-api-contract.md)｜[界面设计](agent-experiment-ui-design.md)｜[执行与评测](agent-experiment-runtime-evaluation.md)｜[实施计划](agent-experiment-implementation-plan.md)
 ## 1. 定位与设计结论
@@ -188,13 +188,13 @@ erDiagram
 - 一期任务状态为 draft/queued/running/evaluating/completed/cancelled/failed；目标态再增加 paused/resume，所有失败均记录原因。
 - 所有增强能力继续遵守失败降级，但实验报告必须记录降级；可能破坏公平性的降级将 Trial 标记为 contaminated，不纳入默认胜负结论。
 
-## 11. 四周落地路线
+## 11. 四期产品演进路线
 
-| 周次 | 范围 | 阶段门 |
-|---|---|---|
-| W1 运行内核 | 稳定现有 Plan 改动；嵌套 AgentSpec、DimensionRegistry、`run_once`、requested/effective 快照 | temperature、max_steps、压缩开关能从同一入口执行并留证据 |
-| W2 实验领域 | Experiment/Variant/Suite/Scenario/Trial、迁移、preflight、串行 Worker、幂等与恢复 | 2 Variants × 5 Scenarios × 3 次可完整执行且无真实记忆副作用 |
-| W3 评测报告 | 通用指标、规则评测、人工评分、可选 Judge、配对聚合、报告 JSON/Markdown | 能解释赢家、代价、波动和退化场景，不只给总分 |
-| W4 Lab 展示 | 创建向导、进度、矩阵、Trial 下钻、Trace Diff、三组示范实验与作品集材料 | 完成 temperature、上下文压缩、Agent loop/步骤预算三类跨层实验 |
+总体采用“离线单变量证据 → 高级实验 → Agent 架构对比 → 线上优化”的顺序；一期按四周交付，具体 W1–W4 任务、测试和阶段门见[实施计划](agent-experiment-implementation-plan.md)，二至四期当前只定义方向，不提前冻结接口。
 
-RAG 策略、记忆读写、工具 record/replay 按相同组件协议继续接入；多因素实验、参数搜索、线上分流和多 Agent 仅在单因素实验闭环稳定后推进。架构成功标准不是“配置项很多”，而是任一新技术点只需注册配置、实现组件端口和评测器，就能复用同一套调度、隔离、证据与报告链路。
+| 阶段 | 核心目标 | 能力提纲 | 进入条件与完成标志 |
+|---|---|---|---|
+| 一期：单变量 A/B 闭环 | 证明平台能公平、可复现地比较一项 Agent 技术变量 | 两个变体、场景集、10 类参数、串行执行、Trace、自动指标、人工盲评、报告 | 四周内完成三组示范实验；结果可复跑、可解释、无真实记忆副作用 |
+| 二期：高级离线实验 | 从单变量验证扩展到复杂配置研究 | 多变体与多变量、参数网格、多轮连续会话、工具 Record/Replay、可版本化 Judge、自定义评测器、实验模板与基线管理 | 一期重复性和恢复机制稳定；复杂实验能控制变量、预算和污染并给出统计结论 |
+| 三期：Agent 系统级对比 | 比较单 Agent 与多 Agent 以及不同协作拓扑 | Supervisor、Router、顺序/并行协作、角色与消息协议、子任务 Trace、贡献和失败归因 | 组件端口与 Trace 支持树状执行；能说明多 Agent 的质量收益是否覆盖延迟和成本 |
+| 四期：线上优化与发布 | 把离线证据安全转化为真实使用效果 | 线上流量 A/B、灰度发布、配置回滚、持续回归、跨版本趋势、受约束自动调参和告警 | 离线评测与发布门禁可信；线上实验具备隐私、配额、止损、审计和一键回滚能力 |

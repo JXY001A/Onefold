@@ -1,6 +1,6 @@
 # Onefold Agent 实验平台：前端界面与交互设计
 
-> 一期在现有 `/lab` 基础上演进，不重写 Chat、Documents、Memory 页面。视觉继续遵守 Material-3 鼠尾草绿 token、暗色默认和现有 PageWorkspace 布局。
+> 状态：已停止实施，仅作历史草案。当前方案见[主线与轻量 Run 对比](onefold-mainline-run-comparison-plan.md)；不得按本文改造实验中心。
 
 ## 1. 信息架构
 

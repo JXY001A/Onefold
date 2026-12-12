@@ -1,6 +1,6 @@
 # Onefold Agent 实验平台：执行、隔离与评测设计
 
-> 本文定义一期运行语义。实验不得直接复用 `/api/chat`，而是复用抽取后的 `run_once` 服务和同一个 AgentRuntime。
+> 状态：已停止实施，仅作历史草案。当前方案见[主线与轻量 Run 对比](onefold-mainline-run-comparison-plan.md)；不得按本文建设实验执行面。
 
 ## 1. 执行组件
 
