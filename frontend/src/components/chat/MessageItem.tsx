@@ -23,10 +23,13 @@ export default function MessageItem({ message, focus = false, expanded = false, 
   const citations = message.citations ?? [];
 
   if (message.role === "user") {
-    if (expanded) return null;
-    if (focus) {
+    if (focus || expanded) {
       return (
-        <div className="border-b border-light-outline-variant pb-gutter-md dark:border-dark-outline-variant">
+        <div
+          className={`border-b border-light-outline-variant dark:border-dark-outline-variant ${
+            expanded ? "pb-gutter-sm" : "pb-gutter-md"
+          }`}
+        >
           <span className="font-label text-label-sm text-light-outline dark:text-dark-outline">研究问题：</span>
           <span className="whitespace-pre-wrap font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{message.content}</span>
         </div>
