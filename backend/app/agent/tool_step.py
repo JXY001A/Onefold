@@ -18,6 +18,7 @@ async def run_tool_calls(
     trace,
     stats: dict,
     plan=None,
+    scope=None,
 ):
     """逐个执行工具，产出 SSE 事件并回填 tool 消息；保持调用成组。"""
     for call in calls:
@@ -27,7 +28,9 @@ async def run_tool_calls(
             "data": {"id": call["id"], "name": fn["name"], "arguments": brief(fn["arguments"])},
         }
         started = time.monotonic()
-        ctx = tool_registry.ToolContext(run_id=run_id, query=query, step=step, plan=plan)
+        ctx = tool_registry.ToolContext(
+            run_id=run_id, query=query, step=step, plan=plan, scope=scope
+        )
         result = await tool_registry.execute(fn["name"], fn["arguments"], ctx, call["id"])
         if fn["name"] != TODO_TOOL:
             stats["calls"] += 1

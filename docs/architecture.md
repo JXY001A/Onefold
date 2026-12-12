@@ -1,6 +1,6 @@
 # 归一 · 架构说明
 
-> 当前已跑通：认证 / 会话 / ReAct + 联网工具；RAG 与文档索引仍是骨架。
+> 当前已跑通：认证 / 会话 / ReAct + 联网与知识库工具；混合检索与文档索引已闭环；MCP HTTP 仍是骨架。
 
 ## 请求链路
 
@@ -57,13 +57,15 @@ Browser
 - 记忆 worker：独立进程 `python -m app.workers.memory`，通过 `SKIP LOCKED` 抢 `memory_jobs`，不阻塞 Uvicorn
 - 临时文档 7 天；收藏后转 personal
 
-## 工具调用（联网搜索 / 网页抓取）
+## 工具调用（联网 / 知识库 / 计划）
 
 模型侧永远是标准 function calling，不走 MCP：MCP 是「接入层」，用于把外部服务接进来；内置工具没必要绕一圈。
 
 - 接口：DeepSeek 官方独立 API —— `POST /v1/tools/search`、`POST /v1/tools/fetch`，与聊天共用同一把 `api_key`
 - 为什么不用服务端联网工具 `deepseek_web_search`：它不能与自定义 tools 共存、用过不能续写、回放要 `signature`，锁死在单一供应商的协议里
-- 工具集（`agent/tools.py`）：`web_search(query, count)`、`fetch_url(url)`；`SEARCH_ENABLED=false` 即全部下线，行为回到未接入状态
+- 工具集（`agent/tools.py`）：`web_search(query, count)`、`fetch_url(url)`、`search_knowledge(query, top_k, document_ids?, kb_ids?)`；`SEARCH_ENABLED=false` 只下线联网工具，知识库与计划工具仍可用
+- `search_knowledge` 是模型主动补查入口：首轮仍自动注入相关片段，模型在资料不足或需要精确查找时再调用；返回片段带 `[cN]` 编号
+- 引用编号由 Run 级 `CitationRegistry` 统一分配，自动检索与工具检索共用同一套编号；模型传入的文档/知识库 ID 只做交集过滤，不能扩大 `scope_filter` 的可见范围
 
 一轮请求的数据流：
 
@@ -139,8 +141,6 @@ build_messages(query, load_history(...))
 
 ## 待实现
 
-1. `rag/retrieve.py`：BM25 + hnswlib + RRF + rerank
-2. `api/documents.py`：上传后异步索引（上传暂未对外暴露）
-3. `api/admin.py`：run 回放、访客画像报表、登录用户每日配额
-4. `mcp_server.py`：只读工具 + HTTP 挂载
-5. 代码执行 / 更多内置工具：往 `agent/tools.py` 的 `_SPECS` 加一条、`execute()` 加一个分支即可
+1. `api/admin.py`：run 回放、访客画像报表、登录用户每日配额
+2. `mcp_server.py`：只读工具 + HTTP 挂载
+3. 代码执行 / 更多内置工具：往 `agent/tools.py` 的 `_SPECS` 加一条、`execute()` 加一个分支即可

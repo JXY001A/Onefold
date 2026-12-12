@@ -1,18 +1,19 @@
 """工具注册表：声明给模型的 tools，并负责执行与审计。
 
-只放「进程内、无隔离需求、需要用户上下文」的工具：联网搜索与网页抓取。
-将来接 RAG、代码执行时往 SPECS 里加一条、在 execute 里加一个分支即可，runtime 不用改。
-"""
+只放「进程内、无隔离需求、需要用户上下文」的工具：联网、知识库与计划。
+新增工具时往 _SPECS 加声明（或内部 spec）并在 execute 加分支即可。"""
 
 import asyncio
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..config import settings
 from ..services import tools as web
 from ..services.infra.tool_audit import save_tool_call
+from .citation_registry import CitationRegistry
+from .knowledge_tool import KNOWLEDGE_SPEC, KNOWLEDGE_TOOL, run_search_knowledge
 
 log = logging.getLogger("onefold.tools")
 
@@ -85,6 +86,16 @@ _TODO_SPEC = {
 }
 
 
+@dataclass(frozen=True)
+class ToolScope:
+    """工具可见范围：身份只由 Runtime 传入，模型参数不能改写。"""
+
+    owner_key: str
+    conversation_id: str | None = None
+    # 当 ToolScope 初始化时，citations 会自动初始化；指定了工厂类
+    citations: CitationRegistry = field(default_factory=CitationRegistry)
+
+
 @dataclass
 class ToolContext:
     """一次工具执行需要的上下文（身份绝不从模型给的参数里取）。"""
@@ -93,6 +104,7 @@ class ToolContext:
     query: str  # 本轮用户原始问题，用作搜索的 ori_question
     step: int
     plan: object | None = None  # PlanState；内部工具 todo_write 使用
+    scope: ToolScope | None = None  # 知识库检索的可见范围与引用登记
 
 
 @dataclass
@@ -111,13 +123,13 @@ def available() -> list[dict]:
 
 
 def specs_for(names: tuple[str, ...] | list[str]) -> list[dict]:
-    """按 RunSpec 生效工具过滤；todo_write 是内部工具，始终可用。"""
+    """按 RunSpec 过滤外部工具；知识库/计划是内部能力，按开关独立挂载。"""
     wanted = set(names)
-    selected = [spec for spec in _SPECS if spec["function"]["name"] in wanted]
-    if settings.search_enabled:
-        # 搜索开关只影响外部工具，不影响内部计划工具
-        return selected + [_TODO_SPEC]
-    return [_TODO_SPEC]
+    specs = [spec for spec in _SPECS if spec["function"]["name"] in wanted]
+    if settings.rag_enabled:
+        specs.append(KNOWLEDGE_SPEC)
+    specs.append(_TODO_SPEC)
+    return specs
 
 
 async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> ToolResult:
@@ -139,6 +151,8 @@ async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> T
             elif name == "fetch_url":
                 text, size, data = await web.fetch(str(args.get("url") or ""))
                 summary = f"读取 {size} 字" if size else "没有可读正文"
+            elif name == KNOWLEDGE_TOOL:
+                text, summary, ok, error, data = await run_search_knowledge(args, ctx.scope)
             elif name == "todo_write":
                 if ctx.plan is None:
                     raise ValueError("todo_write 未初始化计划状态")

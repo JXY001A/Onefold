@@ -88,6 +88,8 @@ def retrieve(
     conversation_id: str | None = None,
     top_k: int | None = None,
     db: Session | None = None,
+    document_ids: list[str] | None = None,
+    kb_ids: list[str] | None = None,
 ) -> list[RetrievedChunk]:
     """检索文档片段；任何外部依赖失败都退化为可用的部分结果。"""
     if not settings.rag_enabled or not query.strip() or not owner_key:
@@ -98,7 +100,13 @@ def retrieve(
     try:
         # 词法优先级高于向量
         lexical = lexical_candidates(
-            db, query, owner_key, conversation_id, settings.rag_lexical_candidates
+            db,
+            query,
+            owner_key,
+            conversation_id,
+            settings.rag_lexical_candidates,
+            document_ids=document_ids,
+            kb_ids=kb_ids,
         )
         vector: list[Candidate] = []
         try:
@@ -109,6 +117,8 @@ def retrieve(
                 conversation_id,
                 settings.rag_vector_top,
                 settings.rag_vector_max_distance,
+                document_ids=document_ids,
+                kb_ids=kb_ids,
             )
         except Exception:
             # 查询 embedding 失败时只用词法，不让聊天整体失败

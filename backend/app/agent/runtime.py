@@ -67,13 +67,15 @@ class AgentRuntime:
             if spec.history_enabled
             else []
         )
-        # retrieve 目前是空骨架，返回 []；编号与来源快照由 collect_rag_chunks 统一生成
+        # 一次 Run 共用一套引用编号：自动检索与 search_knowledge 都登记到同一注册表
+        scope = tool_registry.ToolScope(owner_key or "", conversation_id)
         chunks = collect_rag_chunks(
             query,
             owner_key or "",
             conversation_id,
             spec.retrieval_top_k,
             spec.retrieval_enabled,
+            registry=scope.citations,
         )
         # 聊天层优先传会话快照；直接调用 Runtime 的旧路径才回退到实时读取
         if not spec.memory_enabled:
@@ -178,12 +180,13 @@ class AgentRuntime:
                 trace=self.trace,
                 stats=stats,
                 plan=self.plan,
+                scope=scope,
             ):
                 yield event
             self.tool_calls = stats["calls"]
             self.last_tool = stats["last"]
 
-        self.citations = extract_citations(final_text, chunks)
+        self.citations = extract_citations(final_text, scope.citations.items())
         self.trace.add_citation(self.citations)
         if self.citations:
             yield {"type": "citation", "data": {"items": self.citations}}

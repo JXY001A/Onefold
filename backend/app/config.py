@@ -102,7 +102,7 @@ class Settings(BaseSettings):
     pricing_output_per_mtok: float | None = None
     pricing_version: str = "unconfigured"
     # ── 工具(联网搜索 / 网页抓取)─────────────────────────
-    # search_enabled=False 时不注册任何工具,聊天行为与未接入工具时完全一致(可随时回滚)。
+    # search_enabled=False 只下线联网工具；知识库检索由 rag_enabled 独立控制。
     # Search / Fetch 走 /v1/tools/* 独立接口,与聊天共用同一把 api_key。
     search_enabled: bool = True
     search_count: int = 5             # 单次搜索返回条数(接口上限 50)

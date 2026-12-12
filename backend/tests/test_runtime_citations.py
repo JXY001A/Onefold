@@ -5,6 +5,7 @@ import pytest
 from app.agent import runtime as runtime_module
 from app.agent.runtime import AgentRuntime
 from app.agent.spec import resolve_run_spec
+from app.rag.retrieve import RetrievedChunk
 
 
 async def _fake_stream(*_args, **_kwargs):
@@ -24,7 +25,24 @@ async def test_runtime_emits_citation_and_usage(monkeypatch):
         "scope": "public",
         "text": "被引用的正文",
     }
-    monkeypatch.setattr(runtime_module, "collect_rag_chunks", lambda *a, **k: [chunk])
+
+    def fake_collect(*_args, **kwargs):
+        registry = kwargs.get("registry")
+        if registry is not None:
+            registry.add(
+                RetrievedChunk(
+                    chunk_id="chunk-1",
+                    document_id="doc-1",
+                    text="被引用的正文",
+                    filename="白皮书.pdf",
+                    page=2,
+                    heading_path="第1章",
+                    scope="public",
+                )
+            )
+        return [chunk]
+
+    monkeypatch.setattr(runtime_module, "collect_rag_chunks", fake_collect)
     monkeypatch.setattr(runtime_module, "stream_with_tools", _fake_stream)
 
     spec = resolve_run_spec("member", preset="experiment")

@@ -47,6 +47,8 @@ def lexical_candidates(
     owner_key: str,
     conversation_id: str | None,
     limit: int,
+    document_ids: list[str] | None = None,
+    kb_ids: list[str] | None = None,
 ) -> list[Candidate]:
     """tsvector 召回 child；中文由 jieba 分词后写入 search_text。"""
     # 分词
@@ -68,6 +70,12 @@ def lexical_candidates(
     tsq = func.websearch_to_tsquery("simple", ts_query)
     
     rank = func.ts_rank_cd(tsv, tsq).label("rank")
+    # 模型/用户给的 id 只能缩小范围，可见性仍由 scope_filter 兜底
+    filters = [scope_filter(owner_key, conversation_id), Chunk.kind == "child"]
+    if document_ids:
+        filters.append(Document.id.in_(document_ids))
+    if kb_ids:
+        filters.append(KnowledgeBase.id.in_(kb_ids))
 
     stmt = (
         select(
@@ -88,8 +96,7 @@ def lexical_candidates(
         .join(Document, Document.id == Chunk.document_id)
         .join(KnowledgeBase, KnowledgeBase.id == Document.kb_id)
         .where(
-            scope_filter(owner_key, conversation_id),
-            Chunk.kind == "child",
+            *filters,
             # tsvector @@ tsquery
             tsv.op("@@")(tsq),
         )
@@ -122,6 +129,8 @@ def vector_candidates(
     conversation_id: str | None,
     limit: int,
     max_distance: float | None = None,
+    document_ids: list[str] | None = None,
+    kb_ids: list[str] | None = None,
 ) -> list[Candidate]:
     """pgvector 余弦距离召回 child；超过 max_distance 的明显不相关块直接丢弃。"""
 
@@ -133,6 +142,11 @@ def vector_candidates(
         Chunk.embed_status == "ready",
         Chunk.embedding.is_not(None),
     ]
+    # 指定范围只能继续缩小可见集合，不能绕过 scope_filter
+    if document_ids:
+        filters.append(Document.id.in_(document_ids))
+    if kb_ids:
+        filters.append(KnowledgeBase.id.in_(kb_ids))
     if max_distance is not None:
         filters.append(distance <= max_distance)
     stmt = (

@@ -33,7 +33,7 @@ class SpecPreset(str, Enum):
 
 
 SYSTEM_PROMPT_ID = "default"
-SYSTEM_PROMPT_VERSION = 2
+SYSTEM_PROMPT_VERSION = 3
 WEB_SEARCH_TOOL = "web_search"
 FETCH_URL_TOOL = "fetch_url"
 ALL_TOOLS = (WEB_SEARCH_TOOL, FETCH_URL_TOOL)
