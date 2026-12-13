@@ -6,6 +6,7 @@
 # 运行中按键（前台终端）：
 #   a 启停 API   m 启停 memory worker   i 启停 index worker   q 全部退出
 #   Ctrl+C / 关终端 同样全部退出；运行中的服务意外退出时会联动停止其余服务。
+# 启动前检测本地库：未监听则自动 colima start + docker start onefold-pg，失败提示手动重启。
 set -u
 
 [ -n "${BASH_VERSION:-}" ] || { echo "请用 ./dev.sh 或 bash dev.sh 运行（需要 bash）" >&2; exit 1; }
@@ -26,8 +27,39 @@ fi
 
 DB_PORT="$(sed -nE 's#^DATABASE_URL=.*:([0-9]+)/.*#\1#p' .env 2>/dev/null | head -1)"
 DB_PORT="${DB_PORT:-55432}"
-if ! nc -z 127.0.0.1 "$DB_PORT" >/dev/null 2>&1; then
-  echo "[dev] 警告：127.0.0.1:$DB_PORT 未监听，数据库可能没启动（docker start onefold-pg）" >&2
+DB_CONTAINER="${DB_CONTAINER:-onefold-pg}"
+DB_WAIT_S="${DB_WAIT_S:-30}"
+
+db_port_open() { nc -z 127.0.0.1 "$DB_PORT" >/dev/null 2>&1; }
+
+# 数据库没监听就拉起 colima + 容器，只尝试一次；成功返回 0
+start_database() {
+  command -v docker >/dev/null 2>&1 || return 1
+  # docker 守护进程没跑（colima 未启动 / Docker Desktop 未开）时先拉起
+  if ! docker info >/dev/null 2>&1 && command -v colima >/dev/null 2>&1; then
+    echo "[dev] docker 未就绪，启动 colima（首次较慢）…"
+    colima start >/dev/null 2>&1 || true
+  fi
+  docker start "$DB_CONTAINER" >/dev/null 2>&1 || true
+  # 等端口就绪（PG 启动需要几秒），超时视为失败
+  local i=0
+  while [ "$i" -lt "$DB_WAIT_S" ]; do
+    db_port_open && return 0
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+if ! db_port_open; then
+  echo "[dev] 数据库未监听（127.0.0.1:${DB_PORT}），尝试自动启动 ${DB_CONTAINER}…"
+  if start_database; then
+    echo "[dev] 数据库已就绪（127.0.0.1:${DB_PORT}）"
+  else
+    echo "[dev] 自动启动数据库失败，请手动重启后重试：" >&2
+    echo "[dev]   colima start && docker start ${DB_CONTAINER}（Docker Desktop 先启动应用）" >&2
+    exit 1
+  fi
 fi
 
 tag() {

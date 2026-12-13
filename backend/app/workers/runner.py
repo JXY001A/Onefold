@@ -12,7 +12,9 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from ..db import init_db
+from sqlalchemy.exc import SQLAlchemyError
+
+from ..db import error_brief, init_db
 
 logger = logging.getLogger("onefold.worker")
 
@@ -49,13 +51,18 @@ def run_worker_process(
 ) -> None:
     """启动 worker 进程并阻塞到收到 SIGTERM / SIGINT。"""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    # 建表兜底（首次部署或新增表时生效；不会改已有列结构）
-    init_db()
-
-    # 进程刚启动时把上次崩溃遗留在 running 状态的任务重新放回队列
-    stale = requeue_stale()
-    if stale:
-        logger.warning("requeued %s stale %s jobs", stale, name)
+    # 建表兜底（首次部署或新增表时生效；不会改已有列结构）。
+    # 数据库暂不可用时降级为告警：线程起来后各自循环重试，进程不退出。
+    if init_db():
+        # 进程刚启动时把上次崩溃遗留在 running 状态的任务重新放回队列
+        try:
+            stale = requeue_stale()
+            if stale:
+                logger.warning("requeued %s stale %s jobs", stale, name)
+        except SQLAlchemyError as exc:
+            logger.warning("跳过僵尸任务回收（数据库不可用）：%s", error_brief(exc))
+    else:
+        logger.warning("%s 启动时数据库不可用，由轮询循环自动重试", name)
 
     # 停止信号：所有线程都在等它，置位后各线程在下一次循环退出
     stop_event = threading.Event()
