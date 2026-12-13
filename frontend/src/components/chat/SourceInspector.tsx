@@ -11,7 +11,7 @@ import InspectorDocs from "./InspectorDocs";
 import InspectorMemory from "./InspectorMemory";
 import InspectorTools from "./InspectorTools";
 const TABS: { key: InspectorTab; label: string }[] = [
-  { key: "context", label: "上下文" },
+  { key: "context", label: "上下文洞察" },
   { key: "sources", label: "来源" },
   { key: "memory", label: "记忆" },
   { key: "tools", label: "工具" },

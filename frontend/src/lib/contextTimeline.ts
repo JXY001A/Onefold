@@ -34,6 +34,25 @@ export function timelinePoints(runs: ContextRun[], mode: ContextMode): TimelineP
   });
 }
 
+/** 从对话开始累计到所选轮次的上下文，用于“当前上下文”占用。 */
+export function cumulativeContext(
+  runs: ContextRun[],
+  turnNo: number,
+): { tokens: number; categories: ContextRunCategory[] } {
+  const totals = new Map<string, ContextRunCategory>();
+  let tokens = 0;
+  for (const run of [...runs].reverse()) {
+    if (run.turn_no > turnNo) continue;
+    tokens += run.context_tokens;
+    for (const category of run.categories) {
+      const current = totals.get(category.key);
+      if (current) current.tokens += category.tokens;
+      else totals.set(category.key, { ...category });
+    }
+  }
+  return { tokens, categories: [...totals.values()] };
+}
+
 /** 分类 token 跟随过滤后的条目重算，避免增量态显示全量合计。 */
 function withItems(category: ContextCategory, items: ContextCategory["items"]): ContextCategory {
   return {

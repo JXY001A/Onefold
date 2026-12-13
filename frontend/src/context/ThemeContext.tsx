@@ -1,34 +1,21 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect } from "react";
 import type { ReactNode } from "react";
 
 type Theme = "dark" | "light";
 type ThemeState = { theme: Theme; toggle: () => void };
 
 const Ctx = createContext<ThemeState | null>(null);
-const KEY = "onefold-theme";
 
-/** 暗/亮主题：持久化到 localStorage，切换 <html> 的 .dark 类。默认暗色。 */
+/** 亮色主题暂时停用，当前固定暗色；保留上下文接口供后续恢复。 */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    try {
-      return localStorage.getItem(KEY) === "light" ? "light" : "dark";
-    } catch {
-      return "dark";
-    }
-  });
-
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    try {
-      localStorage.setItem(KEY, theme);
-    } catch {
-      /* 隐私模式下忽略持久化失败 */
-    }
-  }, [theme]);
+    document.documentElement.classList.add("dark");
+  }, []);
 
-  const toggle = useCallback(() => setTheme((t) => (t === "dark" ? "light" : "dark")), []);
+  // 亮色主题功能暂未开放，恢复时在这里接回 localStorage 与主题切换
+  const toggle = useCallback(() => {}, []);
 
-  return <Ctx.Provider value={{ theme, toggle }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ theme: "dark", toggle }}>{children}</Ctx.Provider>;
 }
 
 export function useTheme(): ThemeState {

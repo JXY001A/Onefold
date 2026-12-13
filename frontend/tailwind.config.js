@@ -1,15 +1,15 @@
-/** 设计系统：与 Figma 设计稿一致的 Material-3 鼠尾草绿 token（暗/亮双主题）。 */
+/** 设计系统：Material-3 蓝色 token（当前固定暗色；亮色主题暂停）。 */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   darkMode: "class",
   theme: {
     extend: {
       colors: {
-        // 亮色主题
-        "light-primary": "#648B54",
-        "light-on-primary": "#101315",
-        "light-primary-container": "#E4ECE0",
-        "light-on-primary-container": "#3B5930",
+        // 亮色主题（暂时停用；主题色统一为蓝色）
+        "light-primary": "#668FFF",
+        "light-on-primary": "#FFFFFF",
+        "light-primary-container": "#E7EDFF",
+        "light-on-primary-container": "#1A3A8F",
         "light-secondary": "#5C655E",
         "light-on-secondary": "#FFFFFF",
         "light-warning": "#9A6B16",
@@ -36,9 +36,15 @@ export default {
         "light-context-1": "#8B7CF6",
         "light-context-2": "#E0A13B",
         "light-context-3": "#4F9CF0",
-        "light-context-4": "#B07CF6",
+        "light-context-4": "#D96BF0",
         "light-context-5": "#4CAF8B",
         "light-context-6": "#E8825A",
+        "light-context-7": "#E45C8A",
+        "light-context-8": "#2FB3C4",
+        "light-context-9": "#9DAF3B",
+        "light-context-10": "#F05D5E",
+        "light-context-11": "#B58B6A",
+        "light-context-12": "#7D8CA8",
         // 暗色主题
         "dark-primary": "#668FFF",
         "dark-on-primary": "#070B16",
@@ -69,9 +75,15 @@ export default {
         "dark-context-1": "#A99BFF",
         "dark-context-2": "#E5B869",
         "dark-context-3": "#6EB4FF",
-        "dark-context-4": "#C89BFF",
+        "dark-context-4": "#E29BFF",
         "dark-context-5": "#62D6B0",
         "dark-context-6": "#F09A73",
+        "dark-context-7": "#F58BAE",
+        "dark-context-8": "#5FD3E0",
+        "dark-context-9": "#C2D45A",
+        "dark-context-10": "#FF7A7A",
+        "dark-context-11": "#D3A17B",
+        "dark-context-12": "#A9B6CC",
         // 落地页（The Neural Universe）独立色组：仅 / 落地页使用，不参与双主题，勿在其他页面引用
         cosmic: {
           bg: "#070B16",

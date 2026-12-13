@@ -1,8 +1,8 @@
 import type { ContextStepSummary } from "../../../lib/context";
 import {
-  CATEGORY_COLOR,
-  CATEGORY_DOT,
   cachePercent,
+  categoryColor,
+  categoryDot,
   tokenLabel,
 } from "../../../lib/contextInsight";
 import { Badge } from "../../ui/kit";
@@ -32,7 +32,7 @@ export default function ContextComposition({ step, windowTokens }: Props) {
             </span>
           </div>
           <div className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            本轮上下文
+            从开始累计
             {cache !== null && ` · 缓存命中 ${cache}%`}
           </div>
         </div>
@@ -49,7 +49,7 @@ export default function ContextComposition({ step, windowTokens }: Props) {
           {categories.map((item) => (
             <span
               key={item.key}
-              className={CATEGORY_COLOR[item.key] ?? CATEGORY_COLOR.overhead}
+              className={categoryColor(item.key)}
               style={{ width: `${Math.max(0, item.pct)}%` }}
               title={`${item.label} ${tokenLabel(item.tokens)} · ${item.pct}%`}
             />
@@ -65,7 +65,7 @@ export default function ContextComposition({ step, windowTokens }: Props) {
       <div className="grid grid-cols-3 gap-x-gutter-sm gap-y-gutter-xs">
         {categories.map((item) => (
           <div key={item.key} className="flex min-w-0 items-center gap-1.5 font-label text-label-sm">
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${CATEGORY_DOT[item.key] ?? CATEGORY_DOT.overhead}`} />
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${categoryDot(item.key)}`} />
             <span className="min-w-0 truncate text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {item.label}
             </span>

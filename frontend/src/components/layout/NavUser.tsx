@@ -1,16 +1,13 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { useTheme } from "../../context/ThemeContext";
 import { logout } from "../../lib/auth";
 import { ROLE_LABEL } from "../../lib/roles";
-import { Toggle } from "@radix-ui/react-toggle";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 
-/** 左导航底部：头像 → 姓名/角色 → 主题切换；退出/登录为业务追加入口。 */
+/** 左导航底部：头像 → 姓名/角色 → 退出/登录入口。 */
 export default function NavUser({ compact = false }: { compact?: boolean }) {
   const { me, loading, setMe } = useAuth();
-  const { theme, toggle } = useTheme();
   const navigate = useNavigate();
 
   const onLogout = async () => {
@@ -40,16 +37,6 @@ export default function NavUser({ compact = false }: { compact?: boolean }) {
             </>
           ))}
       </div>
-
-      <Toggle
-        pressed={theme === "dark"}
-        onPressedChange={() => toggle()}
-        aria-label="切换明暗主题"
-        title={theme === "dark" ? "切换到亮色" : "切换到暗色"}
-        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-light-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high"
-      >
-        <Icon name={theme === "dark" ? "light_mode" : "dark_mode"} size={16} />
-      </Toggle>
 
       {me?.kind === "user" ? (
         <Button variant="ghost" size="icon" onClick={onLogout} title="退出登录" className="shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">

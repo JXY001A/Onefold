@@ -3,7 +3,7 @@ import type {
   ContextItem,
   ContextItemDetail as ItemDetailData,
 } from "../../../lib/context";
-import { CATEGORY_DOT, durationLabel, tokenLabel } from "../../../lib/contextInsight";
+import { categoryDot, durationLabel, tokenLabel } from "../../../lib/contextInsight";
 import Icon from "../../ui/Icon";
 import { EmptyText } from "../../ui/kit";
 import ContextItemDetail from "./ContextItemDetail";
@@ -51,7 +51,7 @@ export default function ContextCategoryList({
                 size={15}
                 className="shrink-0 text-light-outline dark:text-dark-outline"
               />
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${CATEGORY_DOT[category.key] ?? CATEGORY_DOT.overhead}`} />
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${categoryDot(category.key)}`} />
               <span className="min-w-0 flex-1 truncate font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                 {category.label}
                 {category.items.length > 1 && <span className="text-light-outline dark:text-dark-outline"> · {category.items.length} 项</span>}

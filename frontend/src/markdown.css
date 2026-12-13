@@ -128,3 +128,17 @@
   margin-right: 6px;
   accent-color: var(--of-primary);
 }
+
+/* KaTeX：独立公式允许横向滚动，避免窄栏撑破气泡 */
+.chat-report .katex {
+  font-size: 1.05em;
+}
+.chat-report .katex-display {
+  margin: 1em 0;
+  padding: 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.chat-report .katex-display > .katex {
+  white-space: nowrap;
+}

@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import type { ContextItem, ContextItemDetail as Detail } from "../../../lib/context";
 import { formatJson } from "../../../lib/contextInsight";
 import { EmptyText } from "../../ui/kit";
 import CopyButton from "../../common/CopyButton";
+import MarkdownContent from "../../common/MarkdownContent";
 import ToolSchemaView from "./ToolSchemaView";
 
 type Props = {
@@ -95,9 +94,7 @@ export default function ContextItemDetail({ item, detail, loading, error }: Prop
         <CopyBox text={content} label={COPY_LABELS[item.type] ?? "复制正文"}>
           {markdown ? (
             <div className={`${boxClass} chat-report`}>
-              <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>
-                {content || "没有可展示的正文。"}
-              </ReactMarkdown>
+              <MarkdownContent content={content || "没有可展示的正文。"} />
             </div>
           ) : (
             <pre className={preClass}>{content || "没有可展示的正文。"}</pre>

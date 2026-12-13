@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useContextSnapshot } from "../../../hooks/useContextSnapshot";
 import { useContextItem } from "../../../hooks/useContextItem";
-import { timelinePoints, visibleCategories, type ContextMode } from "../../../lib/contextTimeline";
+import { cumulativeContext, timelinePoints, visibleCategories, type ContextMode } from "../../../lib/contextTimeline";
 import { Card, EmptyText } from "../../ui/kit";
 import ContextCategoryList from "./ContextCategoryList";
 import ContextComposition from "./ContextComposition";
@@ -17,6 +17,8 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [mode, setMode] = useState<ContextMode>("total");
+  const [wide, setWide] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
   const currentStep = detail?.step?.step ?? null;
   const categories = detail?.step?.payload.categories ?? [];
   const points = latest ? timelinePoints(latest.runs, mode) : [];
@@ -24,6 +26,19 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
   const barKeys = new Set((point?.displayCategories ?? []).map((entry) => entry.key));
   const browserCategories = visibleCategories(categories, barKeys, mode);
   const composition = detail?.steps.find((item) => item.step === currentStep) ?? null;
+  const cumulative = detail && latest ? cumulativeContext(latest.runs, detail.run.turn_no) : null;
+  const categoryTotal = cumulative?.categories.reduce((sum, item) => sum + item.tokens, 0) ?? 0;
+  const compositionStep = composition && cumulative
+    ? {
+        ...composition,
+        tokens_in: cumulative.tokens,
+        categories: cumulative.categories.map((item) => ({
+          ...item,
+          pct: categoryTotal ? Number(((item.tokens / categoryTotal) * 100).toFixed(1)) : 0,
+          item_count: 0,
+        })),
+      }
+    : composition;
   const item = useContextItem(runId, currentStep);
   useEffect(() => {
     setOpenKey(null);
@@ -35,6 +50,15 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
     setOpenKey("current_query");
     void item.choose(query.items[0]);
   }, [detail?.step?.step]);
+  useEffect(() => {
+    const element = gridRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setWide(entry.contentRect.width >= 576);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [detail?.step?.step, fullscreen]);
   const chooseRun = (id: string) => { selectRun(id); setOpenKey(null); };
   const chooseCategory = (key: string) => {
     const next = openKey === key ? null : key;
@@ -61,18 +85,21 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
       {!detail?.step && <ContextSkeleton />}
       {detail?.step && (
         <div
+          ref={gridRef}
           className="grid gap-gutter-md"
           style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}
         >
           <div className="flex min-w-0 flex-col gap-gutter-md">
-            {composition && (
+            {compositionStep && (
               <Card className="p-gutter-sm">
-                <ContextComposition step={composition} windowTokens={detail.window_tokens} />
+                <ContextComposition step={compositionStep} windowTokens={detail.window_tokens} />
               </Card>
             )}
-            <Card className="p-gutter-sm">
-              <ContextTiming timing={detail.timing} step={composition} />
-            </Card>
+            {!wide && (
+              <Card className="p-gutter-sm">
+                <ContextTiming timing={detail.timing} step={composition} />
+              </Card>
+            )}
             <Card className="p-gutter-sm">
               <ContextTimeline
                 runs={latest.runs}
@@ -84,6 +111,11 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
             </Card>
           </div>
           <div className="flex min-w-0 flex-col gap-gutter-md">
+            {wide && (
+              <Card className="p-gutter-sm">
+                <ContextTiming timing={detail.timing} step={composition} />
+              </Card>
+            )}
             {browserCategories.length > 0 ? (
               <Card className="p-gutter-sm">
                 <div className="mb-gutter-sm flex items-center justify-between gap-gutter-sm">
