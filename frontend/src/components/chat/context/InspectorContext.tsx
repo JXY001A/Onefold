@@ -28,8 +28,13 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
   const cumulativePoint = totalPoints.find((entry) => entry.run_id === runId);
   const barKeys = new Set((point?.displayCategories ?? []).map((entry) => entry.key));
   const cumulative = useContextCumulative(runId);
-  const browserCategories = mode === "total"
+  const selectedFull = visibleCategories(categories, barKeys, "total");
+  const totalFallback = detail?.run.turn_no === 1 ? selectedFull : [];
+  const totalCategories = cumulative.categories.length > 0
     ? cumulative.categories.filter((category) => barKeys.has(category.key))
+    : totalFallback;
+  const browserCategories = mode === "total"
+    ? totalCategories
     : visibleCategories(categories, barKeys, mode, runId);
   const composition = detail?.steps.find((item) => item.step === currentStep) ?? null;
   const categoryTotal = cumulativePoint?.displayCategories.reduce((sum, item) => sum + item.tokens, 0) ?? 0;
@@ -149,8 +154,10 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
                   </p>
                 )}
               </Card>
-            ) : cumulative.loading && mode === "total" ? (
+            ) : mode === "total" && !cumulative.loaded ? (
               <EmptyText>加载累计详情…</EmptyText>
+            ) : mode === "total" && cumulative.error ? (
+              <EmptyText>{cumulative.error}</EmptyText>
             ) : (
               <EmptyText>本轮没有新增上下文。</EmptyText>
             )}
