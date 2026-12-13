@@ -34,13 +34,6 @@ def _tool_meta(messages: list[dict]) -> dict[str, dict]:
     return meta
 
 
-def _args_brief(raw: str, limit: int = 80) -> str:
-    text = " ".join((raw or "").split())
-    if text in ("", "{}", "null"):
-        return ""
-    return text if len(text) <= limit else text[:limit] + "…"
-
-
 def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict]]:
     buckets: dict[str, list[dict]] = {
         "history": [],
@@ -119,8 +112,7 @@ def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict
             call_meta = tool_meta.get(str(message.get("tool_call_id") or ""), {})
             tool_name = str(message.get("name") or call_meta.get("name") or "工具")
             tool_args = str(call_meta.get("arguments") or "")
-            brief = _args_brief(tool_args)
-            title = f"{tool_name} · {brief}" if brief else tool_name
+            title = tool_name
             item_type = "tool_result"
         if role == "assistant" and tool_calls:
             title = "工具调用 · " + ", ".join(names)
@@ -137,7 +129,8 @@ def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict
         )
         if role == "tool":
             entry["tool_name"] = tool_name
-            entry["tool_args"] = tool_args[:1000] if tool_args else None
+            entry["tool_args"] = tool_args[:4000] if tool_args else None
+            entry["tool_call_id"] = str(message.get("tool_call_id") or "") or None
         if role == "assistant" and tool_calls:
             entry["tool_call"] = True
         buckets[target].append(entry)

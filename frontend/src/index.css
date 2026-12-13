@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 主题变量：供 Markdown / 滚动条等非 Tailwind 场景取色，随 .dark 切换 */
+/* 主题变量：供 Markdown / 滚动条等非 Tailwind 场景取色；当前固定暗色，亮色主题暂停 */
 :root {
   --of-bg: #f7f8f6;
   --of-fg: #202522;
@@ -11,28 +11,28 @@
   --of-container-high: #e9ede7;
   --of-outline: #e5e9e3;
   --of-variant: #5c655e;
-  --of-primary: #648b54;
-  --of-primary-container: #e4ece0;
-  --of-on-primary-container: #3b5930;
+  --of-primary: #668fff;
+  --of-primary-container: #e7edff;
+  --of-on-primary-container: #1a3a8f;
   --of-warning-container: #f5efe2;
   --of-scrollbar: #cdd4cb;
   --of-scrollbar-hover: #b3bcb1;
   color-scheme: light;
 }
 .dark {
-  --of-bg: #101315;
-  --of-fg: #e9ecee;
-  --of-surface: #171c1f;
-  --of-container: #1d2427;
-  --of-container-high: #252d30;
-  --of-outline: #2a3235;
-  --of-variant: #929ba1;
-  --of-primary: #b6e3a1;
-  --of-primary-container: #1e2a1b;
-  --of-on-primary-container: #b6e3a1;
-  --of-warning-container: #282216;
-  --of-scrollbar: #2e373b;
-  --of-scrollbar-hover: #3c474c;
+  --of-bg: #070b16;
+  --of-fg: #f1f5ff;
+  --of-surface: #111a2b;
+  --of-container: #152036;
+  --of-container-high: #1c2a45;
+  --of-outline: #1e2c47;
+  --of-variant: #a3aec4;
+  --of-primary: #668fff;
+  --of-primary-container: #1a274a;
+  --of-on-primary-container: #9bb8ff;
+  --of-warning-container: #262018;
+  --of-scrollbar: #1e2c47;
+  --of-scrollbar-hover: #243556;
   color-scheme: dark;
 }
 

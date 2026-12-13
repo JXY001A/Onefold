@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ContextRun } from "../../../lib/context";
-import { CATEGORY_COLOR, tokenLabel } from "../../../lib/contextInsight";
+import { categoryColor, tokenLabel } from "../../../lib/contextInsight";
 import { timelinePoints, type ContextMode, type TimelinePoint } from "../../../lib/contextTimeline";
 import Chip from "../../ui/chip";
 import ContextTimelineTooltip from "./ContextTimelineTooltip";
@@ -17,6 +17,7 @@ type Props = {
 /** 轮次时间线：全量 / 增量，柱内按上下文类型堆叠，hover 在右侧读数。 */
 export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRun }: Props) {
   const [hovered, setHovered] = useState<{ point: TimelinePoint; x: number; y: number; side: "left" | "right" } | null>(null);
+  const hoveredRunId = hovered?.point.run_id ?? null;
   const areaRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
@@ -69,7 +70,7 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
               const categoryTotal = point.displayCategories.reduce((sum, item) => sum + item.tokens, 0);
               const active = point.run_id === currentRunId;
               return (
-                <div key={point.run_id} className="flex h-full w-10 shrink-0 items-end">
+                <div key={point.run_id} className="flex h-full w-12 shrink-0 items-end">
                   <button
                     ref={active ? activeRef : undefined}
                     type="button"
@@ -80,10 +81,14 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
                     onMouseLeave={() => setHovered(null)}
                     onFocus={(event) => showHover(point, event.currentTarget)}
                     onBlur={() => setHovered(null)}
-                    className={`mx-auto flex w-6 flex-col-reverse overflow-hidden rounded-sm border-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ${
+                    className={`mx-auto flex w-6 flex-col-reverse overflow-hidden rounded-sm border-2 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary ${
                       active
-                        ? "border-light-on-surface dark:border-dark-on-surface"
-                        : "border-light-outline-variant dark:border-dark-outline-variant"
+                        ? `border-light-on-surface dark:border-dark-on-surface ${
+                            hoveredRunId === point.run_id ? "border-dashed" : ""
+                          }`
+                        : hoveredRunId === point.run_id
+                          ? "border-dashed border-light-primary dark:border-dark-primary"
+                          : "border-light-outline-variant dark:border-dark-outline-variant"
                     }`}
                     style={{ height: `${height}%` }}
                   >
@@ -93,7 +98,7 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
                       point.displayCategories.map((category) => (
                         <span
                           key={category.key}
-                          className={CATEGORY_COLOR[category.key] ?? CATEGORY_COLOR.overhead}
+                          className={categoryColor(category.key)}
                           style={{ height: `${(category.tokens / categoryTotal) * 100}%` }}
                         />
                       ))
@@ -103,11 +108,13 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
               );
             })}
           </div>
-          <div className="flex w-max gap-2">
+          <div className="flex w-max gap-2 pt-1">
             {points.map((point) => (
-              <span key={point.run_id} className="w-10 text-center font-label text-label-sm text-light-outline dark:text-dark-outline">
-                {point.turn_no}
-              </span>
+              <div key={point.run_id} className="flex w-12 justify-center">
+                <span className="whitespace-nowrap rounded-[2px] bg-light-surface-container-high px-1 py-0.5 text-center font-label text-label-sm text-light-on-surface-variant dark:bg-dark-surface-container-high dark:text-dark-on-surface-variant">
+                  轮次 {point.turn_no}
+                </span>
+              </div>
             ))}
           </div>
         </div>

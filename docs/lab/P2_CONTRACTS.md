@@ -59,7 +59,7 @@ RAG 块编号 `[c1..cN]`：
 <document_content>...</document_content>
 ```
 
-- system prompt 明确：有资料时用 `[cN]` 标注；无资料不得编造编号。
+- system prompt 明确：有资料时用 `[cN]` 标注；无资料不得编造编号；解释格式时用 `cN` 或代码格式，不写裸的 `[c1]` 示例。
 - 解析支持 `[c1]`、`[c1][c2]`、`[c1,c2]`、全角括号；无效编号只标 `valid=false`，不改写正文。
 - SSE 在 `done` 前发一次 `citation`；无引用不发。
 - payload 固定为 `{items:[{id,kind,document_id,chunk_id,filename,page,heading_path,snippet,valid}]}`；`snippet ≤200` 字。

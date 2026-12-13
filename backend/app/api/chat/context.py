@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Chunk, Document, Message, Run
+from app.models import Chunk, Document, Message, Run, ToolCall
 from ...config import settings
 from ...services.documents.knowledge_access import PUBLIC_KB_ID
 from ...services.history import conversation_owned_by
@@ -65,6 +65,50 @@ def _find_item(payload: dict, item_id: str) -> dict | None:
     return None
 
 
+def _tool_timing(db, run: Run, item: dict) -> dict:
+    """工具结果条目对应审计行的耗时；旧快照用源消息或参数精确匹配回查。"""
+    call_id = str(item.get("tool_call_id") or "")
+    if not call_id:
+        source = item.get("source") or {}
+        if source.get("type") == "message" and source.get("message_id"):
+            message = db.get(Message, source["message_id"])
+            if message and message.role == "tool":
+                call_id = str(message.tool_call_id or "")
+    row = None
+    if call_id:
+        row = db.execute(
+            select(ToolCall).where(
+                ToolCall.run_id == run.id,
+                ToolCall.llm_call_id == call_id,
+            )
+        ).scalars().first()
+    if row is None:
+        name = str(item.get("tool_name") or "")
+        args = str(item.get("tool_args") or "")
+        if name and args:
+            row = db.execute(
+                select(ToolCall).where(
+                    ToolCall.run_id == run.id,
+                    ToolCall.tool_name == name,
+                    ToolCall.args_json == args,
+                )
+            ).scalars().first()
+    if row is None or row.elapsed_ms is None:
+        return {}
+    return {"elapsed_ms": int(row.elapsed_ms)}
+
+
+def _attach_tool_timing(payload: dict, db, run: Run) -> None:
+    """把工具耗时挂到条目上，右侧列表可直接在标题后展示。"""
+    for category in payload.get("categories") or []:
+        for item in category.get("items") or []:
+            if item.get("type") != "tool_result":
+                continue
+            timing = _tool_timing(db, run, item)
+            if timing:
+                item.update(timing)
+
+
 @router.get("/conversations/{conversation_id}/context/latest")
 def latest_context(
     conversation_id: str,
@@ -108,6 +152,7 @@ def run_context(
     assistant = assistant_category(db, run_id)
     if assistant:
         merge_category(payload, assistant)
+    _attach_tool_timing(payload, db, run)
     model = snapshots[-1].model
     step_ms = timing["step_model_ms"]
     return {
@@ -157,12 +202,14 @@ def context_item(
     item = _find_item(payload, item_id)
     if item is None:
         raise HTTPException(404, "上下文条目不存在")
+    timing = _tool_timing(db, run, item)
     if item.get("content") is not None:
         return {
             "item": item,
             "content": item["content"],
             "source_alive": True,
             "precision": item.get("precision") or "exact",
+            **timing,
         }
     if item.get("type") in _SNAPSHOT_NOTES:
         return {
@@ -170,6 +217,7 @@ def context_item(
             "content": item.get("preview") or "",
             "source_alive": True,
             "precision": item.get("precision") or "preview",
+            **timing,
         }
     source = item.get("source") or {}
     if source.get("type") == "message" and source.get("message_id"):
@@ -181,6 +229,7 @@ def context_item(
                 "content": message.content,
                 "source_alive": True,
                 "precision": "ref",
+                **timing,
             }
     if source.get("type") == "chunk" and source.get("chunk_id"):
         chunk = db.get(Chunk, source["chunk_id"])
@@ -194,10 +243,12 @@ def context_item(
                 "content": chunk.text,
                 "source_alive": True,
                 "precision": "ref",
+                **timing,
             }
     return {
         "item": item,
         "content": item.get("preview") or "",
         "source_alive": False,
         "precision": "preview",
+        **timing,
     }

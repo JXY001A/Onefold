@@ -1,7 +1,6 @@
 import { useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import type { ChatMessage, Citation } from "../../lib/chat";
+import MarkdownContent from "../common/MarkdownContent";
 import CitationBadges from "./CitationBadges";
 import RetrievalStatus from "./RetrievalStatus";
 import ToolDrawer from "./ToolDrawer";
@@ -49,8 +48,7 @@ export default function MessageItem({ message, focus = false, expanded = false, 
       {!focus && !expanded && <RetrievalStatus tools={tools} onOpenDetails={() => setOpen(true)} />}
 
       <div className="chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-        {/* singleTilde:false —— 否则「5~12℃」这类区间会被 GFM 当成删除线吞掉 */}
-        <ReactMarkdown remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>{message.content}</ReactMarkdown>
+        <MarkdownContent content={message.content} />
         {message.content === "" && <span className="of-caret" />}
       </div>
 

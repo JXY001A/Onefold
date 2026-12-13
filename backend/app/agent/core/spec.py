@@ -2,7 +2,7 @@
 
 预设只有三份：
     default     member / admin / superadmin
-    demo        guest（限工具、关记忆）
+    demo        guest（限外部工具、开记忆）
     experiment  评测/A-B（fresh、关记忆、固定语料）
 
 不在本模块读数据库，也不从请求里接受预设；调用方按角色解析。
@@ -37,7 +37,7 @@ class SpecPreset(str, Enum):
 
 
 SYSTEM_PROMPT_ID = "default"
-SYSTEM_PROMPT_VERSION = 4
+SYSTEM_PROMPT_VERSION = 7
 WEB_SEARCH_TOOL = "web_search"
 FETCH_URL_TOOL = "fetch_url"
 # 仅外部联网工具；知识库/历史/记忆/计划是内部能力，由 internal_tools 派生
@@ -145,7 +145,7 @@ def resolve_run_spec(role: str, preset: str | None = None) -> RunSpec:
 
     tools, excluded = _tools_for(selected)
     if selected == SpecPreset.DEMO:
-        max_steps, memory_enabled, history_enabled = 5, False, True
+        max_steps, memory_enabled, history_enabled = 5, True, True
     elif selected == SpecPreset.EXPERIMENT:
         max_steps, memory_enabled, history_enabled = 10, False, False
     else:

@@ -3,7 +3,7 @@ import type {
   ContextItem,
   ContextItemDetail as ItemDetailData,
 } from "../../../lib/context";
-import { CATEGORY_DOT, tokenLabel } from "../../../lib/contextInsight";
+import { categoryDot, durationLabel, tokenLabel } from "../../../lib/contextInsight";
 import Icon from "../../ui/Icon";
 import { EmptyText } from "../../ui/kit";
 import ContextItemDetail from "./ContextItemDetail";
@@ -51,7 +51,7 @@ export default function ContextCategoryList({
                 size={15}
                 className="shrink-0 text-light-outline dark:text-dark-outline"
               />
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${CATEGORY_DOT[category.key] ?? CATEGORY_DOT.overhead}`} />
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${categoryDot(category.key)}`} />
               <span className="min-w-0 flex-1 truncate font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                 {category.label}
                 {category.items.length > 1 && <span className="text-light-outline dark:text-dark-outline"> · {category.items.length} 项</span>}
@@ -89,6 +89,11 @@ export default function ContextCategoryList({
                           />
                           <span className="min-w-0 flex-1 truncate font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
                             {item.title}
+                            {item.type === "tool_result" && item.elapsed_ms != null && (
+                              <span className="text-light-outline dark:text-dark-outline">
+                                {" "}· {durationLabel(item.elapsed_ms)}
+                              </span>
+                            )}
                           </span>
                           <span className="shrink-0 font-mono text-mono-sm text-light-outline dark:text-dark-outline">
                             {tokenLabel(item.tokens)}

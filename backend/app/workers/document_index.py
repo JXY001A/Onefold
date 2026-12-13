@@ -15,8 +15,10 @@ import logging
 import threading
 import time
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from ..config import settings
-from ..db import SessionLocal
+from ..db import SessionLocal, warn_db_unavailable
 from ..rag.indexer import index_document
 from ..services.documents.document_jobs import (
     claim_document_job,
@@ -76,8 +78,12 @@ def worker_loop(worker_id: str, stop_event: threading.Event) -> None:
                 stop_event.wait(POLL_S)
                 continue
             process_job(job)
+        except SQLAlchemyError as exc:
+            # 数据库暂不可用（连接被拒/被切断）：告警后继续，不能打死线程
+            warn_db_unavailable("index worker", exc)
+            stop_event.wait(RETRY_WAIT_S)
         except Exception:  # noqa: BLE001
-            # 清理/领取阶段的数据库异常：退避后继续，不能打死线程
+            # 清理/领取阶段的其他异常：同样退避重试
             logger.exception("index worker loop error; retry in %ss", RETRY_WAIT_S)
             stop_event.wait(RETRY_WAIT_S)
 

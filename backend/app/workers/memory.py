@@ -17,7 +17,10 @@ import logging
 import threading
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from ..config import settings
+from ..db import warn_db_unavailable
 from ..services.memory import (
     apply_extraction,
     claim_memory_job,
@@ -133,8 +136,12 @@ def worker_loop(worker_id: str, stop_event: threading.Event) -> None:
             except Exception as exc:  # noqa: BLE001
                 logger.exception("memory job %s failed", job.get("id"))
                 fail_memory_job(job["id"], f"{type(exc).__name__}: {exc}", int(job.get("attempts") or 1))
+        except SQLAlchemyError as exc:
+            # 数据库暂不可用（连接被拒/被切断）：告警后继续，不能打死线程
+            warn_db_unavailable("memory worker", exc)
+            stop_event.wait(RETRY_WAIT_S)
         except Exception:  # noqa: BLE001
-            # 领取任务 / 失败落账阶段的数据库异常：退避后继续，不能打死线程
+            # 领取任务 / 失败落账阶段的其他异常：退避后继续
             logger.exception("memory worker loop error; retry in %ss", RETRY_WAIT_S)
             stop_event.wait(RETRY_WAIT_S)
 

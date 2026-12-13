@@ -9,7 +9,7 @@ from sqlalchemy import delete
 from app.api.chat.context import context_item, latest_context, run_context
 from app.api.core.deps import Principal
 from app.db import SessionLocal
-from app.models import ContextSnapshot, Conversation, Message, Run
+from app.models import ContextSnapshot, Conversation, Message, Run, ToolCall
 from app.roles import OwnerKind
 from app.services.runs.context_store import save_context_snapshots
 
@@ -51,6 +51,17 @@ def _seed(owner: str = "user:u1"):
                     "source": {"type": "chunk", "chunk_id": "missing-chunk"},
                 }],
             },
+            {
+                "key": "tool_results",
+                "label": "工具结果",
+                "tokens": 5,
+                "pct": 5.0,
+                "items": [{
+                    "id": "tool_results:3", "type": "tool_result", "title": "web_search",
+                    "tokens": 5, "preview": "结果预览", "precision": "preview",
+                    "source": {}, "tool_name": "web_search", "tool_call_id": "call_1",
+                }],
+            },
         ],
     }
     with SessionLocal() as db:
@@ -61,6 +72,10 @@ def _seed(owner: str = "user:u1"):
         ))
         db.add(Message(
             id=message_id, run_id=run_id, role="user", content="原始历史正文", seq=1
+        ))
+        db.add(ToolCall(
+            id=str(uuid4()), run_id=run_id, tool_name="web_search",
+            llm_call_id="call_1", status="ok", elapsed_ms=1234, step=1,
         ))
         db.add(ContextSnapshot(
             id=str(uuid4()), run_id=run_id, conversation_id=conv_id,
@@ -75,6 +90,7 @@ def _seed(owner: str = "user:u1"):
 def _cleanup(conv_id: str, run_id: str) -> None:
     with SessionLocal() as db:
         db.execute(delete(ContextSnapshot).where(ContextSnapshot.run_id == run_id))
+        db.execute(delete(ToolCall).where(ToolCall.run_id == run_id))
         db.execute(delete(Message).where(Message.run_id == run_id))
         db.execute(delete(Run).where(Run.id == run_id))
         db.execute(delete(Conversation).where(Conversation.id == conv_id))
@@ -104,6 +120,17 @@ def test_context_endpoints_scope_and_resolve_items():
             note = context_item(run_id, 1, "history:2", _principal(), db)
             assert note["source_alive"] is True
             assert note["content"].startswith("[历史工具调用摘要]")
+
+            tool = context_item(run_id, 1, "tool_results:3", _principal(), db)
+            assert tool["elapsed_ms"] == 1234
+            listed = next(
+                item
+                for category in detail["step"]["payload"]["categories"]
+                if category["key"] == "tool_results"
+                for item in category["items"]
+                if item["id"] == "tool_results:3"
+            )
+            assert listed["elapsed_ms"] == 1234
 
             missing = context_item(run_id, 1, "rag:c1", _principal(), db)
             assert missing["source_alive"] is False

@@ -20,6 +20,7 @@ from .db import init_db
 # 初始化数据库
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # 数据库暂不可用时只告警不阻断启动，由请求层自行返回错误
     init_db()
     yield
 
