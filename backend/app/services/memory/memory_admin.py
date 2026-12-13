@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 
 from ...config import settings
 from ...db import SessionLocal
-from ...models import MemoryItem, MemorySetting, now
+from ...models import MemoryItem, MemorySetting, Run, now
 from .memory_scope import owner_kind
 from .memory_store import record_event, serialize_item, text_fingerprint
 
@@ -23,8 +23,20 @@ def list_memory(owner_key: str) -> dict[str, Any]:
             .where(MemoryItem.owner_key == owner_key, MemoryItem.status == "active")
             .order_by(MemoryItem.kind, MemoryItem.updated_at.desc())
         ).scalars().all()
-        cards = [serialize_item(r) for r in rows if r.kind == "card"]
-        notes = [serialize_item(r) for r in rows if r.kind == "note"]
+        run_ids = {r.source_run_id for r in rows if r.source_run_id}
+        conv_by_run = dict(
+            db.execute(
+                select(Run.id, Run.conversation_id).where(Run.id.in_(run_ids))
+            ).all()
+        ) if run_ids else {}
+
+        def with_conversation(item: MemoryItem) -> dict[str, Any]:
+            data = serialize_item(item)
+            data["source_conversation_id"] = conv_by_run.get(item.source_run_id)
+            return data
+
+        cards = [with_conversation(r) for r in rows if r.kind == "card"]
+        notes = [with_conversation(r) for r in rows if r.kind == "note"]
         setting = db.get(MemorySetting, owner_key)
         return {
             "enabled": setting.enabled if setting else True,

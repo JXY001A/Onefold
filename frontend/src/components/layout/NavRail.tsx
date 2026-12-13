@@ -7,6 +7,7 @@ import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import Soon from "../ui/Soon";
 import BrandMark from "./BrandMark";
+import UserMenu from "./UserMenu";
 
 const iconBtn =
   "inline-flex h-9 w-9 items-center justify-center rounded transition-colors duration-state-change";
@@ -19,7 +20,6 @@ export default function NavRail() {
   const startNew = useWorkspace((s) => s.startNew);
   const running = useWorkspace((s) => s.running);
   const items = visibleNav(me?.role, canUseAdmin(me?.role), me?.capabilities);
-  const initial = (me?.username || me?.email || "访").slice(0, 1).toUpperCase();
 
   return (
     <aside className="chat-nav flex w-[60px] shrink-0 flex-col items-center justify-between border-r border-light-outline-variant bg-light-surface-container-low py-gutter-md dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
@@ -72,9 +72,7 @@ export default function NavRail() {
       </div>
 
       <div className="flex flex-col items-center gap-gutter-sm">
-        <NavLink to={me?.kind === "user" ? "/chat" : "/login"} title={me?.username || "游客"} className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-light-outline-variant bg-light-surface-container-high font-label text-label-sm text-light-on-surface dark:border-dark-outline-variant dark:bg-dark-surface-container-high dark:text-dark-on-surface">
-          {initial}
-        </NavLink>
+        <UserMenu rail />
       </div>
     </aside>
   );

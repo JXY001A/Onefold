@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -27,6 +28,7 @@ from ..services.memory import (
     fail_memory_job,
     finish_memory_job,
     memory_enabled_for,
+    purge_old_memory_updates,
     requeue_stale_jobs,
     run_turns,
 )
@@ -91,7 +93,14 @@ def process_job(job: dict[str, Any]) -> None:
         return
 
     # 落库：新增/更新卡片、写入笔记、重复则强化 mention_count
-    stats = apply_extraction(owner_key, job["run_id"], cards, notes)
+    stats = apply_extraction(
+        owner_key,
+        job["run_id"],
+        cards,
+        notes,
+        conversation_id=job.get("conversation_id"),
+        job_id=job.get("id"),
+    )
     # 有实质写入才算 written，否则降级为 no_change / empty，便于统计口径区分
     if stats.get("added", 0) or stats.get("updated", 0) or stats.get("notes", 0):
         result_name = "written"
@@ -105,14 +114,19 @@ def process_job(job: dict[str, Any]) -> None:
 # 数据库瞬时故障（如连接被管理员切断、数据库重启）后的退避秒数。
 # 领取任务阶段出错必须退避重试，绝不能让线程退出（2026-11-28 线上事故）。
 RETRY_WAIT_S = 5.0
+CLEANUP_INTERVAL_S = 3600.0
 
 
 # 参数都在线程启动的时候传入的
 def worker_loop(worker_id: str, stop_event: threading.Event) -> None:
     """单个 worker 线程：抢任务 → 处理 → 没任务睡一会。"""
+    last_cleanup = 0.0
     # 没有收到程序终止信号，继续循环
     while not stop_event.is_set():
         try:
+            if time.monotonic() - last_cleanup > CLEANUP_INTERVAL_S:
+                purge_old_memory_updates()
+                last_cleanup = time.monotonic()
             # 抢任务
             job = claim_memory_job(worker_id)
             if job is None:

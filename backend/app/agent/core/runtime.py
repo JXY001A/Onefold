@@ -60,6 +60,7 @@ class AgentRuntime:
         user_id: str | None = None,
         conversation_id: str | None = None,
         memory_text: str | None = None,
+        memory_delta_text: str | None = None,
     ):
         self.trace = TraceCollector(run_id=run_id)
         history = (
@@ -90,6 +91,7 @@ class AgentRuntime:
             history,
             rag_chunks=chunks,
             memory_text=memory_text,
+            memory_delta_text=memory_delta_text,
             max_turns=spec.history_turns,
         )
         # 可用工具由 Spec 过滤；最后一轮也不改变 tools/tool_choice，只靠状态栏提示收尾

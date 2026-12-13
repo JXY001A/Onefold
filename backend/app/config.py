@@ -185,7 +185,15 @@ class Settings(BaseSettings):
     guest_memory_min_rounds: int = 3     # 访客达到该轮次才提取记忆
     guest_memory_daily_limit: int = 4    # 访客每日提取次数上限
     guest_memory_ttl_days: int = 90      # 访客记忆未活跃清理天数
+    memory_delta_max_items: int = 10     # 模型尾部记忆增量最多条数
+    memory_delta_max_chars: int = 2000   # 模型尾部记忆增量字符预算
+    memory_delta_retention_days: int = 30
     memory_prompt_temperature: float = 0.2
+    # ── 通用消息盒子 / SSE ────────────────────────────────
+    inbox_poll_s: float = 1.0
+    inbox_idle_poll_s: float = 2.0
+    inbox_stream_timeout_s: int = 1800
+    inbox_replay_limit: int = 50
     @model_validator(mode="after")
     def _guard_prod_secret(self) -> "Settings":
         """生产环境禁止使用默认 JWT 密钥：默认值是公开的，谁都能伪造登录态。"""

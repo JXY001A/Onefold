@@ -10,15 +10,14 @@ import SelectField from "../ui/select";
 
 type Props = {
   item: MemoryItem;
-  effectiveActive: boolean;
   onClose: () => void;
   onSave: (text: string) => Promise<boolean>;
 };
 
 /** 编辑记忆弹窗（Radix Dialog）：仅「记忆内容」可改并真实保存（PATCH text）；
- * 分类/类型/激活状态后端暂不支持修改，按口径只读展示。
+ * 分类/类型后端暂不支持修改，按口径只读展示。
  * Esc / 点遮罩关闭、焦点圈禁、aria 由无头层保证。 */
-export default function MemoryEditorModal({ item, effectiveActive, onClose, onSave }: Props) {
+export default function MemoryEditorModal({ item, onClose, onSave }: Props) {
   const [text, setText] = useState(item.text);
   const [saving, setSaving] = useState(false);
 
@@ -106,27 +105,6 @@ export default function MemoryEditorModal({ item, effectiveActive, onClose, onSa
                 ))}
               </div>
             </div>
-          </div>
-
-          <div className="flex items-center justify-between rounded border border-dark-outline-variant bg-dark-surface-container-low px-gutter-md py-gutter-sm">
-            <div className="flex flex-col">
-              <span className="font-label text-label-md text-dark-on-surface">是否激活</span>
-              <span className="font-label text-label-sm text-dark-on-surface-variant">
-                开启后将在全局记忆启用时参与 AI 上下文（当前版本暂不支持修改）
-              </span>
-            </div>
-            <span
-              aria-disabled="true"
-              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full opacity-70 ${
-                effectiveActive ? "bg-dark-success" : "bg-dark-surface-container-highest"
-              }`}
-            >
-              <span
-                className={`pointer-events-none inline-block h-3.5 w-3.5 rounded-full ${
-                  effectiveActive ? "translate-x-[18px] bg-dark-on-success" : "translate-x-[3px] bg-dark-on-surface-variant"
-                }`}
-              />
-            </span>
           </div>
 
           <div className="flex items-center justify-end gap-gutter-sm border-t border-dark-outline-variant pt-gutter-sm">

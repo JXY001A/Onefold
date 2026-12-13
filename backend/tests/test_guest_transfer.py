@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import Conversation, MemorySetting
+from app.models import Conversation, InboxMessage, MemorySetting, MemoryUpdate
 
 PASSWORD = "passw0rd123"
 
@@ -43,8 +43,25 @@ def test_register_adopts_guest_data_and_rotates_cookie():
         cid = _seed_conversation(f"guest:{guest_id}")
 
         # 开关表是主键，需要整行搬迁而不是 UPDATE
+        inbox_id, update_id = str(uuid4()), str(uuid4())
         with SessionLocal() as db:
             db.add(MemorySetting(owner_key=f"guest:{guest_id}", enabled=False))
+            db.add(InboxMessage(
+                id=inbox_id,
+                owner_key=f"guest:{guest_id}",
+                owner_kind="guest",
+                type="system.notice",
+                title="游客消息",
+                body="注册后归到账号",
+            ))
+            db.add(MemoryUpdate(
+                id=update_id,
+                owner_key=f"guest:{guest_id}",
+                owner_kind="guest",
+                conversation_id=cid,
+                action="add",
+                summary="游客台账",
+            ))
             db.commit()
 
         uid = _register(client, _email())["id"]
@@ -53,6 +70,8 @@ def test_register_adopts_guest_data_and_rotates_cookie():
             assert db.get(Conversation, cid).owner_key == f"user:{uid}"
             assert db.get(MemorySetting, f"guest:{guest_id}") is None
             assert db.get(MemorySetting, f"user:{uid}").enabled is False
+            assert db.get(InboxMessage, inbox_id).owner_key == f"user:{uid}"
+            assert db.get(MemoryUpdate, update_id).owner_key == f"user:{uid}"
 
         # 注册响应必须作废旧 guest_id，否则登出后的游客数据会再写回旧归属
         assert "guest_id" not in client.cookies

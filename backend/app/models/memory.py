@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+from sqlalchemy import BigInteger, Identity
+
 from ..job_status import MemoryJobStatus
 from .common import (
     JSONB,
@@ -139,4 +141,33 @@ class MemoryEvent(Base):
     new_value: Mapped[dict | None] = mapped_column(JSONB)  # 变更后快照
     source_run_id: Mapped[str | None] = mapped_column(String(36))
     actor: Mapped[str] = mapped_column(String(16), default="worker")  # worker（模型）/ user（手动）
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+class MemoryUpdate(Base):
+    """模型侧记忆增量台账：冻结快照不变，尾部备注由此生成。"""
+
+    __tablename__ = "memory_updates"
+    __table_args__ = (
+        Index(
+            "uq_memory_updates_source",
+            "conversation_id",
+            "run_id",
+            "memory_id",
+            "action",
+            unique=True,
+            postgresql_where=sql_text("run_id IS NOT NULL"),
+        ),
+        Index("ix_memory_updates_conv_seq", "conversation_id", "seq"),
+        Index("ix_memory_updates_owner_created", "owner_key", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_key: Mapped[str] = mapped_column(String(80), index=True)
+    owner_kind: Mapped[str] = mapped_column(String(8))
+    conversation_id: Mapped[str] = mapped_column(String(36), index=True)
+    run_id: Mapped[str | None] = mapped_column(String(36))
+    memory_id: Mapped[str | None] = mapped_column(String(36))
+    action: Mapped[str] = mapped_column(String(16))
+    summary: Mapped[str] = mapped_column(Text)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

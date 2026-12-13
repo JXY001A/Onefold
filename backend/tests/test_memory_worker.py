@@ -4,11 +4,12 @@ import threading
 from datetime import timedelta
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import MemoryJob, now
+from app.models import InboxMessage, MemoryJob, now
 from app.services.memory import claim_memory_job, finish_memory_job, list_memory
 from app.workers import document_index as index_worker
 from app.workers import memory as worker
@@ -133,13 +134,14 @@ def test_worker_process_job_with_mocked_llm(monkeypatch):
                 notes=[],
             ),
         )
+        conversation_id = str(uuid4())
         worker.process_job(
             {
                 "id": str(uuid4()),
                 "owner_key": owner,
                 "owner_kind": "user",
                 "run_id": str(uuid4()),
-                "conversation_id": str(uuid4()),
+                "conversation_id": conversation_id,
                 "attempts": 1,
                 "priority": 0,
             }
@@ -147,6 +149,12 @@ def test_worker_process_job_with_mocked_llm(monkeypatch):
         cards = list_memory(owner)["cards"]
         assert len(cards) == 1
         assert cards[0]["text"] == "偏好：先给结论"
+        with SessionLocal() as db:
+            inbox = db.scalars(select(InboxMessage).where(InboxMessage.owner_key == owner)).all()
+            assert len(inbox) == 1
+            assert inbox[0].type == "memory.extracted"
+            assert inbox[0].payload["conversation_id"] == conversation_id
+            assert inbox[0].payload["memory_ids"] == [cards[0]["id"]]
     finally:
         cleanup_owner(owner)
 

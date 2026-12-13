@@ -42,3 +42,37 @@ def test_all_logged_in_roles_enqueue_memory_job(monkeypatch):
 def test_guest_enqueues_only_after_min_rounds(monkeypatch):
     assert _enqueued(monkeypatch, role="guest", rounds=0) == 0
     assert _enqueued(monkeypatch, role="guest", rounds=99) == 1
+
+
+def test_memory_cursor_advances_only_when_done(monkeypatch):
+    advanced: list[tuple[str, str, int]] = []
+
+    for name in ("save_transcript", "finish_run", "save_trace", "save_context_snapshots", "schedule_compaction"):
+        monkeypatch.setattr(run_finalizer, name, lambda *a, **k: None)
+    monkeypatch.setattr(run_finalizer, "memory_enabled_for", lambda owner: False)
+    monkeypatch.setattr(run_finalizer, "advance_memory_cursor", lambda c, o, s: advanced.append((c, o, s)))
+
+    for status in ("error", "cancelled"):
+        run_finalizer.finalize_run(
+            run_id="run-1",
+            status=status,
+            owner_key="user:abc",
+            user_id=None,
+            role="member",
+            conversation_id="conv-1",
+            message="你好",
+            memory_delta_seq=7,
+        )
+    assert advanced == []
+
+    run_finalizer.finalize_run(
+        run_id="run-1",
+        status="done",
+        owner_key="user:abc",
+        user_id=None,
+        role="member",
+        conversation_id="conv-1",
+        message="你好",
+        memory_delta_seq=7,
+    )
+    assert advanced == [("conv-1", "user:abc", 7)]

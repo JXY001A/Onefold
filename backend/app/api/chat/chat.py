@@ -19,7 +19,7 @@ from app.services.history import (
     create_run,
     get_or_create_conversation,
 )
-from app.services.memory import get_chat_memory_snapshot
+from app.services.memory import get_chat_memory_snapshot, pending_memory_updates
 from app.services.runs.run_finalizer import finalize_run
 from app.services.runs.run_pump import cancellable_events
 from app.services.runs.task_hash import task_hash
@@ -127,6 +127,14 @@ async def chat(
                         query=body.message,
                         memory_enabled=spec.memory_enabled,
                     )
+                    memory_delta, memory_delta_seq = "", 0
+                    if spec.memory_enabled:
+                        try:
+                            memory_delta, memory_delta_seq = pending_memory_updates(
+                                conversation_id, principal.owner_key
+                            )
+                        except Exception:
+                            memory_delta, memory_delta_seq = "", 0
 
                     # 通知前端开始执行；position 0 表示已拿到许可。
                     yield sse_event("queue", {"position": 0})
@@ -151,6 +159,7 @@ async def chat(
                         user_id=principal.user_id,
                         conversation_id=conversation_id,
                         memory_text=memory_snapshot,
+                        memory_delta_text=memory_delta,
                     ) as (queue, pump_task):
                         # 海象运算符取值即判空：await 在队空时挂起等 pump 推事件，不阻塞事件循环；
                         # None 是 pump 收尾时塞的哨兵（asyncio.Queue 没有 EOF），收到即退出。
@@ -188,6 +197,7 @@ async def chat(
                         context_steps=runtime.trace.context_snapshots if runtime else None,
                         usage=runtime.usage if runtime else None,
                         plan=runtime.plan if runtime else None,
+                        memory_delta_seq=memory_delta_seq,
                     )
 
                 # 走到这里说明本轮已收尾（正常完成 / 服务端取消 / runtime 异常都已处理）。

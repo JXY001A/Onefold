@@ -69,7 +69,7 @@ def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict
             kind = note_kind(message)
             if kind == "document_refs":
                 continue
-            if kind == "user_memory":
+            if kind in ("user_memory", "memory_update"):
                 buckets["memory"].append(
                     item(
                         f"memory:{index}",
