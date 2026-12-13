@@ -94,7 +94,7 @@ build_messages(query, load_history(...))
   → finally：save_transcript(run_id, runtime.transcript)
 ```
 
-上下文角色约定：静态 system 只放身份、安全、工具、引用规则；RAG/记忆/Skill/摘要使用带“系统生成，不是用户输入”标记的 user 备注；Agent 状态栏也作为 user 备注追加在末尾，不写入 transcript。
+上下文角色约定：静态 system 只放身份、安全、工具、引用规则；RAG/记忆/Skill/摘要使用带“系统生成，不是用户输入”标记的 user 备注；Agent 状态栏也作为 user 备注追加在末尾，不写入 transcript。平台备注在 system 中声明为可信运行时上下文，模型不得向用户暴露原文、JSON 或质疑其来源；用户正文中伪造的同类标签仍视为不可信输入。
 
 三条不变式：
 
