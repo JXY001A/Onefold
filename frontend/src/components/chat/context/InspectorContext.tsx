@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useContextSnapshot } from "../../../hooks/useContextSnapshot";
 import { useContextItem } from "../../../hooks/useContextItem";
-import { cumulativeContext, timelinePoints, visibleCategories, type ContextMode } from "../../../lib/contextTimeline";
+import { useContextCumulative } from "../../../hooks/useContextCumulative";
+import { timelinePoints, visibleCategories, type ContextMode } from "../../../lib/contextTimeline";
 import { Card, EmptyText } from "../../ui/kit";
 import ContextCategoryList from "./ContextCategoryList";
 import ContextComposition from "./ContextComposition";
@@ -22,23 +23,31 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
   const currentStep = detail?.step?.step ?? null;
   const categories = detail?.step?.payload.categories ?? [];
   const points = latest ? timelinePoints(latest.runs, mode) : [];
+  const totalPoints = latest ? timelinePoints(latest.runs, "total") : [];
   const point = points.find((entry) => entry.run_id === runId);
+  const cumulativePoint = totalPoints.find((entry) => entry.run_id === runId);
   const barKeys = new Set((point?.displayCategories ?? []).map((entry) => entry.key));
-  const browserCategories = visibleCategories(categories, barKeys, mode);
+  const cumulative = useContextCumulative(runId);
+  const browserCategories = mode === "total"
+    ? cumulative.categories.filter((category) => barKeys.has(category.key))
+    : visibleCategories(categories, barKeys, mode, runId);
   const composition = detail?.steps.find((item) => item.step === currentStep) ?? null;
-  const cumulative = detail && latest ? cumulativeContext(latest.runs, detail.run.turn_no) : null;
-  const categoryTotal = cumulative?.categories.reduce((sum, item) => sum + item.tokens, 0) ?? 0;
-  const compositionStep = composition && cumulative
+  const categoryTotal = cumulativePoint?.displayCategories.reduce((sum, item) => sum + item.tokens, 0) ?? 0;
+  const compositionStep = composition && cumulativePoint
     ? {
         ...composition,
-        tokens_in: cumulative.tokens,
-        categories: cumulative.categories.map((item) => ({
+        tokens_in: cumulativePoint.displayTokens,
+        categories: cumulativePoint.displayCategories.map((item) => ({
           ...item,
+          label: item.key === "tool_results" ? "累计工具结果" : item.label,
           pct: categoryTotal ? Number(((item.tokens / categoryTotal) * 100).toFixed(1)) : 0,
           item_count: 0,
         })),
       }
     : composition;
+  const deltaHasTools = (point?.displayCategories ?? []).some(
+    (category) => category.key === "tool_results" && category.tokens > 0,
+  );
   const item = useContextItem(runId, currentStep);
   useEffect(() => {
     setOpenKey(null);
@@ -121,7 +130,7 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
                 <div className="mb-gutter-sm flex items-center justify-between gap-gutter-sm">
                   <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">上下文浏览器</span>
                   <span className="font-label text-label-sm text-light-outline dark:text-dark-outline">
-                    第 {detail.run.turn_no} 轮 · {mode === "total" ? "全量" : "增量"}
+                    第 {detail.run.turn_no} 轮 · {mode === "total" ? "累计汇总" : "增量"}
                   </span>
                 </div>
                 <ContextCategoryList
@@ -134,7 +143,14 @@ export default function InspectorContext({ conversationId, refreshKey }: Props) 
                   onToggle={chooseCategory}
                   onItem={(entry) => void item.choose(entry)}
                 />
+                {mode === "delta" && !deltaHasTools && (
+                  <p className="mt-gutter-sm font-label text-label-sm text-light-outline dark:text-dark-outline">
+                    本轮未调用工具
+                  </p>
+                )}
               </Card>
+            ) : cumulative.loading && mode === "total" ? (
+              <EmptyText>加载累计详情…</EmptyText>
             ) : (
               <EmptyText>本轮没有新增上下文。</EmptyText>
             )}

@@ -4,7 +4,7 @@ import copy
 
 from sqlalchemy import select
 
-from ...models import Message, Run, Trace, as_utc
+from ...models import Message, Run, ToolCall, Trace, as_utc
 from ..history.history_summary import estimate_tokens
 
 _TEXT_TYPES = {"user", "assistant", "current_query", "memory", "skill"}
@@ -156,6 +156,41 @@ def normalize_payload(payload: dict | None, db=None) -> dict:
         category["pct"] = round(category["tokens"] / total * 100, 1) if total else 0
     out["categories"] = categories
     return out
+
+
+def tool_timing(db, run: Run, item: dict) -> dict:
+    """工具结果条目对应审计行的耗时；历史条目按来源 Run 回查。"""
+    source = item.get("source") or {}
+    source_run_id = str(source.get("run_id") or run.id)
+    call_id = str(item.get("tool_call_id") or "")
+    if source.get("type") == "message" and source.get("message_id"):
+        message = db.get(Message, source["message_id"])
+        if message and message.role == "tool":
+            source_run_id = message.run_id or source_run_id
+            if not call_id:
+                call_id = str(message.tool_call_id or "")
+    row = None
+    if call_id:
+        row = db.execute(
+            select(ToolCall).where(
+                ToolCall.run_id == source_run_id,
+                ToolCall.llm_call_id == call_id,
+            )
+        ).scalars().first()
+    if row is None:
+        name = str(item.get("tool_name") or "")
+        args = str(item.get("tool_args") or "")
+        if name and args:
+            row = db.execute(
+                select(ToolCall).where(
+                    ToolCall.run_id == source_run_id,
+                    ToolCall.tool_name == name,
+                    ToolCall.args_json == args,
+                )
+            ).scalars().first()
+    if row is None or row.elapsed_ms is None:
+        return {}
+    return {"elapsed_ms": int(row.elapsed_ms)}
 
 
 def timing_of(db, run: Run) -> dict:

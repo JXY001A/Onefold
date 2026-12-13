@@ -7,50 +7,31 @@ export type TimelinePoint = ContextRun & {
   displayCategories: ContextRunCategory[];
 };
 
-/** 全量取该轮最终上下文，增量取与上一轮的差值。 */
+/** 全量 = 从第 1 轮累计到当前轮；增量 = 当前轮新增内容。 */
 export function timelinePoints(runs: ContextRun[], mode: ContextMode): TimelinePoint[] {
   const ordered = [...runs].reverse();
-  let previousTokens = 0;
-  let previous: Record<string, number> = {};
-  return ordered.map((run) => {
-    const current = Object.fromEntries(
-      run.categories.map((category) => [category.key, category.tokens]),
-    );
-    const deltaTokens = Math.max(0, run.context_tokens - previousTokens);
-    const deltaCategories = run.categories
-      .map((category) => ({
-        ...category,
-        tokens: Math.max(0, category.tokens - (previous[category.key] ?? 0)),
-      }))
-      .filter((category) => category.tokens > 0);
-    const point: TimelinePoint = {
+  if (mode === "delta") {
+    return ordered.map((run) => ({
       ...run,
-      displayTokens: mode === "total" ? run.context_tokens : deltaTokens,
-      displayCategories: mode === "total" ? run.categories : deltaCategories,
-    };
-    previousTokens = run.context_tokens;
-    previous = current;
-    return point;
-  });
-}
-
-/** 从对话开始累计到所选轮次的上下文，用于“当前上下文”占用。 */
-export function cumulativeContext(
-  runs: ContextRun[],
-  turnNo: number,
-): { tokens: number; categories: ContextRunCategory[] } {
+      displayTokens: run.delta_tokens,
+      displayCategories: run.delta_categories,
+    }));
+  }
+  let cumulativeTokens = 0;
   const totals = new Map<string, ContextRunCategory>();
-  let tokens = 0;
-  for (const run of [...runs].reverse()) {
-    if (run.turn_no > turnNo) continue;
-    tokens += run.context_tokens;
-    for (const category of run.categories) {
+  return ordered.map((run) => {
+    cumulativeTokens += run.delta_tokens;
+    for (const category of run.delta_categories) {
       const current = totals.get(category.key);
       if (current) current.tokens += category.tokens;
       else totals.set(category.key, { ...category });
     }
-  }
-  return { tokens, categories: [...totals.values()] };
+    return {
+      ...run,
+      displayTokens: cumulativeTokens,
+      displayCategories: [...totals.values()],
+    };
+  });
 }
 
 /** 分类 token 跟随过滤后的条目重算，避免增量态显示全量合计。 */
@@ -67,6 +48,7 @@ export function visibleCategories(
   categories: ContextCategory[],
   keys: Set<string>,
   mode: ContextMode,
+  runId: string | null = null,
 ): ContextCategory[] {
   return categories
     .filter((category) => keys.has(category.key))
@@ -85,6 +67,15 @@ export function visibleCategories(
         return withItems(
           category,
           category.items.filter((item) => String(item.id).startsWith("assistant:")),
+        );
+      }
+      if (category.key === "tool_results" && runId) {
+        return withItems(
+          category,
+          category.items.filter((item) => {
+            const sourceRun = String((item.source as { run_id?: string }).run_id || "");
+            return !sourceRun || sourceRun === runId;
+          }),
         );
       }
       return category;

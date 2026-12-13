@@ -11,7 +11,8 @@ from app.api.core.deps import Principal
 from app.db import SessionLocal
 from app.models import ContextSnapshot, Conversation, Message, Run, ToolCall
 from app.roles import OwnerKind
-from app.services.runs.context_store import save_context_snapshots
+from app.services.runs.context_view import tool_timing
+from app.services.runs.context_store import _delta_categories, save_context_snapshots
 
 
 def _principal(user_id: str = "u1") -> Principal:
@@ -174,4 +175,64 @@ def test_save_context_snapshots_is_bounded_and_silent_for_missing_run():
             assert any(row.step_no == 2 and row.tokens_in == 7 for row in rows)
     finally:
         _cleanup(conv_id, run_id)
+
+
+def test_delta_categories_only_include_current_round_content():
+    payload = {
+        "categories": [
+            {"key": "system", "label": "系统提示词", "tokens": 1000, "items": [
+                {"id": "system:0", "tokens": 1000},
+            ]},
+            {"key": "user_messages", "label": "用户消息", "tokens": 110, "items": [
+                {"id": "current_query:9", "tokens": 10},
+                {"id": "history:1", "tokens": 100},
+            ]},
+            {"key": "assistant_messages", "label": "助手消息", "tokens": 220, "items": [
+                {"id": "assistant:9", "tokens": 20},
+                {"id": "history:2", "tokens": 200},
+            ]},
+            {"key": "tool_results", "label": "工具结果", "tokens": 55, "items": [
+                {"id": "tool_results:3", "tokens": 5},
+                {"id": "tool_results:4", "tokens": 50, "source": {"type": "message", "run_id": "other-run"}},
+            ]},
+        ],
+    }
+    full = _delta_categories(payload, "current-run", True)
+    assert sum(item["tokens"] for item in full) == 1385
+    delta = _delta_categories(payload, "current-run", False)
+    assert {item["key"]: item["tokens"] for item in delta} == {
+        "user_messages": 10,
+        "assistant_messages": 20,
+        "tool_results": 5,
+    }
+
+
+def test_tool_timing_uses_history_source_run():
+    prior_run_id = str(uuid4())
+    message_id = str(uuid4())
+    call_id = "call_history"
+    with SessionLocal() as db:
+        db.add(Run(
+            id=prior_run_id, conversation_id=str(uuid4()), turn_no=1,
+            owner_key="user:u1", status="done",
+        ))
+        db.add(Message(
+            id=message_id, run_id=prior_run_id, role="tool",
+            content="结果", tool_call_id=call_id, tool_name="web_search", seq=1,
+        ))
+        db.add(ToolCall(
+            id=str(uuid4()), run_id=prior_run_id, tool_name="web_search",
+            llm_call_id=call_id, status="ok", elapsed_ms=321, step=1,
+        ))
+        db.commit()
+        current = type("RunRef", (), {"id": "current-run"})()
+        item = {
+            "tool_call_id": call_id,
+            "source": {"type": "message", "message_id": message_id},
+        }
+        assert tool_timing(db, current, item) == {"elapsed_ms": 321}
+        db.query(ToolCall).filter(ToolCall.run_id == prior_run_id).delete()
+        db.query(Message).filter(Message.run_id == prior_run_id).delete()
+        db.query(Run).filter(Run.id == prior_run_id).delete()
+        db.commit()
 

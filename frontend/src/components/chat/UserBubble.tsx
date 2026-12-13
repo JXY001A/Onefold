@@ -30,12 +30,7 @@ export default function UserBubble({ content }: Props) {
   const collapsed = overflowing && !expanded;
 
   return (
-    <div
-      className={`flex max-w-[80%] flex-col bg-light-primary-container px-gutter-xl py-gutter-md dark:bg-dark-primary-container ${
-        // 展开后内容很高，胶囊两端会出现大弧形切角，改用常规圆角保证长文可读
-        expanded ? "rounded-lg" : "rounded-full"
-      }`}
-    >
+    <div className="flex max-w-[72%] flex-col rounded bg-light-primary-container p-gutter-sm dark:bg-dark-primary-container">
       <div className="relative">
         <p
           id={textId}

@@ -112,7 +112,7 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
             {points.map((point) => (
               <div key={point.run_id} className="flex w-12 justify-center">
                 <span className="whitespace-nowrap rounded-[2px] bg-light-surface-container-high px-1 py-0.5 text-center font-label text-label-sm text-light-on-surface-variant dark:bg-dark-surface-container-high dark:text-dark-on-surface-variant">
-                  轮次 {point.turn_no}
+                  第 {point.turn_no} 轮
                 </span>
               </div>
             ))}
