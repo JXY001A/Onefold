@@ -19,10 +19,12 @@ from ...models import (
     ConversationSummary,
     DocumentJob,
     GuestSession,
+    InboxMessage,
     MemoryEvent,
     MemoryItem,
     MemoryJob,
     MemorySetting,
+    MemoryUpdate,
     Visit,
 )
 
@@ -97,6 +99,18 @@ def adopt_guest(db: Session, guest_id: str, user_id: str) -> dict[str, int]:
         "summaries": _reassign(db, ConversationSummary, old, new),
         "document_jobs": _reassign(db, DocumentJob, old, new),
         "memory_settings": _move_setting(db, old, new),
+        "inbox_messages": db.query(InboxMessage)
+        .filter(InboxMessage.owner_key == old)
+        .update(
+            {InboxMessage.owner_key: new, InboxMessage.owner_kind: OwnerKind.USER},
+            synchronize_session=False,
+        ),
+        "memory_updates": db.query(MemoryUpdate)
+        .filter(MemoryUpdate.owner_key == old)
+        .update(
+            {MemoryUpdate.owner_key: new, MemoryUpdate.owner_kind: OwnerKind.USER},
+            synchronize_session=False,
+        ),
     }
 
 

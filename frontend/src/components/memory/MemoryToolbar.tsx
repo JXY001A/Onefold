@@ -8,7 +8,6 @@ import SelectField, { type SelectOption } from "../ui/select";
 /** 记忆中心的筛选状态（页面持有，工具栏只负责展示与回调）。 */
 export type MemoryFilters = {
   search: string;
-  status: "all" | "active" | "inactive";
   type: "all" | "note" | "card";
   sort: "updated" | "created" | "citations";
   /** 'all' | 6 大桶标签 | 细分原分类 */
@@ -20,13 +19,6 @@ type Props = {
   onChange: (patch: Partial<MemoryFilters>) => void;
 };
 
-// 三个筛选器的下拉选项（集中管理，label 沿用设计稿文案）
-const STATUS_OPTIONS: SelectOption[] = [
-  { value: "all", label: "状态：全部" },
-  { value: "active", label: "已激活" },
-  { value: "inactive", label: "已停用" },
-];
-
 const TYPE_OPTIONS: SelectOption[] = [
   { value: "all", label: "类型：全部" },
   { value: "note", label: "笔记记忆" },
@@ -36,16 +28,16 @@ const TYPE_OPTIONS: SelectOption[] = [
 const SORT_OPTIONS: SelectOption[] = [
   { value: "updated", label: "排序：最近更新" },
   { value: "created", label: "排序：创建时间" },
-  { value: "citations", label: "排序：引用次数" },
+  { value: "citations", label: "排序：被采用次数" },
 ];
 
-/** 工具栏：搜索 + 状态/类型/排序 + 分类 pills（6 大桶，「更多」展开细分，可收起）。 */
+/** 工具栏：搜索 + 类型/排序 + 分类 pills（6 大桶，「更多」展开细分，可收起）。 */
 export default function MemoryToolbar({ filters, onChange }: Props) {
   const [expanded, setExpanded] = useState(false);
 
   return (
     <div className="flex flex-col gap-gutter-sm rounded border border-dark-outline-variant bg-dark-surface-container-low p-gutter-md">
-      {/* 第一行：搜索 + 三个下拉 */}
+      {/* 第一行：搜索 + 类型/排序下拉 */}
       <div className="flex flex-col gap-gutter-sm md:flex-row md:items-center">
         <div className="relative min-w-[200px] flex-1">
           <Icon
@@ -63,12 +55,6 @@ export default function MemoryToolbar({ filters, onChange }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-gutter-sm">
-          <SelectField
-            label="状态筛选"
-            value={filters.status}
-            options={STATUS_OPTIONS}
-            onChange={(v) => onChange({ status: v as MemoryFilters["status"] })}
-          />
           <SelectField
             label="记忆类型筛选"
             value={filters.type}

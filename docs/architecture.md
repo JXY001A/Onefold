@@ -53,7 +53,9 @@ Browser
 - 消息带 `seq`（轮内序号）、`tool_call_id` / `tool_name`（工具行）、`tool_calls_json`（assistant 的调用声明），索引 `(run_id, seq)`
 - `tool_calls` 表：审计用摘要（参数、耗时、成败、结果前 200 字）+ `data_json`（结构化结果：搜索命中的标题/链接/站点/日期/简介），供前端侧栏展示
 - 访问记录：`visits`（进入 / 离开时间、停留时长、IP、UA 解析出的设备 / OS / 浏览器、屏幕、时区、来源页），供后续用户画像使用
-- 长期记忆：`memory_items`（卡片 / 笔记）、`memory_jobs`（提取任务队列）、`memory_events`（变更审计）、`memory_settings`（用户/访客开关）
+- 长期记忆：`memory_items`（卡片 / 笔记）、`memory_jobs`（提取任务队列）、`memory_events`（变更审计）、`memory_settings`（用户/访客开关）、`memory_updates`（会话增量台账）
+- 记忆通知：`inbox_messages`（通用站内消息，含未读与 SSE 游标），自动提取完成后写入并在前端弹窗
+- 记忆系统详细设计与图：`docs/memory-system-design.md`
 - 访客记忆：demo 预设同样开启记忆，累计默认 3 轮后开始提取；注册时随 `guest:<id>` 数据迁移到 `user:<id>`
 - 上下文洞察：`context_snapshots` 按 Run + step 保存每次模型调用的分类、条目元数据、预览和真实 usage；正文按 message/chunk 回源，源删除时保留预览
 - 新快照 `payload_version=2`：system 只存 1 项、消息标题用正文预览；旧 v1 读取时合并 system 并替换泛标题

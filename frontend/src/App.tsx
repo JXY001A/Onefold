@@ -3,6 +3,8 @@ import { Outlet, Route, Routes } from "react-router-dom";
 import SideNav from "./components/layout/SideNav";
 import { useVisitTracker } from "./hooks/useVisitTracker";
 import { useWorkspace } from "./store/workspace";
+import InboxProvider from "./context/InboxProvider";
+import Inbox from "./pages/Inbox";
 import Landing from "./pages/Landing";
 import Chat from "./pages/Chat";
 import Documents from "./pages/Documents";
@@ -17,12 +19,14 @@ const shell = "bg-light-background font-body text-light-on-background antialiase
 /** 应用外壳：侧栏 + 主内容区；品牌落地页 / 不经过这里。 */
 function AppShell() {
   return (
-    <div className={`${shell} flex min-h-screen flex-col lg:h-screen lg:flex-row lg:overflow-hidden`}>
-      <SideNav />
-      <main className="flex min-w-0 flex-1 flex-col lg:overflow-hidden">
-        <Outlet />
-      </main>
-    </div>
+    <InboxProvider>
+      <div className={`${shell} flex min-h-screen flex-col lg:h-screen lg:flex-row lg:overflow-hidden`}>
+        <SideNav />
+        <main className="flex min-w-0 flex-1 flex-col lg:overflow-hidden">
+          <Outlet />
+        </main>
+      </div>
+    </InboxProvider>
   );
 }
 
@@ -45,6 +49,7 @@ export default function App() {
         <Route path="/lab" element={<Lab />} />
         <Route path="/documents" element={<Documents />} />
         <Route path="/memory" element={<Memory />} />
+        <Route path="/inbox" element={<Inbox />} />
         <Route path="/skills" element={<Skills />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/login" element={<Login />} />

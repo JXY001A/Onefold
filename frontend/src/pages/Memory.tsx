@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import MemoryConfirmModal from "../components/memory/MemoryConfirmModal";
 import MemoryDetailPanel from "../components/memory/MemoryDetailPanel";
 import MemoryEditorModal from "../components/memory/MemoryEditorModal";
@@ -6,48 +7,61 @@ import MemoryHeader from "../components/memory/MemoryHeader";
 import MemoryListItem from "../components/memory/MemoryListItem";
 import MemoryStats, { type MemoryStatsData } from "../components/memory/MemoryStats";
 import MemoryToolbar, { type MemoryFilters } from "../components/memory/MemoryToolbar";
+import { buildConfirm, type MemoryConfirmState } from "../components/memory/memoryConfirm";
 import "../components/memory/memory.css";
 import Button from "../components/ui/button";
 import Icon from "../components/ui/Icon";
 import { useMemory } from "../hooks/useMemory";
 import type { MemoryItem } from "../lib/memory";
 import { bucketOf, SUBCATEGORY_FILTERS } from "../lib/memoryCategories";
-import { mockCitations } from "../lib/memoryMock";
+import { useInbox } from "../store/inbox";
 
 const DEFAULT_FILTERS: MemoryFilters = {
   search: "",
-  status: "all",
   type: "all",
   sort: "updated",
   category: "all",
 };
 
-type ConfirmState = { type: "single"; id: string } | { type: "clearAll" } | null;
-
-/** 记忆中心（/memory）：按 onefold_memory_center 设计稿 1:1 重建，页面固定深色。
- * 编辑仅正文真实保存；分类/类型/激活只读；引用与停用为 mock（示例微标）。 */
+/** 记忆中心（/memory）：列表、详情、编辑与删除均基于真实记忆接口。 */
 export default function Memory() {
-  const { data, loading, toggle, saveText, removeItem, clearAllItems, isActive, toggleActive } =
-    useMemory();
+  const { data, loading, toggle, saveText, removeItem, clearAllItems } = useMemory();
+  const [params] = useSearchParams();
+  const markInboxRead = useInbox((state) => state.markRead);
   const [filters, setFilters] = useState<MemoryFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<MemoryItem | null>(null);
-  const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const [confirm, setConfirm] = useState<MemoryConfirmState>(null);
 
+  const focusId = params.get("focus");
+  const inboxId = params.get("inbox");
   const items = useMemo(() => (data ? [...data.cards, ...data.notes] : []), [data]);
   const enabled = data?.enabled ?? false;
 
+  useEffect(() => {
+    if (inboxId) void markInboxRead([inboxId]);
+  }, [inboxId, markInboxRead]);
+
+  useEffect(() => {
+    if (!focusId || !items.some((item) => item.id === focusId)) return;
+    setFilters(DEFAULT_FILTERS);
+    setSelectedId(focusId);
+    const timer = window.setTimeout(() => {
+      document.getElementById(`memory-item-${focusId}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [focusId, items]);
+
   const stats = useMemo<MemoryStatsData>(() => {
-    let active = 0;
-    let inactive = 0;
-    let citations = 0;
-    for (const item of items) {
-      if (isActive(item)) active += 1;
-      else inactive += 1;
-      citations += mockCitations(item.id);
-    }
-    return { total: items.length, active, inactive, citations };
-  }, [items, isActive]);
+    let usage = 0;
+    for (const item of items) usage += item.usage_count;
+    return {
+      total: items.length,
+      cards: data?.cards.length ?? 0,
+      notes: data?.notes.length ?? 0,
+      usage,
+    };
+  }, [data, items]);
 
   const filtered = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
@@ -61,9 +75,6 @@ export default function Memory() {
             return false;
           }
         }
-        const eff = isActive(m);
-        if (filters.status === "active" && !eff) return false;
-        if (filters.status === "inactive" && eff) return false;
         if (filters.type !== "all" && m.kind !== filters.type) return false;
         if (q) {
           const hay = `${m.text} ${m.category ?? ""} ${bucketOf(m.category)}`.toLowerCase();
@@ -72,37 +83,18 @@ export default function Memory() {
         return true;
       })
       .sort((a, b) => {
-        if (filters.sort === "citations") return mockCitations(b.id) - mockCitations(a.id);
-        if (filters.sort === "created") return (b.happened_at ?? "").localeCompare(a.happened_at ?? "");
+        if (filters.sort === "citations") return b.usage_count - a.usage_count;
+        if (filters.sort === "created") {
+          return (b.created_at ?? b.happened_at ?? "").localeCompare(a.created_at ?? a.happened_at ?? "");
+        }
         return (b.updated_at ?? "").localeCompare(a.updated_at ?? "");
       });
-  }, [items, filters, isActive]);
+  }, [items, filters]);
 
   const activeId = filtered.some((m) => m.id === selectedId) ? selectedId : filtered[0]?.id ?? null;
   const selected = filtered.find((m) => m.id === activeId) ?? null;
 
-  const confirmBody =
-    confirm?.type === "single"
-      ? {
-          title: "删除这条记忆？",
-          desc: "删除后该记忆将从记忆库移除，AI 在后续研究对话中不再引用该信息。",
-          confirmText: "确认删除",
-          run: () => {
-            removeItem(confirm.id);
-            setConfirm(null);
-          },
-        }
-      : confirm?.type === "clearAll"
-        ? {
-            title: "清空全部记忆？",
-            desc: "此操作将删除当前保存的全部记忆，删除后 AI 将无法在后续对话中继续召回你的背景、偏好与项目上下文，且无法撤销。",
-            confirmText: "清空全部",
-            run: () => {
-              clearAllItems();
-              setConfirm(null);
-            },
-          }
-        : null;
+  const confirmBody = buildConfirm(confirm, removeItem, clearAllItems, () => setConfirm(null));
 
   return (
     <div className="dark flex-1 overflow-y-auto bg-dark-background">
@@ -114,10 +106,15 @@ export default function Memory() {
             <div className="flex items-center gap-gutter-sm">
               <Icon name="pause_circle" size={18} className="text-dark-outline" />
               <p className="font-body text-body-sm">
-                全局记忆已关闭。所有记忆暂时不参与后续 AI 对话，各条记忆原本的启用状态已保留。
+                全局记忆已关闭。所有记忆暂时不参与后续 AI 对话，重新开启后恢复。
               </p>
             </div>
-            <Button variant="text" size="sm" className="shrink-0 font-label text-label-md text-light-primary dark:text-dark-primary" onClick={toggle}>
+            <Button
+              variant="text"
+              size="sm"
+              className="shrink-0 font-label text-label-md text-light-primary dark:text-dark-primary"
+              onClick={toggle}
+            >
               重新开启
             </Button>
           </div>
@@ -135,7 +132,7 @@ export default function Memory() {
                 <span className="font-label text-label-sm tabular-nums text-dark-on-surface-variant">
                   共 {filtered.length} 条记忆
                 </span>
-                <span className="font-mono text-mono-sm text-dark-outline">点击记忆查看详情 · 开关即时生效</span>
+                <span className="font-mono text-mono-sm text-dark-outline">点击记忆查看详情 · 内容可编辑</span>
               </div>
               <div className="memory-scroll flex flex-col gap-gutter-sm pr-1 lg:max-h-[640px] lg:overflow-y-auto">
                 {filtered.length === 0 ? (
@@ -149,10 +146,8 @@ export default function Memory() {
                       key={item.id}
                       item={item}
                       selected={item.id === activeId}
-                      effectiveActive={isActive(item)}
                       dimmed={!enabled}
                       onSelect={() => setSelectedId(item.id)}
-                      onToggleActive={() => toggleActive(item)}
                       onEdit={() => setEditing(item)}
                       onDelete={() => setConfirm({ type: "single", id: item.id })}
                     />
@@ -164,7 +159,6 @@ export default function Memory() {
             {selected ? (
               <MemoryDetailPanel
                 item={selected}
-                effectiveActive={isActive(selected)}
                 onEdit={() => setEditing(selected)}
                 onDelete={() => setConfirm({ type: "single", id: selected.id })}
               />
@@ -184,12 +178,7 @@ export default function Memory() {
       </main>
 
       {editing && (
-        <MemoryEditorModal
-          item={editing}
-          effectiveActive={isActive(editing)}
-          onClose={() => setEditing(null)}
-          onSave={(text) => saveText(editing.id, text)}
-        />
+        <MemoryEditorModal item={editing} onClose={() => setEditing(null)} onSave={(text) => saveText(editing.id, text)} />
       )}
 
       {confirmBody && (

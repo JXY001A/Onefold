@@ -11,11 +11,16 @@ export type MemoryItem = {
   text: string;
   confidence: number;
   mention_count: number;
+  /** 被检索并实际放入上下文的次数（后端真实统计） */
+  usage_count: number;
+  last_used_at: string | null;
   pinned: boolean;
   happened_at: string | null;
+  created_at: string | null;
   updated_at: string | null;
-  /** 提取来源的 run（后端已返回；记忆中心用于「记忆来源」展示） */
+  /** 提取来源的 run / conversation（后端已返回；记忆中心用于「记忆来源」展示） */
   source_run_id?: string | null;
+  source_conversation_id?: string | null;
 };
 
 export type MemoryData = {

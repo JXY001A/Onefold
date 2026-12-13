@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.models import GuestSession, User, as_utc
 from app.roles import OwnerKind, Role, owner_key_for
 
@@ -47,11 +47,8 @@ class Principal:
         return self.lock_key
 
 
-def current_principal(
-    request: Request,
-    # 当调用 current_principal 时，FastAPI 会自动注入当前请求的数据库会话
-    db: Session = Depends(get_db),
-) -> Principal:
+def principal_from_request(request: Request, db: Session) -> Principal:
+    """从请求 Cookie 解析身份；调用方负责管理 db 生命周期。"""
     # 登录用户优先：JWT 自带 exp/sub，不依赖服务端会话表
     token = request.cookies.get("access_token")
     if token:
@@ -97,6 +94,22 @@ def current_principal(
         raise HTTPException(401, "访客会话已过期")
 
     return Principal(OwnerKind.GUEST, guest.id)
+
+
+def current_principal(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Principal:
+    return principal_from_request(request, db)
+
+
+def resolve_principal_standalone(request: Request) -> Principal:
+    """短会话鉴权：SSE 长连接不能在生命周期内持有 DB session。"""
+    db = SessionLocal()
+    try:
+        return principal_from_request(request, db)
+    finally:
+        db.close()
 
 
 def require_role(*roles: str):

@@ -11,8 +11,10 @@ from sqlalchemy import select
 
 from ...db import SessionLocal
 from ...models import MemoryEvent, MemoryItem, now
+from ..inbox.inbox_publish import publish_memory_extracted
 from .memory_categories import normalize_category
 from .memory_scope import owner_kind
+from .memory_updates import append_memory_updates
 
 
 def text_fingerprint(text: str) -> str:
@@ -61,6 +63,9 @@ def apply_extraction(
     run_id: str,
     cards: list[dict[str, Any]],
     notes: list[dict[str, Any]],
+    *,
+    conversation_id: str | None = None,
+    job_id: str | None = None,
 ) -> dict[str, int]:
     """把 worker 校验后的 cards/notes 写入数据库；同一事务完成。
 
@@ -71,6 +76,7 @@ def apply_extraction(
     """
     kind = owner_kind(owner_key)
     stats = {"added": 0, "updated": 0, "reinforced": 0, "notes": 0, "duplicates": 0}
+    changes: list[dict] = []
     db = SessionLocal()
     try:
         for card in cards:
@@ -109,6 +115,13 @@ def apply_extraction(
                 )
                 db.add(row)
                 record_event(db, owner_key, kind, row.id, "add", None, {"value": value, "text": row.text}, run_id)
+                changes.append({
+                    "memory_id": row.id,
+                    "action": "add",
+                    "category": category,
+                    "text": row.text,
+                    "summary": f"[{category}] {row.text}",
+                })
                 stats["added"] += 1
                 continue
 
@@ -130,6 +143,13 @@ def apply_extraction(
                 existing.last_mentioned_at = now()
                 existing.updated_at = now()
                 record_event(db, owner_key, kind, existing.id, "update", old, {"value": value, "text": existing.text}, run_id)
+                changes.append({
+                    "memory_id": existing.id,
+                    "action": "update",
+                    "category": category,
+                    "text": existing.text,
+                    "summary": f"[{category}] {existing.text}",
+                })
                 stats["updated"] += 1
 
         for note in notes:
@@ -174,7 +194,34 @@ def apply_extraction(
             )
             db.add(row)
             record_event(db, owner_key, kind, row.id, "add", None, {"text": text_value}, run_id)
+            changes.append({
+                "memory_id": row.id,
+                "action": "add",
+                "category": normalize_category(note.get("category")),
+                "text": text_value,
+                "summary": f"[{normalize_category(note.get('category'))}] {text_value}",
+            })
             stats["notes"] += 1
+
+        if conversation_id and changes:
+            append_memory_updates(
+                db,
+                owner_key=owner_key,
+                owner_kind=kind,
+                conversation_id=conversation_id,
+                run_id=run_id,
+                changes=changes,
+            )
+            publish_memory_extracted(
+                db,
+                owner_key=owner_key,
+                owner_kind=kind,
+                conversation_id=conversation_id,
+                run_id=run_id,
+                job_id=job_id,
+                changes=changes,
+                counts=stats,
+            )
 
         db.commit()
         return stats
@@ -193,8 +240,11 @@ def serialize_item(item: MemoryItem) -> dict[str, Any]:
         "text": item.text,
         "confidence": item.confidence,
         "mention_count": item.mention_count,
+        "usage_count": item.usage_count,
+        "last_used_at": item.last_used_at.isoformat() if item.last_used_at else None,
         "pinned": item.pinned,
         "source_run_id": item.source_run_id,
         "happened_at": item.happened_at.isoformat() if item.happened_at else None,
+        "created_at": item.created_at.isoformat() if item.created_at else None,
         "updated_at": item.updated_at.isoformat() if item.updated_at else None,
     }

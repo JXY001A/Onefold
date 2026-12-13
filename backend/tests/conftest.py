@@ -22,9 +22,11 @@ def cleanup_owner(owner_key: str) -> None:
     from sqlalchemy import delete
 
     from app.db import SessionLocal
-    from app.models import MemoryEvent, MemoryItem, MemoryJob, MemorySetting
+    from app.models import InboxMessage, MemoryEvent, MemoryItem, MemoryJob, MemorySetting, MemoryUpdate
 
     with SessionLocal() as db:
+        db.execute(delete(InboxMessage).where(InboxMessage.owner_key == owner_key))
+        db.execute(delete(MemoryUpdate).where(MemoryUpdate.owner_key == owner_key))
         db.execute(delete(MemoryEvent).where(MemoryEvent.owner_key == owner_key))
         db.execute(delete(MemoryItem).where(MemoryItem.owner_key == owner_key))
         db.execute(delete(MemoryJob).where(MemoryJob.owner_key == owner_key))

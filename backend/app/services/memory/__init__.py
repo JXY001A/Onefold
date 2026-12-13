@@ -36,10 +36,18 @@ from .memory_jobs import (
 )
 from .memory_scope import memory_enabled_for, owner_kind, set_memory_enabled
 from .memory_store import apply_extraction
+from .memory_updates import (
+    advance_memory_cursor,
+    append_memory_updates,
+    pending_memory_updates,
+    purge_old_memory_updates,
+)
 
 __all__ = [
     "CATEGORIES",
     "CATEGORY_ALIASES",
+    "advance_memory_cursor",
+    "append_memory_updates",
     "apply_extraction",
     "claim_memory_job",
     "clear_memory",
@@ -56,6 +64,8 @@ __all__ = [
     "message_is_user_evidence",
     "normalize_category",
     "owner_kind",
+    "pending_memory_updates",
+    "purge_old_memory_updates",
     "requeue_stale_jobs",
     "run_turns",
     "set_memory_enabled",

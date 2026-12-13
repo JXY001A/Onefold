@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+from sqlalchemy import BigInteger
+
 from ..run_status import RunStatus
 from .common import (
     Base,
@@ -38,6 +40,10 @@ class Conversation(Base):
     # 会话级记忆快照：整个会话复用，避免自动记忆更新打断 KV Cache
     memory_snapshot: Mapped[str | None] = mapped_column(Text)
     memory_snapshot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 已注入模型的记忆增量游标；只推进，不修改快照
+    memory_updates_seen_seq: Mapped[int] = mapped_column(
+        BigInteger, default=0, server_default="0"
+    )
     # 已压缩到哪一轮；为 0 表示还没压缩
     summarized_until_turn_no: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
