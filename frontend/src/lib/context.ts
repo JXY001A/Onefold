@@ -17,6 +17,10 @@ export type ContextItem = {
   tool_name?: string;
   tool_args?: string | null;
   elapsed_ms?: number | null;
+  round_no?: number;
+  detail_run_id?: string;
+  detail_step?: number;
+  detail_item_id?: string;
 };
 
 export type ContextCategory = {
@@ -52,13 +56,10 @@ export type ContextRunCategory = {
 export type ContextRun = {
   run_id: string;
   turn_no: number;
-  started_at: string | null;
-  model: string;
-  tokens_in: number;
-  context_tokens: number;
   steps: number;
   duration_ms: number | null;
-  categories: ContextRunCategory[];
+  delta_categories: ContextRunCategory[];
+  delta_tokens: number;
   has_snapshot: boolean;
 };
 
@@ -102,6 +103,10 @@ export type ContextRunDetail = {
   } | null;
 };
 
+export type ContextCumulative = {
+  categories: ContextCategory[];
+};
+
 export type ContextItemDetail = {
   item: ContextItem;
   content: string;
@@ -113,6 +118,12 @@ export type ContextItemDetail = {
 export function fetchLatestContext(conversationId: string): Promise<ContextLatest> {
   return apiRequest<ContextLatest>(
     `/api/conversations/${encodeURIComponent(conversationId)}/context/latest`,
+  );
+}
+
+export function fetchCumulativeContext(runId: string): Promise<ContextCumulative> {
+  return apiRequest<ContextCumulative>(
+    `/api/runs/${encodeURIComponent(runId)}/context/cumulative`,
   );
 }
 

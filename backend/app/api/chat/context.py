@@ -5,12 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Chunk, Document, Message, Run, ToolCall
+from app.models import Chunk, Document, Message, Run
 from ...config import settings
 from ...services.documents.knowledge_access import PUBLIC_KB_ID
 from ...services.history import conversation_owned_by
-from ...services.runs.context_store import load_snapshots, recent_runs
-from ...services.runs.context_view import assistant_category, merge_category, normalize_payload, timing_of
+from ...services.runs.context_store import cumulative_context, load_snapshots, recent_runs
+from ...services.runs.context_view import assistant_category, merge_category, normalize_payload, timing_of, tool_timing
 from ...services.runs.lab_runs import owned_run, spec_of
 from ..core.deps import Principal, current_principal
 
@@ -65,46 +65,13 @@ def _find_item(payload: dict, item_id: str) -> dict | None:
     return None
 
 
-def _tool_timing(db, run: Run, item: dict) -> dict:
-    """工具结果条目对应审计行的耗时；旧快照用源消息或参数精确匹配回查。"""
-    call_id = str(item.get("tool_call_id") or "")
-    if not call_id:
-        source = item.get("source") or {}
-        if source.get("type") == "message" and source.get("message_id"):
-            message = db.get(Message, source["message_id"])
-            if message and message.role == "tool":
-                call_id = str(message.tool_call_id or "")
-    row = None
-    if call_id:
-        row = db.execute(
-            select(ToolCall).where(
-                ToolCall.run_id == run.id,
-                ToolCall.llm_call_id == call_id,
-            )
-        ).scalars().first()
-    if row is None:
-        name = str(item.get("tool_name") or "")
-        args = str(item.get("tool_args") or "")
-        if name and args:
-            row = db.execute(
-                select(ToolCall).where(
-                    ToolCall.run_id == run.id,
-                    ToolCall.tool_name == name,
-                    ToolCall.args_json == args,
-                )
-            ).scalars().first()
-    if row is None or row.elapsed_ms is None:
-        return {}
-    return {"elapsed_ms": int(row.elapsed_ms)}
-
-
 def _attach_tool_timing(payload: dict, db, run: Run) -> None:
     """把工具耗时挂到条目上，右侧列表可直接在标题后展示。"""
     for category in payload.get("categories") or []:
         for item in category.get("items") or []:
             if item.get("type") != "tool_result":
                 continue
-            timing = _tool_timing(db, run, item)
+            timing = tool_timing(db, run, item)
             if timing:
                 item.update(timing)
 
@@ -179,6 +146,18 @@ def run_context(
     }
 
 
+@router.get("/runs/{run_id}/context/cumulative")
+def run_cumulative_context(
+    run_id: str,
+    principal: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    run = owned_run(db, run_id, owner_key=principal.owner_key, view_all=False)
+    if run is None:
+        raise HTTPException(404, "运行不存在")
+    return {"categories": cumulative_context(db, run)}
+
+
 @router.get("/runs/{run_id}/context/steps/{step}/items/{item_id}")
 def context_item(
     run_id: str,
@@ -202,7 +181,7 @@ def context_item(
     item = _find_item(payload, item_id)
     if item is None:
         raise HTTPException(404, "上下文条目不存在")
-    timing = _tool_timing(db, run, item)
+    timing = tool_timing(db, run, item)
     if item.get("content") is not None:
         return {
             "item": item,

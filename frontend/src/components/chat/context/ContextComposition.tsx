@@ -32,7 +32,7 @@ export default function ContextComposition({ step, windowTokens }: Props) {
             </span>
           </div>
           <div className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            从开始累计
+            累计完整内容
             {cache !== null && ` · 缓存命中 ${cache}%`}
           </div>
         </div>

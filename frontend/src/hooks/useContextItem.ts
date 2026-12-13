@@ -28,10 +28,13 @@ export function useContextItem(runId: string | null, step: number | null) {
     setActiveItem(item);
     setDetail(null);
     setError(null);
-    if (!runId || step === null) return;
+    const targetRun = item.detail_run_id ?? runId;
+    const targetStep = item.detail_step ?? step;
+    const targetId = item.detail_item_id ?? item.id;
+    if (!targetRun || targetStep == null) return;
     setLoading(true);
     try {
-      setDetail(await fetchContextItem(runId, step, item.id));
+      setDetail(await fetchContextItem(targetRun, targetStep, targetId));
     } catch (e) {
       setError((e as Error).message);
     } finally {
