@@ -131,6 +131,24 @@ class TraceCollector:
         if snapshot is not None:
             self.context_snapshots.append(snapshot)
 
+    def update_context_snapshot(self, step, messages, status_bar, usage) -> None:
+        """工具执行后刷新当前 step，工具结果必须进入洞察快照。"""
+        snapshot = build_context_snapshot(
+            step=step,
+            messages=messages,
+            status_bar=status_bar,
+            tools=self.context_tools,
+            chunks=self.context_chunks,
+            usage=usage,
+        )
+        if snapshot is None:
+            return
+        for index, existing in enumerate(self.context_snapshots):
+            if existing.get("step") == step:
+                self.context_snapshots[index] = snapshot
+                return
+        self.context_snapshots.append(snapshot)
+
     def add_retrieval(self, chunks: list[dict], top_k: int, rerank: bool) -> None:
         self.add(
             kind="retrieval",

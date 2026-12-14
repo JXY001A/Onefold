@@ -6,7 +6,7 @@ import Icon from "../ui/Icon";
 export default function ToolStatus({ tools, onClick }: { tools: ToolRun[]; onClick: () => void }) {
   const running = tools.some((t) => t.status === "running");
   const failed = tools.filter((t) => t.status === "error").length;
-  const hits = tools.reduce((n, t) => n + hitCount(t.data), 0);
+  const hits = tools.reduce((n, t) => n + hitCount(t.data, t.name), 0);
 
   let label = `已调用 ${tools.length} 次工具`;
   if (running) label = "正在搜索";

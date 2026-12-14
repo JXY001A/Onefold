@@ -21,6 +21,7 @@ python -m pytest tests -q            # 需要本地 PG16 + pgvector + 已迁移
 # 两个 worker 都要起，互不替代
 python -m app.workers.memory         # 长期记忆提取，需要 API_KEY
 python -m app.workers.document_index # 文档解析/embedding，需要 OPENROUTER_API_KEY
+python -m app.sandbox_runner         # Skill 代码沙箱，需要 docker.sock 与 SANDBOX_* 环境变量
 
 # 前端
 cd frontend
@@ -58,7 +59,8 @@ npm run build                        # tsc -b && vite build
 | 文档与 RAG | `api/documents.py`、`rag/*`、`workers/document_index.py` | `hooks/useDocuments.ts`、`pages/Documents.tsx` |
 | 公开知识库 | `api/knowledge.py`、`services/documents/knowledge_*.py` | `lib/documents.ts`（`/api/knowledge/public/*`） |
 | 长期记忆 | `api/memory.py`、`services/memory/`、`workers/memory*.py` | `hooks/useMemory.ts`、`pages/Memory.tsx` |
-| Skill 列表 | `api/skills.py` | `pages/Skills.tsx` |
+| Skill 列表 / 导入 | `api/integrations/skills.py`、`services/skills/` | `pages/Skills.tsx`、`hooks/useConversationSkills.ts` |
+| Skill 代码沙箱 | `sandbox_runner/`、`agent/tools/sandbox_tool.py` | — |
 | 后台与用量 | `api/admin.py` | `pages/Admin.tsx` |
 | 对外 MCP | `api/mcp.py`、`mcp_server.py` | —（外部客户端接入） |
 | 访客统计 | `api/visits.py` | `hooks/useVisitTracker.ts`、`lib/visit.ts` |

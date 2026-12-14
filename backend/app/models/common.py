@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Float,
@@ -34,6 +35,7 @@ def as_utc(value: datetime) -> datetime:
 
 __all__ = [
     "Base",
+    "BigInteger",
     "JSON",
     "JSONB",
     "Boolean",

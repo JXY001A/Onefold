@@ -13,6 +13,33 @@ from ...models import ToolCall, now
 SUMMARY_MAX = 200
 # 结构化结果整体上限：几十条搜索结果也存得下，又能挡住异常的大对象
 DATA_MAX = 200_000
+_CLIP_STRING = 4000
+_CLIP_ITEMS = 50
+
+
+def _clip_value(value):
+    if isinstance(value, str):
+        return value[:_CLIP_STRING] + "…" if len(value) > _CLIP_STRING else value
+    if isinstance(value, list):
+        return [_clip_value(entry) for entry in value[:_CLIP_ITEMS]]
+    if isinstance(value, dict):
+        return {str(key): _clip_value(entry) for key, entry in value.items()}
+    return value
+
+
+def serialize_tool_data(data: dict | None) -> str | None:
+    """落库前递归裁剪大字段，保证 data_json 始终是合法 JSON。"""
+    if not data:
+        return None
+    raw = json.dumps(_clip_value(data), ensure_ascii=False)
+    if len(raw) <= DATA_MAX:
+        return raw
+    fallback = {
+        "truncated": True,
+        "display": data.get("display"),
+        "keys": sorted(str(key) for key in data.keys())[:20],
+    }
+    return json.dumps(fallback, ensure_ascii=False)
 
 
 def save_tool_call(
@@ -37,7 +64,7 @@ def save_tool_call(
                 tool_name=tool_name[:64],
                 args_json=args,
                 result_summary=(summary or "")[:SUMMARY_MAX],
-                data_json=json.dumps(data, ensure_ascii=False)[:DATA_MAX] if data else None,
+                data_json=serialize_tool_data(data),
                 status=status,
                 elapsed_ms=elapsed_ms,
                 llm_call_id=llm_call_id,

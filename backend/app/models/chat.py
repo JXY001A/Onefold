@@ -12,11 +12,13 @@ from .common import (
     Float,
     Index,
     Integer,
+    JSONB,
     Mapped,
     String,
     Text,
     mapped_column,
     now,
+    sql_text,
 )
 
 
@@ -42,6 +44,15 @@ class Conversation(Base):
     memory_snapshot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # 已注入模型的记忆增量游标；只推进，不修改快照
     memory_updates_seen_seq: Mapped[int] = mapped_column(
+        BigInteger, default=0, server_default="0"
+    )
+    # 会话级 Skill 描述快照；增删 Skill 不改它，只追加尾部台账
+    skills_snapshot: Mapped[list | None] = mapped_column(JSONB)
+    skills_snapshot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    skills_initialized: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    skill_changes_seen_seq: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default="0"
     )
     # 已压缩到哪一轮；为 0 表示还没压缩

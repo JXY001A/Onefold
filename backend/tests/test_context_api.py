@@ -11,7 +11,7 @@ from app.api.core.deps import Principal
 from app.db import SessionLocal
 from app.models import ContextSnapshot, Conversation, Message, Run, ToolCall
 from app.roles import OwnerKind
-from app.services.runs.context_view import tool_timing
+from app.services.runs.context_view import repair_tool_results, tool_timing
 from app.services.runs.context_store import _delta_categories, save_context_snapshots
 
 
@@ -236,3 +236,75 @@ def test_tool_timing_uses_history_source_run():
         db.query(Run).filter(Run.id == prior_run_id).delete()
         db.commit()
 
+
+
+def test_repair_tool_results_recovers_truncated_old_snapshot():
+    run_id = str(uuid4())
+    conv_id = str(uuid4())
+    with SessionLocal() as db:
+        db.add(Run(
+            id=run_id, conversation_id=conv_id, turn_no=1,
+            owner_key="user:u1", status="done",
+        ))
+        db.add(Message(
+            id=str(uuid4()), run_id=run_id, role="assistant", content="", seq=1,
+            tool_calls_json='[{"id":"call_old","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"a\"}"}}]',
+        ))
+        db.add(Message(
+            id=str(uuid4()), run_id=run_id, role="tool", content="写入成功",
+            tool_call_id="call_old", tool_name="write_file", seq=2,
+        ))
+        db.commit()
+        run = db.get(Run, run_id)
+        payload = {"categories": [{
+            "key": "tool_results", "label": "工具结果", "tokens": 99, "items": [],
+        }]}
+        repair_tool_results(db, run, payload, 1)
+        category = payload["categories"][0]
+        assert len(category["items"]) == 1
+        assert category["items"][0]["tool_name"] == "write_file"
+        assert category["items"][0]["tool_call_id"] == "call_old"
+        assert category["items"][0]["content"] == "写入成功"
+        db.query(Message).filter(Message.run_id == run_id).delete()
+        db.query(Run).filter(Run.id == run_id).delete()
+        db.commit()
+
+
+def test_context_item_finds_repaired_tool_result():
+    conv_id, run_id = str(uuid4()), str(uuid4())
+    with SessionLocal() as db:
+        db.add(Conversation(id=conv_id, owner_key="user:u1", title="回源测试"))
+        db.add(Run(id=run_id, owner_key="user:u1", conversation_id=conv_id, turn_no=1))
+        db.add(Message(
+            id=str(uuid4()), run_id=run_id, role="assistant", content="", seq=1,
+            tool_calls_json='[{"id":"call_repair","type":"function","function":{"name":"write_file","arguments":"{\\"path\\":\\"/workspace/a\\"}"}}]',
+        ))
+        db.add(Message(
+            id=str(uuid4()), run_id=run_id, role="tool", content="写入成功",
+            tool_call_id="call_repair", tool_name="write_file", seq=2,
+        ))
+        db.add(ContextSnapshot(
+            id=str(uuid4()), run_id=run_id, conversation_id=conv_id,
+            owner_key="user:u1", turn_no=1, step_no=1, model="m",
+            tokens_in=10, tokens_out=2, estimated=False, payload_version=2,
+            payload_json={"version": 2, "step": 1, "categories": [{
+                "key": "tool_results", "label": "工具结果", "tokens": 0, "items": [],
+            }]},
+            size_bytes=100,
+        ))
+        db.commit()
+    try:
+        with SessionLocal() as db:
+            result = context_item(
+                run_id, 1, "tool_results:recovered:call_repair", _principal(), db
+            )
+            assert result["content"] == "写入成功"
+            assert result["item"]["tool_name"] == "write_file"
+            assert result["source_alive"] is True
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(ContextSnapshot).where(ContextSnapshot.run_id == run_id))
+            db.execute(delete(Message).where(Message.run_id == run_id))
+            db.execute(delete(Run).where(Run.id == run_id))
+            db.execute(delete(Conversation).where(Conversation.id == conv_id))
+            db.commit()

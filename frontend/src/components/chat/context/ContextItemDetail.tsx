@@ -3,6 +3,7 @@ import type { ContextItem, ContextItemDetail as Detail } from "../../../lib/cont
 import { formatJson } from "../../../lib/contextInsight";
 import { EmptyText } from "../../ui/kit";
 import CopyButton from "../../common/CopyButton";
+import Icon from "../../ui/Icon";
 import MarkdownContent from "../../common/MarkdownContent";
 import ToolSchemaView from "./ToolSchemaView";
 
@@ -67,6 +68,17 @@ export default function ContextItemDetail({ item, detail, loading, error }: Prop
       )}
       {item.type === "tool_result" ? (
         <div className="flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between gap-gutter-sm rounded-sm border border-light-outline-variant bg-light-surface-container-low px-gutter-sm py-1.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+            <span className="flex min-w-0 items-center gap-1.5 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+              <Icon name="build" size={14} className="shrink-0 text-light-primary dark:text-dark-primary" />
+              <span className="truncate font-mono">{item.tool_name || item.title}</span>
+            </span>
+            {item.tool_call_id && (
+              <span className="max-w-[45%] shrink-0 truncate font-mono text-mono-sm text-light-outline dark:text-dark-outline">
+                {item.tool_call_id}
+              </span>
+            )}
+          </div>
           {args && (
             <div className="flex flex-col gap-1">
               <span className="font-label text-label-sm text-light-outline dark:text-dark-outline">调用参数</span>

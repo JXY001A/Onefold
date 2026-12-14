@@ -1,6 +1,7 @@
 """上下文快照读模型：兼容旧 payload，合并 system 并修正泛标题。"""
 
 import copy
+import json
 
 from sqlalchemy import select
 
@@ -158,6 +159,119 @@ def normalize_payload(payload: dict | None, db=None) -> dict:
     return out
 
 
+def _tool_batches(db, run_id: str) -> list[list[tuple[Message, dict]]]:
+    """按「assistant tool_calls → 后续 tool 消息」还原每一步的工具批次。"""
+    rows = list(
+        db.execute(
+            select(Message).where(Message.run_id == run_id).order_by(Message.seq)
+        ).scalars()
+    )
+    batches: list[list[tuple[Message, dict]]] = []
+    current: list[tuple[Message, dict]] | None = None
+    meta: dict[str, dict] = {}
+    for message in rows:
+        if message.role == "assistant" and message.tool_calls_json:
+            try:
+                calls = json.loads(message.tool_calls_json)
+            except ValueError:
+                calls = []
+            current = []
+            batches.append(current)
+            for call in calls if isinstance(calls, list) else []:
+                fn = call.get("function") or {}
+                meta[str(call.get("id") or "")] = {
+                    "name": str(fn.get("name") or ""),
+                    "arguments": str(fn.get("arguments") or ""),
+                }
+        elif message.role == "tool":
+            if current is None:
+                continue
+            current.append((message, meta.get(str(message.tool_call_id) or "", {})))
+    return batches
+
+
+def _recover_tool_item(message: Message, meta: dict) -> dict:
+    text = str(message.content or "")
+    name = str(message.tool_name or meta.get("name") or "工具结果")
+    return {
+        "id": f"tool_results:recovered:{message.tool_call_id or message.id}",
+        "type": "tool_result",
+        "title": name,
+        "tokens": estimate_tokens(text),
+        "chars": len(text),
+        "preview": _clip(text, 800),
+        "precision": "ref",
+        "source": {"type": "message", "message_id": message.id, "run_id": message.run_id},
+        "content": text[:4000],
+        "tool_name": name,
+        "tool_args": str(meta.get("arguments") or "")[:4000] or None,
+        "tool_call_id": str(message.tool_call_id or "") or None,
+    }
+
+
+def repair_tool_results(
+    db,
+    run: Run,
+    payload: dict,
+    step_no: int,
+    raw_payload: dict | None = None,
+) -> None:
+    """旧快照可能因体积截断丢掉工具条目；从落库消息补齐，保证面板可见。"""
+    batches = _tool_batches(db, run.id)
+    if not batches:
+        return
+    category = next(
+        (item for item in payload.get("categories") or [] if item.get("key") == "tool_results"),
+        None,
+    )
+    raw_category = next(
+        (
+            item
+            for item in (raw_payload or {}).get("categories") or []
+            if item.get("key") == "tool_results"
+        ),
+        None,
+    )
+    items = category.get("items") if category else []
+    existing_calls = {str(item.get("tool_call_id") or "") for item in items or []}
+    existing_messages = {
+        str((item.get("source") or {}).get("message_id") or "") for item in items or []
+    }
+    recovered: list[dict] = []
+    for batch in batches[: max(0, step_no)]:
+        for message, meta in batch:
+            call_id = str(message.tool_call_id or "")
+            if call_id and call_id in existing_calls:
+                continue
+            if message.id in existing_messages:
+                continue
+            recovered.append(_recover_tool_item(message, meta))
+    if not recovered:
+        return
+    if category is None:
+        category = {
+            "key": "tool_results",
+            "label": LABELS["tool_results"],
+            "tokens": 0,
+            "pct": 0,
+            "items": [],
+        }
+        payload.setdefault("categories", []).append(category)
+    category["items"].extend(recovered)
+    base_tokens = int((raw_category or {}).get("tokens") or 0)
+    if base_tokens > 0:
+        category["tokens"] = base_tokens
+    else:
+        category["tokens"] = int(category.get("tokens") or 0) + sum(
+            int(entry.get("tokens") or 0) for entry in recovered
+        )
+    total = sum(int(entry.get("tokens") or 0) for entry in payload["categories"])
+    for entry in payload["categories"]:
+        entry["pct"] = (
+            round(int(entry.get("tokens") or 0) / total * 100, 1) if total else 0
+        )
+
+
 def tool_timing(db, run: Run, item: dict) -> dict:
     """工具结果条目对应审计行的耗时；历史条目按来源 Run 回查。"""
     source = item.get("source") or {}
@@ -249,3 +363,13 @@ def assistant_category(db, run_id: str) -> dict | None:
         "pct": 0,
         "items": items,
     }
+
+
+def load_context_payload(db, run: Run, raw_payload: dict | None, step_no: int) -> dict:
+    """上下文洞察唯一的读模型入口：规范化、补助手回答、修复旧快照工具条目。"""
+    payload = normalize_payload(raw_payload, db)
+    assistant = assistant_category(db, run.id)
+    if assistant:
+        merge_category(payload, assistant)
+    repair_tool_results(db, run, payload, step_no, raw_payload)
+    return payload

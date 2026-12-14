@@ -1,7 +1,8 @@
 import { useState } from "react";
-import type { ChatMessage, Citation } from "../../lib/chat";
+import type { ChatMessage } from "../../lib/chat";
 import MarkdownContent from "../common/MarkdownContent";
 import CitationBadges from "./CitationBadges";
+import MessageFileCard from "./MessageFileCard";
 import RetrievalStatus from "./RetrievalStatus";
 import ToolDrawer from "./ToolDrawer";
 import UserBubble from "./UserBubble";
@@ -12,14 +13,17 @@ type Props = {
   focus?: boolean;
   /** 检查器展开态：画布不显示提问卡 */
   expanded?: boolean;
-  onCitation?: (citation: Citation) => void;
+  /** 当前轮是否仍在流式生成；停止后不再显示光标 */
+  showCaret?: boolean;
 };
 
 /** 单条消息：提问卡 / 专注问题行；助手报告按设计稿编辑式排版（无核心结论标记则不套竖线）。 */
-export default function MessageItem({ message, focus = false, expanded = false, onCitation }: Props) {
+export default function MessageItem({ message, focus = false, expanded = false, showCaret = false }: Props) {
   const [open, setOpen] = useState(false);
   const tools = (message.tools ?? []).filter((tool) => tool.name !== "todo_write");
   const citations = message.citations ?? [];
+  const parts = message.parts ?? [];
+  const files = parts.flatMap((part) => (part.type === "file" ? [part.file] : []));
 
   if (message.role === "user") {
     if (focus || expanded) {
@@ -48,11 +52,28 @@ export default function MessageItem({ message, focus = false, expanded = false, 
       {!focus && !expanded && <RetrievalStatus tools={tools} onOpenDetails={() => setOpen(true)} />}
 
       <div className="chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-        <MarkdownContent content={message.content} />
-        {message.content === "" && <span className="of-caret" />}
+        {parts.length > 0 ? (
+          <div className="flex flex-col gap-gutter-md">
+            {parts.map((part, index) =>
+              part.type === "text" ? (
+                <MarkdownContent key={`text-${index}`} content={part.text} files={files} />
+              ) : (
+                <MessageFileCard key={`file-${part.file.id}-${index}`} file={part.file} />
+              ),
+            )}
+            {!parts.some((part) => part.type === "text" && part.text) && showCaret && (
+              <span className="of-caret" />
+            )}
+          </div>
+        ) : (
+          <>
+            <MarkdownContent content={message.content} />
+            {message.content === "" && showCaret && <span className="of-caret" />}
+          </>
+        )}
       </div>
 
-      <CitationBadges citations={citations} onPick={onCitation} />
+      <CitationBadges citations={citations} />
 
       {open && tools.length > 0 && <ToolDrawer tools={tools} onClose={() => setOpen(false)} />}
     </article>

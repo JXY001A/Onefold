@@ -13,6 +13,7 @@ from ...run_status import RunStatus
 from ..history import finish_run, save_transcript
 from ..history.history_compaction import schedule_compaction
 from ..memory import advance_memory_cursor, enqueue_memory_job, memory_enabled_for
+from ..skills import advance as advance_skill_cursor
 from ..infra.quota import rounds_used
 from ..infra.trace_store import save_trace
 from .context_store import save_context_snapshots
@@ -39,6 +40,7 @@ def finalize_run(
     usage: dict | None = None,
     plan=None,
     memory_delta_seq: int = 0,
+    skill_changes_seq: int = 0,
 ) -> None:
     """把本轮结果落库并触发后续任务；任何一步失败都只记日志。
 
@@ -72,6 +74,12 @@ def finalize_run(
             advance_memory_cursor(conversation_id, owner_key, memory_delta_seq)
         except Exception:
             logger.exception("advance memory cursor failed: run=%s", run_id)
+
+    if skill_changes_seq:
+        try:
+            advance_skill_cursor(conversation_id, owner_key, skill_changes_seq)
+        except Exception:
+            logger.exception("advance skill cursor failed: run=%s", run_id)
 
     # 记忆提取只登记任务，绝不阻塞本轮回答；失败也不影响聊天。
     # 所有登录角色（Role 枚举中的 member/admin/superadmin）都登记；

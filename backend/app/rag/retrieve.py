@@ -98,7 +98,7 @@ def retrieve(
     own_session = db is None
     db = db or SessionLocal()
     try:
-        # 词法优先级高于向量
+        # TODO: 稀疏检索：词法优先级高于向量
         lexical = lexical_candidates(
             db,
             query,
@@ -110,6 +110,7 @@ def retrieve(
         )
         vector: list[Candidate] = []
         try:
+            #TODO: 稠密检索
             vector = vector_candidates(
                 db,
                 embed_texts([query])[0],

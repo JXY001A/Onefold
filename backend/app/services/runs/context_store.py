@@ -7,12 +7,13 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from ...config import settings
 from ...db import SessionLocal
 from ...models import ContextSnapshot, Run, as_utc
-from .context_view import assistant_category, merge_category, normalize_payload, tool_timing
+from .context_view import load_context_payload, tool_timing
 
 logger = logging.getLogger(__name__)
-MAX_STEPS = 12
+MAX_STEPS = settings.agent_max_steps
 def _model_of(run: Run) -> str:
     try:
         spec = json.loads(run.spec_json or "{}")
@@ -143,10 +144,7 @@ def recent_runs(db, conversation_id: str) -> list[dict]:
         last = rows[-1] if rows else None
         delta_categories = []
         if last is not None:
-            payload = normalize_payload(last.payload_json, db)
-            assistant = assistant_category(db, run.id)
-            if assistant:
-                merge_category(payload, assistant)
+            payload = load_context_payload(db, run, last.payload_json, last.step_no)
             delta_categories = _delta_categories(payload, run.id, run.id == first_id)
         duration_ms = None
         if run.started_at and run.ended_at:
@@ -194,10 +192,7 @@ def cumulative_context(db, selected_run: Run) -> list[dict]:
         last = rows[-1] if rows else None
         if last is None:
             continue
-        payload = normalize_payload(last.payload_json, db)
-        assistant = assistant_category(db, run.id)
-        if assistant:
-            merge_category(payload, assistant)
+        payload = load_context_payload(db, run, last.payload_json, last.step_no)
         for section in _delta_sections(payload, run.id, run.id == first_id):
             entry = totals.setdefault(section["key"], {
                 "key": section["key"],

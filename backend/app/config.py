@@ -194,11 +194,49 @@ class Settings(BaseSettings):
     inbox_idle_poll_s: float = 2.0
     inbox_stream_timeout_s: int = 1800
     inbox_replay_limit: int = 50
+    # ── Skill 目录 / 导入 ─────────────────────────────────
+    skills_import_max_mb: int = 20       # zip/tar 包上限
+    skills_file_max_kb: int = 256        # 单 SKILL.md 上限
+    skills_zip_files_max: int = 256      # zip/tar 条目上限
+    skills_description_chars: int = 500  # description 上限
+    skills_personal_max: int = 10        # 普通用户个人 Skill 安装上限
+    skills_delta_max_items: int = 10     # 尾部 Skill 变更最多条数
+    skills_delta_max_chars: int = 2000   # 尾部 Skill 变更字符预算
+    skills_delta_retention_days: int = 30
+    github_token: str = ""               # 可选：GitHub API 限流/私库预留
+    github_download_timeout_s: int = 20
+    github_api_timeout_s: int = 10
+    skill_install_timeout_s: int = 60
+    # ── 沙箱 / 代码执行 ───────────────────────────────────
+    sandbox_runner_url: str = ""          # 例：http://sandbox-runner:8010
+    sandbox_runner_token: str = ""        # 内部服务共享 token
+    sandbox_host_data_dir: str = ""       # 宿主 data 绝对路径，供 docker 子容器挂载
+    sandbox_python_image: str = "python:3.12-slim"
+    sandbox_node_image: str = "node:20-slim"
+    sandbox_concurrency: int = 1
+    sandbox_queue_timeout_s: int = 30
+    sandbox_timeout_s: int = 20
+    sandbox_guest_timeout_s: int = 10
+    sandbox_memory_mb: int = 256
+    sandbox_guest_memory_mb: int = 128
+    sandbox_cpus: float = 0.5
+    sandbox_max_output_bytes: int = 8192
+    sandbox_guest_max_output_bytes: int = 4096
+    sandbox_max_runs_per_hour: int = 20
+    sandbox_guest_max_runs_per_hour: int = 5
+    sandbox_workspace_mb: int = 50
+    sandbox_workspace_ttl_days: int = 30
     @model_validator(mode="after")
     def _guard_prod_secret(self) -> "Settings":
         """生产环境禁止使用默认 JWT 密钥：默认值是公开的，谁都能伪造登录态。"""
         if self.env == "prod" and self.jwt_secret in ("change-me", "change-me-in-env"):
             raise ValueError("生产环境必须通过环境变量设置强随机 JWT_SECRET")
+        if (
+            self.env == "prod"
+            and self.sandbox_runner_url
+            and (not self.sandbox_runner_token or self.sandbox_runner_token.startswith("change-me"))
+        ):
+            raise ValueError("生产环境启用沙箱时必须设置强随机 SANDBOX_RUNNER_TOKEN")
         return self
 # 模块级单例:导入本模块的这一刻,就会完成「读取 .env/环境变量 → 类型转换 → 校验」,
 # 任何一步失败都会让进程启动直接崩掉(fail-fast),把配置问题暴露在部署时而非运行时。

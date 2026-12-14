@@ -11,6 +11,7 @@ from .common import (
     DateTime,
     Index,
     Integer,
+    JSONB,
     Mapped,
     String,
     Text,
@@ -111,10 +112,17 @@ class Chunk(Base):
 
 class Artifact(Base):
     __tablename__ = "artifacts"
+    __table_args__ = (Index("ix_artifacts_owner_created", "owner_key", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     run_id: Mapped[str | None] = mapped_column(String(36), index=True)
     user_id: Mapped[str | None] = mapped_column(String(36))
+    # 新产物归属；旧行可能为空
+    owner_key: Mapped[str | None] = mapped_column(String(80), index=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    filename: Mapped[str | None] = mapped_column(String(255))
+    mime: Mapped[str | None] = mapped_column(String(128))
+    sha256: Mapped[str | None] = mapped_column(String(64), index=True)
     path: Mapped[str] = mapped_column(String(512))
     size: Mapped[int] = mapped_column(Integer, default=0)
     kind: Mapped[str | None] = mapped_column(String(32))
@@ -123,15 +131,46 @@ class Artifact(Base):
 
 
 class Skill(Base):
+    """Skill 包：个人可见或公共可见；正文和脚本都在磁盘目录里。"""
+
     __tablename__ = "skills"
+    __table_args__ = (
+        Index(
+            "uq_skill_public_name",
+            "name",
+            unique=True,
+            postgresql_where=sql_text("visibility = 'public' AND status = 'active'"),
+        ),
+        Index(
+            "uq_skill_personal_name",
+            "owner_key",
+            "name",
+            unique=True,
+            postgresql_where=sql_text("visibility = 'personal' AND status = 'active'"),
+        ),
+        Index("ix_skills_visibility_status", "visibility", "status", "updated_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    owner_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    # 个人 Skill 的 owner；公共 Skill 为空
+    owner_key: Mapped[str | None] = mapped_column(String(80), index=True)
+    # 公共 Skill 的发布管理员；个人 Skill 与 owner 相同
+    created_by: Mapped[str | None] = mapped_column(String(80), index=True)
     name: Mapped[str] = mapped_column(String(64))
     version: Mapped[str | None] = mapped_column(String(32))
+    # 包目录：data/skills/<id>/SKILL.md
     path: Mapped[str] = mapped_column(String(512))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    visibility: Mapped[str] = mapped_column(String(16), default="personal")
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    has_script: Mapped[bool] = mapped_column(Boolean, default=False)
+    script_runtimes: Mapped[list | None] = mapped_column(JSONB, default=list)
+    unsupported_scripts: Mapped[int] = mapped_column(Integer, default=0)
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class DocumentJob(Base):

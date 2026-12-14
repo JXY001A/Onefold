@@ -4,11 +4,22 @@
 """
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 
+from app.db import SessionLocal
+from app.models import Conversation
 from app.services.history import (
     conversation_owned_by,
     list_conversations,
     load_conversation_messages,
+)
+from app.services.skills import (
+    SkillStoreError,
+    enabled_visible,
+    list_selected,
+    reconcile,
+    serialize_skill,
+    sync_selection,
 )
 from ..core.deps import Principal, current_principal
 
@@ -45,3 +56,43 @@ def conversation_messages(
         raise HTTPException(404, "会话不存在")
     limit = max(1, min(limit, 500))
     return load_conversation_messages(conversation_id, limit=limit)
+
+class SkillSelectionIn(BaseModel):
+    skill_ids: list[str]
+
+
+@router.get("/conversations/{conversation_id}/skills")
+def conversation_skills(
+    conversation_id: str,
+    principal: Principal = Depends(current_principal),
+):
+    if not conversation_owned_by(conversation_id, principal.owner_key):
+        raise HTTPException(404, "会话不存在")
+    reconcile(conversation_id, principal.owner_key)
+    selected = list_selected(conversation_id, principal.owner_key)
+    with SessionLocal() as db:
+        conv = db.get(Conversation, conversation_id)
+        available = enabled_visible(db, principal.owner_key)
+        initialized = bool(conv and conv.skills_initialized)
+    return {
+        "initialized": initialized,
+        "selected": [serialize_skill(skill, principal) for skill in selected],
+        "available": [serialize_skill(skill, principal) for skill in available],
+        "default_ids": [],
+    }
+
+
+@router.put("/conversations/{conversation_id}/skills")
+def update_conversation_skills(
+    conversation_id: str,
+    body: SkillSelectionIn,
+    principal: Principal = Depends(current_principal),
+):
+    if not conversation_owned_by(conversation_id, principal.owner_key):
+        raise HTTPException(404, "会话不存在")
+    try:
+        sync_selection(conversation_id, principal.owner_key, body.skill_ids)
+    except SkillStoreError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    selected = list_selected(conversation_id, principal.owner_key)
+    return {"selected": [serialize_skill(skill, principal) for skill in selected]}

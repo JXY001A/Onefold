@@ -81,7 +81,7 @@ def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict
                         content=text,
                     )
                 )
-            elif kind == "skill":
+            elif kind in ("skill", "skill_update"):
                 buckets["skill"].append(
                     item(f"skill:{index}", "skill", preview(text) or "技能", text, "preview", source)
                 )

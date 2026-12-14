@@ -16,6 +16,7 @@ export type ContextItem = {
   content?: string;
   tool_name?: string;
   tool_args?: string | null;
+  tool_call_id?: string | null;
   elapsed_ms?: number | null;
   round_no?: number;
   detail_run_id?: string;
@@ -118,12 +119,14 @@ export type ContextItemDetail = {
 export function fetchLatestContext(conversationId: string): Promise<ContextLatest> {
   return apiRequest<ContextLatest>(
     `/api/conversations/${encodeURIComponent(conversationId)}/context/latest`,
+    { cache: "no-store" },
   );
 }
 
 export function fetchCumulativeContext(runId: string): Promise<ContextCumulative> {
   return apiRequest<ContextCumulative>(
     `/api/runs/${encodeURIComponent(runId)}/context/cumulative`,
+    { cache: "no-store" },
   );
 }
 
@@ -131,6 +134,7 @@ export function fetchRunContext(runId: string, step?: number): Promise<ContextRu
   const query = step ? `?step=${step}` : "";
   return apiRequest<ContextRunDetail>(
     `/api/runs/${encodeURIComponent(runId)}/context${query}`,
+    { cache: "no-store" },
   );
 }
 
@@ -141,5 +145,6 @@ export function fetchContextItem(
 ): Promise<ContextItemDetail> {
   return apiRequest<ContextItemDetail>(
     `/api/runs/${encodeURIComponent(runId)}/context/steps/${step}/items/${encodeURIComponent(itemId)}`,
+    { cache: "no-store" },
   );
 }

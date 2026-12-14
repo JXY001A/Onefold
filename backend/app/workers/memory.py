@@ -24,6 +24,7 @@ from ..config import settings
 from ..db import warn_db_unavailable
 from ..services.memory import (
     apply_extraction,
+    candidate_supported_by_source,
     claim_memory_job,
     fail_memory_job,
     finish_memory_job,
@@ -34,6 +35,7 @@ from ..services.memory import (
 )
 from .memory_extract import extract as _extract
 from .memory_schema import CardOp, ExtractionResult, MemorySchemaError, NoteOp
+from ..services.skills import purge_old as purge_old_skill_changes
 from .runner import run_worker_process
 
 logger = logging.getLogger("onefold.memory_worker")
@@ -72,20 +74,28 @@ def process_job(job: dict[str, Any]) -> None:
 
     # 白名单：只有用户本人说过的话才能作为证据
     allowed_ids = {t["id"] for t in user_turns}
+    user_text = {t["id"]: str(t.get("content") or "") for t in user_turns}
 
-    # 调用模型提取记忆
-    result = _extract(owner_key, turns, int(job.get("priority") or 0))
+    # 只把用户消息交给提取器，助手/工具内容不进入提取上下文
+    result = _extract(owner_key, user_turns, int(job.get("priority") or 0))
 
-    # 只保留有用户证据的候选；模型编造或引用了助手/工具消息的 message id 直接丢弃
+    # 只保留有用户证据的候选；模型编造、引用助手/工具消息，或把 Skill/文件路径
+    # 硬挂到用户短回复上的候选直接丢弃
+    def valid(item: dict) -> bool:
+        source_id = str(item.get("source_message_id") or "")
+        return source_id in allowed_ids and candidate_supported_by_source(
+            str(item.get("text") or ""), user_text.get(source_id, "")
+        )
+
     cards = [
-        c.model_dump()
-        for c in result.cards[: settings.memory_extract_max_cards]
-        if c.source_message_id in allowed_ids
+        item
+        for item in (c.model_dump() for c in result.cards[: settings.memory_extract_max_cards])
+        if valid(item)
     ]
     notes = [
-        n.model_dump()
-        for n in result.notes[: settings.memory_extract_max_notes]
-        if n.source_message_id in allowed_ids
+        item
+        for item in (n.model_dump() for n in result.notes[: settings.memory_extract_max_notes])
+        if valid(item)
     ]
 
     if not cards and not notes:
@@ -126,6 +136,7 @@ def worker_loop(worker_id: str, stop_event: threading.Event) -> None:
         try:
             if time.monotonic() - last_cleanup > CLEANUP_INTERVAL_S:
                 purge_old_memory_updates()
+                purge_old_skill_changes()
                 last_cleanup = time.monotonic()
             # 抢任务
             job = claim_memory_job(worker_id)

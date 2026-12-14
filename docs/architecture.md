@@ -22,7 +22,7 @@ Browser
 | `agent/` | 上下文预算、ReAct 循环、工具路由（`tools.py` = 工具注册表） |
 | `rag/` | 分块、嵌入、索引、检索、重排 |
 | `services/` | 业务能力层，不感知 HTTP，按域分子包：`memory/` 长期记忆、`history/` 会话历史、`documents/` 文档与知识库、`runs/` 对话运行、`infra/` 配额/账号/邮件/链路、`tools/` 联网与抓取；`memory/__init__.py` / `history/__init__.py` 是域门面，根目录只留 `llm.py` 与 `concurrency.py` |
-| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引（队列状态在 `services/memory/memory_jobs.py` / `services/documents/document_jobs.py`） |
+| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引；`sandbox_runner/` 是只挂 Docker socket 的独立执行服务 |
 | `mcp_server.py` | MCP stdio 入口；HTTP 后续挂载 |
 | `models/` | 数据表，按业务域分文件（account / chat / document / memory），`__init__.py` 统一导出；PostgreSQL（timestamptz / 索引） |
 
@@ -51,9 +51,12 @@ Browser
 - 会话层级：`conversations`（会话元信息 / 标题 / `owner_key`）→ `runs`（每轮执行）→ `messages`（消息）
 - Run 级计划：`runs.plan_json` 保存 `status/current_item_id/counts/items/version` 快照；并行任务允许多个 `in_progress`，`current_item_id` 取第一个；旧 Run 为 NULL，前端降级为无计划
 - 消息带 `seq`（轮内序号）、`tool_call_id` / `tool_name`（工具行）、`tool_calls_json`（assistant 的调用声明），索引 `(run_id, seq)`
-- `tool_calls` 表：审计用摘要（参数、耗时、成败、结果前 200 字）+ `data_json`（结构化结果：搜索命中的标题/链接/站点/日期/简介），供前端侧栏展示
+- `tool_calls` 表：审计用摘要（参数、耗时、成败、结果前 200 字）+ `data_json`（统一含 `display: {label, kind, target}` 与工具结构化结果；落库前递归裁剪并保证合法 JSON），供前端抽屉与历史回放展示
 - 访问记录：`visits`（进入 / 离开时间、停留时长、IP、UA 解析出的设备 / OS / 浏览器、屏幕、时区、来源页），供后续用户画像使用
 - 长期记忆：`memory_items`（卡片 / 笔记）、`memory_jobs`（提取任务队列）、`memory_events`（变更审计）、`memory_settings`（用户/访客开关）、`memory_updates`（会话增量台账）
+- Skill：`skills`（个人/公共与脚本元数据）、`conversation_skills`（会话选择）、`conversation_skill_changes`（会话内增删台账）；`conversations.skills_snapshot` 冻结首轮 header
+- Skill 文件：`data/skills/<id>/`（只读挂载）；执行工作区：`data/workspaces/<conversation_id>/`
+- Skill 系统详细设计与沙箱边界：`docs/skill-system-design.md`
 - 记忆通知：`inbox_messages`（通用站内消息，含未读与 SSE 游标），自动提取完成后写入并在前端弹窗
 - 记忆系统详细设计与图：`docs/memory-system-design.md`
 - 访客记忆：demo 预设同样开启记忆，累计默认 3 轮后开始提取；注册时随 `guest:<id>` 数据迁移到 `user:<id>`
@@ -77,7 +80,10 @@ Browser
 
 - 接口：DeepSeek 官方独立 API —— `POST /v1/tools/search`、`POST /v1/tools/fetch`，与聊天共用同一把 `api_key`
 - 为什么不用服务端联网工具 `deepseek_web_search`：它不能与自定义 tools 共存、用过不能续写、回放要 `signature`，锁死在单一供应商的协议里
-- 工具集（`agent/tools.py`）：`web_search`、`fetch_url`、`search_knowledge`、`conversation_history`、`memory_search`；`SEARCH_ENABLED=false` 只下线联网工具
+- 工具集（`agent/tools/registry.py`）：每个工具登记一条 `ToolDescriptor`（schema、执行器、超时、审计参数裁剪、`label/kind/target` 展示元数据）；当前包括 `web_search`、`fetch_url`、`search_knowledge`、`conversation_history`、`memory_search`、`read_file`、`list_files`、`write_file`、`run_code`（登录用户统一执行代码/Skill 脚本）、`run_skill_script`（仅游客运行公共 Skill 脚本）、`install_github_skill`、`todo_write`；`SEARCH_ENABLED=false` 只下线联网工具
+- `execute()` 统一为结果补 `display: { label, kind, target }`，随 SSE `tool_result.detail` 与 `tool_calls.data_json` 落库；`data_json` 落库前递归裁剪大字段，保证始终是合法 JSON。前端只按 `display.kind` 选择渲染，不再按 `items` 猜工具类型
+- 新增工具只需：实现 handler、登记一条 `ToolDescriptor`（选择 `group` 与展示 `label/kind/target`）、补对应测试；上下文快照按通用 `tool` 消息处理，不感知具体工具；`tests/test_tool_pipeline.py` 守护工具集元数据与快照覆盖
+- 文件工具只能访问 `/workspace`（登录用户）和当前会话选中的 `/skills`；代码执行只走独立 `sandbox-runner`，API 不持有 Docker socket
 - `RunSpec.tools` 仅记录外部联网工具；`spec.internal_tools` 按 `RAG/history/memory` 开关派生，并写入 `spec_json.internal_tools`，快照可自描述完整工具集
 - `EXTERNAL_TOOLS` 只包含 `web_search` / `fetch_url`；内部工具由 `specs_for` 按 flags 挂载
 - `search_knowledge` 是模型主动补查入口：首轮仍自动注入相关片段，模型在资料不足或需要精确查找时再调用；返回片段带 `[cN]` 编号
@@ -120,12 +126,12 @@ build_messages(query, load_history(...))
 
 ### 前端呈现
 
-工具痕迹不铺在回答下面，而是收在消息气泡右上角一个胶囊（「正在搜索… / 搜索到 N 个网页」），点开右侧抽屉「搜索与抓取」：
+工具痕迹收在消息气泡的工具卡中，点开右侧抽屉「工具详情」：按 `display.kind` 分别渲染网页搜索/抓取、知识库片段、文件列表、代码输出、安装与产物；未知工具回退为通用摘要卡片。
 
-- 按调用分组，每组列出搜索词/抓取地址
-- 搜索结果每条：站点 · 日期 / 标题（外链）/ 简介（200 字内、3 行截断）
+- 网页搜索结果每条：站点 · 日期 / 标题（外链）/ 简介（200 字内、3 行截断）
 - 结构化数据随 SSE `tool_result.detail` 实时下发，刷新后从 `tool_calls.data_json` 回放
 - 早期会话没有 `data_json`：回放时从 tool 正文里用正则恢复标题/链接/站点/日期/简介（`history._parse_tool_text`），保证历史链接同样可点
+- 上下文洞察读取统一走 `context_view.load_context_payload`：规范化、补助手回答、修复被旧截断逻辑丢掉的工具条目；列表、步骤摘要和条目回源使用同一读模型
 
 ### 跨轮回放
 
@@ -161,4 +167,4 @@ build_messages(query, load_history(...))
 
 1. `api/admin.py`：run 回放、访客画像报表、登录用户每日配额
 2. `mcp_server.py`：只读工具 + HTTP 挂载
-3. 代码执行 / 更多内置工具：往 `agent/tools.py` 的 `_SPECS` 加一条、`execute()` 加一个分支即可
+3. 更多内置工具：在 `agent/tools/registry.py` 的 `TOOL_DESCRIPTORS` 登记 `ToolDescriptor`（schema + handler + 展示元数据），不要另起 `if/elif` 分支；需要隔离执行的代码走 `sandbox-runner`，不要在 API 进程里跑；提交前跑 `tests/test_tool_pipeline.py`

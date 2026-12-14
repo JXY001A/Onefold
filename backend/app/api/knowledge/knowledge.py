@@ -38,6 +38,7 @@ def _serialize(doc: Document) -> dict:
     return {
         "id": doc.id,
         "kb_id": doc.kb_id,
+        "mime": doc.mime,
         "scope": "public",
         "filename": doc.filename,
         "size": doc.size,

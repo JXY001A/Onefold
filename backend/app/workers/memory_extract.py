@@ -19,42 +19,63 @@ from .memory_schema import (
 )
 
 
-def _existing_cards(owner_key: str) -> list[dict[str, Any]]:
-    """给模型看当前卡片，便于判断重复/更新。
+EXISTING_CARDS_LIMIT = 50
+EXISTING_NOTES_LIMIT = 30
+TURN_CHARS = 4000
 
-    只取 status=active 的卡片，已软删除的不再送给模型；
-    返回精简字段（不含 id / 计数），减少 prompt 体积。
+
+def _existing_memories(owner_key: str) -> dict[str, list[dict[str, Any]]]:
+    """给模型看已有卡片和笔记，便于判断重复/更新。
+
+    只取 status=active 的记录；笔记也一起给出，避免模型换种说法重复写同一条背景。
     """
     db = SessionLocal()
     try:
-        rows = db.execute(
-            select(MemoryItem).where(
+        cards = db.execute(
+            select(MemoryItem)
+            .where(
                 MemoryItem.owner_key == owner_key,
                 MemoryItem.kind == "card",
                 MemoryItem.status == "active",
             )
+            .order_by(MemoryItem.updated_at.desc())
+            .limit(EXISTING_CARDS_LIMIT)
         ).scalars().all()
-        return [
-            {"category": r.category, "key": r.key, "value": r.value, "text": r.text}
-            for r in rows
-        ]
+        notes = db.execute(
+            select(MemoryItem)
+            .where(
+                MemoryItem.owner_key == owner_key,
+                MemoryItem.kind == "note",
+                MemoryItem.status == "active",
+            )
+            .order_by(MemoryItem.updated_at.desc())
+            .limit(EXISTING_NOTES_LIMIT)
+        ).scalars().all()
+        return {
+            "cards": [
+                {"category": r.category, "key": r.key, "value": r.value, "text": r.text}
+                for r in cards
+            ],
+            "notes": [{"category": r.category, "text": r.text} for r in notes],
+        }
     finally:
         db.close()
 
 
 def _build_messages(owner_key: str, turns: list[dict[str, str]], priority: int) -> list[dict]:
-    """把最近对话和已有卡片拼成提取 prompt；显式记住会加一句强约束。
+    """把最近用户消息和已有记忆拼成提取 prompt；显式记住会加一句强约束。
 
-    每条对话前缀标上 [message_id] 和角色，模型必须原样引用这个 id 作为证据，
-    后面的 process_job 会拿它去校验（只接受 role=user 的 id）。
+    只把用户消息交给模型，助手和工具内容不进入提取上下文，避免把助手做过的事
+    误记成用户事实。每条消息标上 [message_id]，模型必须原样引用作为证据。
     """
-    # 拿到传入用户的现有卡片
-    cards = _existing_cards(owner_key)
+    existing = _existing_memories(owner_key)
+    user_turns = [t for t in turns if t.get("role") == "user"]
     conversation = "\n".join(
-        f"[{t['id']}] {t['role'].upper()}: {t['content']}" for t in turns
+        f"[{t['id']}] USER: {str(t.get('content') or '')[:TURN_CHARS]}"
+        for t in user_turns
     )
     user_note = (
-        "\n用户明确要求记住这次内容，请优先提取；仍必须遵守证据规则。"
+        "\n用户明确要求记住这次内容，请优先提取；仍必须遵守证据与长期价值规则。"
         if priority >= 10
         else ""
     )
@@ -72,8 +93,11 @@ def _build_messages(owner_key: str, turns: list[dict[str, str]], priority: int) 
         {
             "role": "user",
             "content": (
-                f"当前卡片：\n{json.dumps(cards, ensure_ascii=False, default=str)}\n\n"
-                f"最近对话：\n{conversation}\n\n"
+                "已有记忆（仅用于去重；卡片可更新，笔记不要换说法重复）：\n"
+                f"卡片：{json.dumps(existing['cards'], ensure_ascii=False, default=str)}\n"
+                f"笔记：{json.dumps(existing['notes'], ensure_ascii=False, default=str)}\n\n"
+                "最近用户消息（仅用户本人发言；助手和工具内容未提供，禁止猜测）：\n"
+                f"{conversation}\n\n"
                 "请输出 JSON：{\"cards\": [...], \"notes\": [...]}"
             ),
         },
