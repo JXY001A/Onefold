@@ -1,6 +1,8 @@
 """上下文快照：分类、用量校准与预览边界。"""
 
-from app.agent.context.snapshot import build_context_snapshot
+import json
+
+from app.agent.context.snapshot import MAX_BYTES, build_context_snapshot
 
 
 def _messages():
@@ -121,3 +123,51 @@ def test_tool_notes_stay_in_history_with_content():
     assert entry["type"] == "tool_notes"
     assert entry["title"] == "历史工具调用摘要"
     assert "memory_search" in entry["content"]
+
+
+def test_truncated_snapshot_keeps_tool_result_items():
+    messages = [{"role": "system", "content": "系统提示" * 4000}]
+    for index in range(40):
+        messages.append({"role": "assistant", "content": f"历史回答 {index} " + "内容" * 700})
+    messages.extend(
+        [
+            {"role": "user", "content": "当前问题"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{
+                    "id": "call_big",
+                    "type": "function",
+                    "function": {"name": "write_file", "arguments": '{"path":"/workspace/a.html"}'},
+                }],
+            },
+            {
+                "role": "tool",
+                "tool_call_id": "call_big",
+                "name": "write_file",
+                "content": "写入成功" + "很长的工具输出" * 1200,
+            },
+        ]
+    )
+    payload = build_context_snapshot(
+        step=1,
+        messages=messages,
+        status_bar={},
+        tools=[{
+            "type": "function",
+            "function": {"name": "write_file", "description": "写文件" * 2000, "parameters": {}},
+        }],
+        chunks=[],
+        usage={"prompt_tokens": 30000, "completion_tokens": 10},
+    )
+    assert payload is not None
+    assert payload["truncated"] is True
+    category = next(
+        item for item in payload["categories"] if item["key"] == "tool_results"
+    )
+    entry = next(
+        item for item in category["items"] if item["type"] == "tool_result"
+    )
+    assert entry["tool_name"] == "write_file"
+    assert entry["tool_call_id"] == "call_big"
+    assert len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) <= MAX_BYTES

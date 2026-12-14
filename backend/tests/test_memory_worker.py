@@ -206,3 +206,92 @@ def test_index_loop_survives_db_failure(monkeypatch):
 
     assert not thread.is_alive(), "数据库异常后线程应继续运行而不是退出"
     assert calls["n"] >= 2, "第一次领取抛错后应退避重试，而不是结束循环"
+
+
+def test_extraction_prompt_only_contains_user_messages(monkeypatch):
+    monkeypatch.setattr(
+        memory_extract,
+        "_existing_memories",
+        lambda _owner: {
+            "cards": [{"category": "身份", "key": "name", "value": "A", "text": "姓名：A"}],
+            "notes": [{"category": "目标", "text": "用户正在转型为 Agent 工程师"}],
+        },
+    )
+    messages = memory_extract._build_messages(
+        "user:test",
+        [
+            {"id": "u1", "role": "user", "content": "我是一名前端工程师"},
+            {"id": "a1", "role": "assistant", "content": "已用 resume-skill 生成 /workspace/jxy.html"},
+            {"id": "u2", "role": "user", "content": "装 1"},
+        ],
+        0,
+    )
+    text = "\n".join(message["content"] for message in messages)
+    assert "我是一名前端工程师" in text
+    assert "resume-skill" not in text
+    assert "/workspace/jxy.html" not in text
+    assert "用户正在转型为 Agent 工程师" in text
+    assert "助手和工具内容未提供" in text
+
+
+def test_candidate_grounding_rejects_skill_and_artifact_tasks():
+    from app.services.memory import candidate_supported_by_source
+
+    assert not candidate_supported_by_source(
+        "用户用 resume-skill 的模板生成求职简历（/workspace/jxy.html）",
+        "从 0 做",
+    )
+    assert not candidate_supported_by_source(
+        "已安装 i-have-adhd skill，希望后续回答按该格式输出",
+        "上面已经有 地址了，你给我安装下。",
+    )
+    assert candidate_supported_by_source("技术栈：React、Ant Design", "技术栈主要是 react antd")
+    assert candidate_supported_by_source(
+        "用户会用 resume-skill 做简历",
+        "我会用 resume-skill 做简历",
+    )
+    assert candidate_supported_by_source(
+        "用户喜欢使用 i-have-adhd skill 的格式",
+        "我喜欢 i-have-adhd 的格式",
+    )
+
+
+def test_worker_drops_assistant_process_memory_and_only_passes_user_turns(monkeypatch):
+    owner = f"user:{uuid4()}"
+    seen = {}
+    try:
+        monkeypatch.setattr(
+            worker,
+            "run_turns",
+            lambda *_args, **_kwargs: [
+                {"id": "u1", "run_id": "run-x", "role": "user", "content": "从 0 做"},
+                {"id": "a1", "run_id": "run-x", "role": "assistant", "content": "已用 resume-skill 生成 /workspace/x.html"},
+            ],
+        )
+
+        def fake_extract(_owner, turns, _priority):
+            seen["turns"] = turns
+            return worker.ExtractionResult(
+                notes=[worker.NoteOp(
+                    category="项目",
+                    text="用户用 resume-skill 生成简历（/workspace/x.html），经历尚未补齐。",
+                    confidence=0.9,
+                    source_message_id="u1",
+                )]
+            )
+
+        monkeypatch.setattr(worker, "_extract", fake_extract)
+        job_id = str(uuid4())
+        worker.process_job({
+            "id": job_id,
+            "owner_key": owner,
+            "owner_kind": "user",
+            "run_id": str(uuid4()),
+            "conversation_id": str(uuid4()),
+            "attempts": 1,
+            "priority": 0,
+        })
+        assert [t["role"] for t in seen["turns"]] == ["user"]
+        assert list_memory(owner)["notes"] == []
+    finally:
+        cleanup_owner(owner)

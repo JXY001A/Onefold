@@ -119,6 +119,14 @@ POSTGRES_PASSWORD=<强随机>
 API_KEY=<DeepSeek 生产 key>
 SEARCH_ENABLED=true
 
+# Skill 代码沙箱（必须绝对路径；runner 用它给子容器做 bind mount）
+SANDBOX_HOST_DATA_DIR=/opt/onefold/data
+# host docker.sock 的 gid；命令：stat -c '%g' /var/run/docker.sock
+DOCKER_GID=<gid>
+SANDBOX_RUNNER_TOKEN=<openssl rand -hex 32>
+SANDBOX_PYTHON_IMAGE=python:3.12-slim
+SANDBOX_NODE_IMAGE=node:20-slim
+
 # Embedding / rerank 都走 OpenRouter
 OPENROUTER_API_KEY=<OpenRouter key>
 EMBED_PROVIDER=openrouter
@@ -160,6 +168,9 @@ openssl rand -base64 24 | tr -d '/+=' # POSTGRES_PASSWORD
 - `ONEFOLD_DOMAIN` 只写域名，**不带 `https://`**
 - 已经初始化过数据库卷后再改 `POSTGRES_PASSWORD`，需要在库里 `ALTER USER onefold PASSWORD '...'`，否则应用连不上
 - 改完 `.env` 要重启才生效：`docker compose up -d`（compose 会重建带新环境变量的容器）
+- `SANDBOX_HOST_DATA_DIR` 必须是宿主机绝对路径（如 `/opt/onefold/data`），不能写容器内 `/data`
+- `DOCKER_GID` 与 `SANDBOX_RUNNER_TOKEN` 缺失时 compose 会拒绝启动；token 至少 32 位随机值
+- `sandbox-runner` 只挂 docker.sock，不接公网；它是宿主 root 等价权限，服务器权限需严格限制
 
 ---
 

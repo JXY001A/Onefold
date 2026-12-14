@@ -188,6 +188,10 @@ sequenceDiagram
   R->>T: add_context_snapshot(prompt_messages, status_bar, usage)
   Note over R,T: 此时本轮回答尚未 append<br/>快照代表“生成回答前的 prompt”
   R->>R: 追加 assistant / tool 消息
+  opt 本步有工具调用
+    R->>T: update_context_snapshot(同 step，包含 tool 消息)
+    Note over R,T: 工具结果必须进入本轮洞察，<br/>不能等下一次模型调用
+  end
   R->>F: Run 结束
   F->>DB: save_context_snapshots
 ```

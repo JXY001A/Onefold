@@ -20,6 +20,13 @@ from app.services.history import (
     get_or_create_conversation,
 )
 from app.services.memory import get_chat_memory_snapshot, pending_memory_updates
+from app.services.skills import (
+    SkillStoreError,
+    initialize,
+    pending as pending_skill_changes,
+    reconcile,
+    snapshot as skill_snapshot,
+)
 from app.services.runs.run_finalizer import finalize_run
 from app.services.runs.run_pump import cancellable_events
 from app.services.runs.task_hash import task_hash
@@ -34,6 +41,8 @@ class ChatRequest(BaseModel):
     message: str
     # 会话 ID：多轮对话时沿用同一 ID 以关联上下文，单轮对话可省略
     conversation_id: str | None = None
+    # 仅新会话使用：首轮 Skill 选择；已有会话以 PUT /conversations/{id}/skills 为准
+    skill_ids: list[str] | None = None
 
 
 @router.post("/chat")
@@ -97,6 +106,8 @@ async def chat(
 
                 # 本轮运行器：落库时读它的 transcript（含 user / assistant / tool 三步）
                 runtime: AgentRuntime | None = None
+                skill_text, skill_delta, skill_delta_seq = "", "", 0
+                selected_skill_ids: list[str] = []
                 try:
                     # 本轮生效配置与任务指纹必须在建 run 前确定，随 run 一起冻结
                     spec = resolve_run_spec(principal.role)
@@ -105,11 +116,31 @@ async def chat(
 
                     # 获取或创建会话：会话 ID 通过 meta 事件下发，前端后续轮次回传复用。
                     # 传入 conversation_id 校验校验通过直接返回反之抛出异常，如果不存在则创建新会话，返回 conversation_id
+                    new_conversation = body.conversation_id is None
                     conversation_id = get_or_create_conversation(
                         owner_key=principal.owner_key,
                         conversation_id=body.conversation_id,
                         title_seed=body.message,
                     )
+                    try:
+                        if new_conversation:
+                            initialize(conversation_id, principal.owner_key, body.skill_ids)
+                        else:
+                            reconcile(conversation_id, principal.owner_key)
+                        skill_text, selected_skill_ids = skill_snapshot(
+                            conversation_id, principal.owner_key
+                        )
+                        skill_delta, skill_delta_seq = pending_skill_changes(
+                            conversation_id, principal.owner_key
+                        )
+                    except SkillStoreError as exc:
+                        yield sse_event(
+                            "error", {"code": "skill_invalid", "message": str(exc)}
+                        )
+                        return
+                    except Exception:
+                        skill_text, skill_delta, skill_delta_seq = "", "", 0
+                        selected_skill_ids = []
                     # 创建新的轮次
                     run_id = create_run(
                         principal.user_id,
@@ -160,6 +191,10 @@ async def chat(
                         conversation_id=conversation_id,
                         memory_text=memory_snapshot,
                         memory_delta_text=memory_delta,
+                        skill_text=skill_text,
+                        skill_delta_text=skill_delta,
+                        skill_ids=selected_skill_ids,
+                        role=principal.role,
                     ) as (queue, pump_task):
                         # 海象运算符取值即判空：await 在队空时挂起等 pump 推事件，不阻塞事件循环；
                         # None 是 pump 收尾时塞的哨兵（asyncio.Queue 没有 EOF），收到即退出。
@@ -198,6 +233,7 @@ async def chat(
                         usage=runtime.usage if runtime else None,
                         plan=runtime.plan if runtime else None,
                         memory_delta_seq=memory_delta_seq,
+                        skill_changes_seq=skill_delta_seq,
                     )
 
                 # 走到这里说明本轮已收尾（正常完成 / 服务端取消 / runtime 异常都已处理）。

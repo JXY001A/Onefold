@@ -76,3 +76,34 @@ def test_memory_cursor_advances_only_when_done(monkeypatch):
         memory_delta_seq=7,
     )
     assert advanced == [("conv-1", "user:abc", 7)]
+
+
+def test_skill_cursor_advances_only_when_done(monkeypatch):
+    advanced: list[tuple[str, str, int]] = []
+    for name in ("save_transcript", "finish_run", "save_trace", "save_context_snapshots", "schedule_compaction"):
+        monkeypatch.setattr(run_finalizer, name, lambda *a, **k: None)
+    monkeypatch.setattr(run_finalizer, "memory_enabled_for", lambda owner: False)
+    monkeypatch.setattr(run_finalizer, "advance_skill_cursor", lambda c, o, s: advanced.append((c, o, s)))
+
+    run_finalizer.finalize_run(
+        run_id="run-skill",
+        status="error",
+        owner_key="user:abc",
+        user_id=None,
+        role="member",
+        conversation_id="conv-skill",
+        message="你好",
+        skill_changes_seq=9,
+    )
+    assert advanced == []
+    run_finalizer.finalize_run(
+        run_id="run-skill",
+        status="done",
+        owner_key="user:abc",
+        user_id=None,
+        role="member",
+        conversation_id="conv-skill",
+        message="你好",
+        skill_changes_seq=9,
+    )
+    assert advanced == [("conv-skill", "user:abc", 9)]

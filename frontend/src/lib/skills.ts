@@ -1,22 +1,70 @@
 import { apiRequest } from "./http";
 
+export type SkillVisibility = "personal" | "public";
+
 export type Skill = {
   id: string;
   name: string;
-  version: string;
+  version: string | null;
+  description: string;
+  visibility: SkillVisibility;
   enabled: boolean;
+  status: string;
+  has_script: boolean;
+  script_runtimes: string[];
+  unsupported_scripts: number;
+  created_by: string | null;
+  is_owner: boolean;
+  can_manage: boolean;
+  updated_at: string | null;
 };
 
-const JSON_HEADERS = { "Content-Type": "application/json" };
+export type ConversationSkills = {
+  initialized: boolean;
+  selected: Skill[];
+  available: Skill[];
+  default_ids: string[];
+};
 
-export function fetchSkills(): Promise<Skill[]> {
-  return apiRequest<Skill[]>("/api/skills");
+export function fetchSkills(visibility: "all" | SkillVisibility = "all"): Promise<Skill[]> {
+  return apiRequest<Skill[]>(`/api/skills?visibility=${visibility}`);
 }
 
-export function setSkillEnabled(id: string, enabled: boolean): Promise<unknown> {
-  return apiRequest(`/api/skills/${id}/enable`, {
+export function fetchConversationSkills(id: string): Promise<ConversationSkills> {
+  return apiRequest<ConversationSkills>(`/api/conversations/${id}/skills`);
+}
+
+export function updateConversationSkills(id: string, skillIds: string[]): Promise<{ selected: Skill[] }> {
+  return apiRequest(`/api/conversations/${id}/skills`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ skill_ids: skillIds }),
+  });
+}
+
+export function importSkillFromGithub(url: string, visibility: SkillVisibility): Promise<Skill> {
+  return apiRequest<Skill>("/api/skills/import/github", {
     method: "POST",
-    headers: JSON_HEADERS,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, visibility }),
+  });
+}
+
+export function importSkill(file: File, visibility: SkillVisibility): Promise<Skill> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("visibility", visibility);
+  return apiRequest<Skill>("/api/skills/import", { method: "POST", body: form });
+}
+
+export function setSkillEnabled(id: string, enabled: boolean): Promise<Skill> {
+  return apiRequest(`/api/skills/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ enabled }),
   });
+}
+
+export function deleteSkill(id: string): Promise<unknown> {
+  return apiRequest(`/api/skills/${id}`, { method: "DELETE" });
 }

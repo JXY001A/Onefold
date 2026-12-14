@@ -7,11 +7,15 @@
 import html
 import json
 import re
+from pathlib import PurePosixPath
 
 from sqlalchemy import select
 
 from ...db import SessionLocal
-from ...models import Message, Run, ToolCall
+from ...models import Conversation, Message, Run, ToolCall
+from ..files.refs import build_file_ref
+from ..sandbox import workspace
+from ..sandbox.path_safety import PathSafetyError
 
 # 老会话没有 data_json：从工具正文里还原标题与链接，否则侧栏只剩一段正文碎片（格式见 tools/web.py）
 _HEAD = re.compile(r"^\[(\d+)\]\s*([^\n]+)")
@@ -19,6 +23,7 @@ _SOURCE = re.compile(r'<external_content source="([^"]*)"')
 _FETCH_TITLE = re.compile(r"^标题：(.+)$", re.MULTILINE)
 # 侧栏简介长度上限（与 tools/web.py 的 BRIEF_CHARS 保持一致）
 SNIPPET_MAX = 120
+_WORKSPACE_PATH = re.compile(r"/workspace/[^\s`'\"<>，。；：)）\]\[（(]+")
 
 
 def _plain(text: str) -> str:
@@ -68,6 +73,61 @@ def _parse_tool_text(text: str, name: str | None) -> dict | None:
     return {"kind": "search", "items": items} if items else None
 
 
+def _attach_legacy_files(conversation_id: str, tool_name: str | None, tool_data: dict | None, text: str) -> dict | None:
+    """旧会话的 write_file 结果没有 files：从 path/bytes 或正文补一个 FileRef。"""
+    if tool_data and tool_data.get("files"):
+        return tool_data
+    path = str((tool_data or {}).get("path") or "")
+    size = int((tool_data or {}).get("bytes") or 0)
+    if not path or not path.startswith("/workspace/"):
+        match = re.match(r"^已写入 (/workspace/.+?)（(\d+) bytes）", text or "")
+        if not match:
+            return tool_data
+        path, size = match.group(1), int(match.group(2))
+    if tool_name != "write_file":
+        return tool_data
+    try:
+        ref = build_file_ref(conversation_id, path, size, op="modified", tool_name=tool_name)
+    except ValueError:
+        return tool_data
+    data = dict(tool_data or {})
+    data["files"] = [ref]
+    return data
+
+
+def _workspace_file_refs(owner_key: str | None, conversation_id: str, text: str) -> list[dict]:
+    """旧消息没有 files：把正文中实际存在的 /workspace 路径补成 FileRef。"""
+    if not owner_key or not text:
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for raw in _WORKSPACE_PATH.findall(text):
+        path = raw.rstrip(".,;:!?")
+        if path in seen or ".onefold" in PurePosixPath(path).parts:
+            continue
+        try:
+            resolved = workspace.resolve(owner_key, conversation_id, frozenset(), path)
+            if not resolved.parts:
+                continue
+            target = resolved.root
+            for part in resolved.parts:
+                target = target / part
+                if target.is_symlink():
+                    raise PathSafetyError("符号链接")
+            if not target.is_file():
+                continue
+            ref = build_file_ref(
+                conversation_id, path, target.stat().st_size, op="modified", tool_name="workspace"
+            )
+        except (PathSafetyError, OSError, ValueError):
+            continue
+        seen.add(path)
+        out.append(ref)
+        if len(out) >= 5:
+            break
+    return out
+
+
 def load_conversation_messages(conversation_id: str, limit: int = 200) -> list[dict]:
     """按会话读取消息（含工具步骤），取最近 limit 条后转正序，供前端渲染历史。
 
@@ -89,6 +149,9 @@ def load_conversation_messages(conversation_id: str, limit: int = 200) -> list[d
             .limit(limit)
         )
         rows = list(db.execute(stmt))
+        owner_key = db.scalar(
+            select(Conversation.owner_key).where(Conversation.id == conversation_id)
+        )
     finally:
         db.close()
 
@@ -111,16 +174,24 @@ def load_conversation_messages(conversation_id: str, limit: int = 200) -> list[d
                 row["tool_data"] = None
             if not row["tool_data"]:
                 row["tool_data"] = _parse_tool_text(r.content or "", r.tool_name)
-        elif r.tool_calls_json:
-            # 库里存的是 OpenAI 原始结构，前端只需要 name/arguments
-            row["tool_calls"] = [
-                {
-                    "id": c.get("id"),
-                    "name": (c.get("function") or {}).get("name"),
-                    "arguments": (c.get("function") or {}).get("arguments"),
-                }
-                for c in json.loads(r.tool_calls_json)
-            ]
+            row["tool_data"] = _attach_legacy_files(
+                conversation_id, r.tool_name, row["tool_data"], r.content or ""
+            )
+        else:
+            if r.tool_calls_json:
+                # 库里存的是 OpenAI 原始结构，前端只需要 name/arguments
+                row["tool_calls"] = [
+                    {
+                        "id": c.get("id"),
+                        "name": (c.get("function") or {}).get("name"),
+                        "arguments": (c.get("function") or {}).get("arguments"),
+                    }
+                    for c in json.loads(r.tool_calls_json)
+                ]
+            if r.role == "assistant":
+                files = _workspace_file_refs(owner_key, conversation_id, r.content or "")
+                if files:
+                    row["files"] = files
         if r.role == "assistant" and r.citations_json:
             try:
                 row["citations"] = json.loads(r.citations_json)

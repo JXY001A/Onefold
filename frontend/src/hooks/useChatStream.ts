@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { cancelRun, type ChatMessage, type ToolRun } from "../lib/chat";
+import { appendFileParts, appendTextPart, cancelRun, toolFiles, type ChatMessage, type ToolRun } from "../lib/chat";
 import { isQuotaError, streamChat } from "../lib/sse";
 
 type Options = {
@@ -50,7 +50,7 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
   }, [setMessages]);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, skillIds?: string[]) => {
       const content = text.trim();
       if (!content || running || quotaExceeded) return;
 
@@ -60,7 +60,7 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       setMessages((prev) => [
         ...prev,
         { role: "user", content },
-        { role: "assistant", content: "", tools: [] },
+        { role: "assistant", content: "", parts: [], tools: [] },
       ]);
 
       const controller = new AbortController();
@@ -69,7 +69,11 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
 
       try {
         for await (const ev of streamChat(
-          { message: content, conversation_id: conversationId ?? undefined },
+          {
+            message: content,
+            conversation_id: conversationId ?? undefined,
+            skill_ids: skillIds,
+          },
           { signal: controller.signal },
         )) {
           if (ev.type === "meta") {
@@ -82,18 +86,23 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
             setStatus("排队中…");
           } else if (ev.type === "token") {
             setStatus("");
-            patchLast((m) => ({ ...m, content: m.content + ev.delta }));
+            patchLast((m) => appendTextPart(m, ev.delta));
           } else if (ev.type === "tool_call") {
             setStatus(""); // 已经在跑工具，别再显示「排队中」
             const chip: ToolRun = { id: ev.id, name: ev.name, status: "running", args: ev.arguments };
             patchLast((m) => ({ ...m, tools: [...(m.tools ?? []), chip] }));
           } else if (ev.type === "tool_result") {
-            patchLast((m) => ({
-              ...m,
-              tools: (m.tools ?? []).map((t) =>
-                t.id === ev.id ? { ...t, status: ev.ok ? "ok" : "error", summary: ev.summary, data: ev.detail } : t,
-              ),
-            }));
+            const files = toolFiles(ev.detail);
+            patchLast((m) => {
+              let next: ChatMessage = {
+                ...m,
+                tools: (m.tools ?? []).map((t) =>
+                  t.id === ev.id ? { ...t, status: ev.ok ? "ok" : "error", summary: ev.summary, data: ev.detail } : t,
+                ),
+              };
+              if (files.length) next = appendFileParts(next, files);
+              return next;
+            });
           } else if (ev.type === "citation") {
             patchLast((m) => ({ ...m, citations: ev.items }));
           } else if (ev.type === "error") {

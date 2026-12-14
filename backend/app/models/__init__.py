@@ -10,6 +10,7 @@
 
 from .account import AuditLog, EmailCode, GuestSession, UsageDaily, User, Visit
 from .chat import Conversation, ConversationSummary, Message, Run, ToolCall
+from .skill import ConversationSkill, ConversationSkillChange
 from .context import ContextSnapshot
 from .common import Base, as_utc, now
 from .document import Artifact, Chunk, Document, DocumentJob, KnowledgeBase, Skill
@@ -24,6 +25,8 @@ __all__ = [
     "Chunk",
     "ContextSnapshot",
     "Conversation",
+    "ConversationSkill",
+    "ConversationSkillChange",
     "ConversationSummary",
     "Document",
     "DocumentJob",

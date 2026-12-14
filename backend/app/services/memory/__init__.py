@@ -26,7 +26,7 @@ from .memory_context import (
     invalidate_memory_snapshots,
     load_memory_context,
 )
-from .memory_evidence import message_is_user_evidence, run_turns
+from .memory_evidence import candidate_supported_by_source, message_is_user_evidence, run_turns
 from .memory_jobs import (
     claim_memory_job,
     enqueue_memory_job,
@@ -49,6 +49,7 @@ __all__ = [
     "advance_memory_cursor",
     "append_memory_updates",
     "apply_extraction",
+    "candidate_supported_by_source",
     "claim_memory_job",
     "clear_memory",
     "delete_memory_item",

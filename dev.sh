@@ -72,7 +72,7 @@ api_on=0 memory_on=0 index_on=0
 stopping=0
 
 start_api() {
-  "$PY" -m uvicorn app.main:app --reload --port "$API_PORT" > >(tag api) 2>&1 &
+  "$PY" -m uvicorn app.main:app --reload --reload-dir app --port "$API_PORT" > >(tag api) 2>&1 &
   api_pid=$!
   api_on=1
 }

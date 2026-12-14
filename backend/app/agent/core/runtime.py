@@ -12,6 +12,7 @@
 from uuid import uuid4
 import time
 
+from app.config import settings
 from app.services.infra.citations import extract_citations
 from app.services.history import load_history
 from app.services.llm import stream_with_tools
@@ -61,6 +62,10 @@ class AgentRuntime:
         conversation_id: str | None = None,
         memory_text: str | None = None,
         memory_delta_text: str | None = None,
+        skill_text: str | None = None,
+        skill_delta_text: str | None = None,
+        skill_ids: list[str] | None = None,
+        role: str = "member",
     ):
         self.trace = TraceCollector(run_id=run_id)
         history = (
@@ -69,7 +74,13 @@ class AgentRuntime:
             else []
         )
         # 一次 Run 共用一套引用编号：自动检索与 search_knowledge 都登记到同一注册表
-        scope = tool_registry.ToolScope(owner_key or "", conversation_id)
+        scope = tool_registry.ToolScope(
+            owner_key or "",
+            conversation_id,
+            skill_ids=frozenset(skill_ids or []),
+            role=role,
+            run_id=run_id,
+        )
         chunks = collect_rag_chunks(
             query,
             owner_key or "",
@@ -90,12 +101,18 @@ class AgentRuntime:
             query,
             history,
             rag_chunks=chunks,
+            skill_text=skill_text,
+            skill_delta_text=skill_delta_text,
             memory_text=memory_text,
             memory_delta_text=memory_delta_text,
             max_turns=spec.history_turns,
         )
         # 可用工具由 Spec 过滤；最后一轮也不改变 tools/tool_choice，只靠状态栏提示收尾
-        tools = tool_registry.specs_for(spec.tools, *spec.tool_flags)
+        tools = tool_registry.specs_for(
+            spec.tools,
+            *spec.tool_flags,
+            guest=(owner_key or "").startswith("guest:"),
+        )
         self.messages = messages
         self.transcript = [{"role": "user", "content": query}]
         self.trace.add_context(messages, chunks, memory_text or "", tools=tools)
@@ -173,21 +190,26 @@ class AgentRuntime:
             self.transcript.append(assistant)
 
             stats = {"calls": self.tool_calls, "last": self.last_tool}
-            async for event in run_tool_calls(
-                assistant["tool_calls"],
-                step=step,
-                run_id=run_id,
-                query=query,
-                messages=messages,
-                transcript=self.transcript,
-                trace=self.trace,
-                stats=stats,
-                plan=self.plan,
-                scope=scope,
-            ):
-                yield event
-            self.tool_calls = stats["calls"]
-            self.last_tool = stats["last"]
+            try:
+                async for event in run_tool_calls(
+                    assistant["tool_calls"],
+                    step=step,
+                    run_id=run_id,
+                    query=query,
+                    messages=messages,
+                    transcript=self.transcript,
+                    trace=self.trace,
+                    stats=stats,
+                    plan=self.plan,
+                    scope=scope,
+                ):
+                    yield event
+            finally:
+                self.tool_calls = stats["calls"]
+                self.last_tool = stats["last"]
+                # 工具结果是下一步模型输入；取消/异常时也要刷新当前快照，
+                # 避免洞察面板丢失已经执行的工具调用。
+                self.trace.update_context_snapshot(step, messages, status_bar, step_usage)
 
         self.citations = extract_citations(final_text, scope.citations.items())
         self.trace.add_citation(self.citations)

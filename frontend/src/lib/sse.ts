@@ -94,7 +94,7 @@ export type ChatEvent =
   | { type: "error"; code?: string; message: string };
 
 export async function* streamChat(
-  body: { message: string; conversation_id?: string },
+  body: { message: string; conversation_id?: string; skill_ids?: string[] },
   opts: { token?: string; signal?: AbortSignal; url?: string } = {},
 ): AsyncGenerator<ChatEvent> {
   const headers: Record<string, string> = {

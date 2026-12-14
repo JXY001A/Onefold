@@ -1,11 +1,13 @@
 """文档上传、状态查询与管理；归属统一走 current_principal。"""
 
 from datetime import datetime, timedelta, timezone
+import mimetypes
 from pathlib import Path
 from shutil import copyfileobj
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -14,6 +16,7 @@ from app.models import Document
 from app.roles import OwnerKind
 from app.services.infra.auth_session import client_ip
 from app.services.documents.document_store import (
+    get_public,
     ALLOWED_SUFFIXES,
     collect_document,
     count_owned,
@@ -42,6 +45,7 @@ def _serialize(doc: Document) -> dict:
     return {
         "id": doc.id,
         "kb_id": doc.kb_id,
+        "mime": doc.mime,
         "scope": "temp" if doc.kind == "temp" else "personal",
         "filename": doc.filename,
         "size": doc.size,
@@ -122,6 +126,35 @@ def list_documents(
     db: Session = Depends(get_db),
 ):
     return [_serialize(doc) for doc in list_owned(db, principal.owner_key)]
+
+
+@router.get("/{doc_id}/content")
+def document_content(
+    doc_id: str,
+    inline: int = Query(0, ge=0, le=1),
+    principal: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    doc = get_owned(db, doc_id, principal.owner_key) or get_public(db, doc_id)
+    if doc is None:
+        raise HTTPException(404, "文档不存在")
+    from pathlib import Path as FilePath
+
+    path = FilePath(doc.path)
+    if path.is_symlink() or not path.is_file():
+        raise HTTPException(404, "文件不存在")
+    mime = mimetypes.guess_type(doc.filename)[0] or doc.mime or "application/octet-stream"
+    allowed_inline = mime in {
+        "application/pdf", "text/markdown", "text/plain",
+        "image/png", "image/jpeg", "image/webp",
+    }
+    return FileResponse(
+        path,
+        media_type=mime,
+        filename=doc.filename,
+        content_disposition_type="inline" if inline and allowed_inline else "attachment",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get("/{doc_id}")

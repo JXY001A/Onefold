@@ -13,7 +13,7 @@ type Props = {
 export default function RetrievalStatus({ tools, onOpenDetails }: Props) {
   if (tools.length === 0) return null;
   const running = tools.some((t) => t.status === "running");
-  const hits = tools.reduce((n, t) => n + hitCount(t.data), 0);
+  const hits = tools.reduce((n, t) => n + hitCount(t.data, t.name), 0);
 
   return (
     <details open className="group rounded border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface">
@@ -34,7 +34,7 @@ export default function RetrievalStatus({ tools, onOpenDetails }: Props) {
               size={14}
               className={t.status === "error" ? "text-light-warning dark:text-dark-warning" : "text-light-primary dark:text-dark-primary"}
             />
-            <span className="shrink-0 text-light-on-surface dark:text-dark-on-surface">{toolLabel(t.name)}</span>
+            <span className="shrink-0 text-light-on-surface dark:text-dark-on-surface">{toolLabel(t.name, t.data)}</span>
             <span className="min-w-0 truncate font-mono text-mono-sm text-light-outline dark:text-dark-outline">{clip(toolTarget(t.args, t.data), 28)}</span>
           </div>
         ))}
@@ -45,7 +45,7 @@ export default function RetrievalStatus({ tools, onOpenDetails }: Props) {
             onClick={onOpenDetails}
             className="justify-self-start font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
           >
-            查看抓取详情
+            查看工具详情
           </Button>
         )}
       </div>

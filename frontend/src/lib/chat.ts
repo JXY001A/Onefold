@@ -1,6 +1,8 @@
 /** 会话相关的类型与请求封装。 */
 
 import { apiRequest, responseErrorText } from "./http";
+import type { FileRef } from "./files";
+import { normalizeFileRef } from "./files";
 import type { ToolData } from "./tools";
 
 export type ToolRun = {
@@ -25,12 +27,63 @@ export type Citation = {
   valid: boolean;
 };
 
+export type MessagePart =
+  | { type: "text"; text: string }
+  | { type: "file"; file: FileRef };
+
 export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  parts?: MessagePart[];
   tools?: ToolRun[]; // 本轮的工具痕迹（仅界面上用，不下发给模型）
   citations?: Citation[]; // 最终回答的引用快照
 };
+
+/** 从工具结果里提取文件引用；旧数据只有 artifacts 时也能兼容。 */
+export function toolFiles(data?: ToolData | null): FileRef[] {
+  const raw = data?.files?.length ? data.files : data?.artifacts ?? [];
+  const out: FileRef[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(normalizeFileRef(item));
+  }
+  return out;
+}
+
+export function appendTextPart(message: ChatMessage, text: string, separator = ""): ChatMessage {
+  if (!text) return message;
+  const parts = [...(message.parts ?? [])];
+  const last = parts[parts.length - 1];
+  if (last?.type === "text") {
+    parts[parts.length - 1] = { ...last, text: last.text + separator + text };
+  } else {
+    parts.push({ type: "text", text });
+  }
+  return {
+    ...message,
+    content: message.content ? `${message.content}${separator}${text}` : text,
+    parts,
+  };
+}
+
+export function appendFileParts(message: ChatMessage, files: FileRef[]): ChatMessage {
+  if (files.length === 0) return message;
+  const parts = [...(message.parts ?? [])];
+  let changed = false;
+  for (const raw of files) {
+    const file = normalizeFileRef(raw);
+    const index = parts.findIndex((part) => part.type === "file" && part.file.id === file.id);
+    if (index >= 0) {
+      parts[index] = { type: "file", file };
+    } else {
+      parts.push({ type: "file", file });
+    }
+    changed = true;
+  }
+  return changed ? { ...message, parts } : message;
+}
 
 /** 侧栏一条会话。后端字段是 snake_case，这里统一转成前端习惯的驼峰。 */
 export type Conversation = {
@@ -53,6 +106,7 @@ type MessageRow = {
   summary?: string | null;
   tool_ok?: boolean | null; // 审计表里的成败；老数据没有这一项
   tool_data?: ToolData | null; // 结构化结果（搜索结果列表等）
+  files?: FileRef[] | null; // 旧消息正文中引用的 workspace 文件
   tool_calls?: { id: string; name: string; arguments: string }[] | null;
   citations?: Citation[] | null; // 最终 assistant 行的引用快照
 };
@@ -83,15 +137,18 @@ function foldRows(rows: MessageRow[]): ChatMessage[] {
       continue;
     }
     const tail = out[out.length - 1];
-    const current: ChatMessage =
-      tail && tail.role === "assistant" ? tail : { role: "assistant", content: "", tools: [] };
+    let current: ChatMessage =
+      tail && tail.role === "assistant"
+        ? tail
+        : { role: "assistant", content: "", parts: [], tools: [] };
     if (current !== tail) out.push(current);
 
     if (row.role === "assistant") {
       if (row.content) {
-        current.content = current.content ? `${current.content}\n\n${row.content}` : row.content;
+        current = appendTextPart(current, row.content, current.content ? "\n\n" : "");
       }
       if (row.citations?.length) current.citations = row.citations;
+      if (row.files?.length) current = appendFileParts(current, row.files);
       for (const c of row.tool_calls ?? []) {
         current.tools = [
           ...(current.tools ?? []),
@@ -106,7 +163,10 @@ function foldRows(rows: MessageRow[]): ChatMessage[] {
           ? { ...t, status: ok ? "ok" : "error", summary: row.summary || undefined, data: row.tool_data ?? undefined }
           : t,
       );
+      const files = toolFiles(row.tool_data);
+      if (files.length) current = appendFileParts(current, files);
     }
+    out[out.length - 1] = current;
   }
   return out;
 }

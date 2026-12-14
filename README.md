@@ -2,7 +2,7 @@
 
 > 万般能力，归一入口。一个云端 Agent 助手：研究检索、临时文档问答、长期记忆、Skill 按需加载、MCP 工具调用、流式回答。
 >
-> 当前状态：**可运行**。流式聊天、工具调用、长期记忆、文档 RAG、邮箱账号与访客配额均已打通。
+> 当前状态：**可运行**。流式聊天、工具调用、长期记忆、文档 RAG、Skill 两层目录与 Docker 代码沙箱、邮箱账号与访客配额均已打通。
 
 ## 技术栈
 
@@ -22,12 +22,12 @@ onefold/
 │   │   ├── main.py             # FastAPI 入口
 │   │   ├── config.py           # 环境配置
 │   │   ├── db.py               # 数据库连接（PostgreSQL）
-│   │   ├── models/             # 数据表（account / chat / document / memory）
+│   │   ├── models/             # 数据表（account / chat / document / memory / skill）
 │   │   ├── api/                # auth / chat / conversations / memory / documents / skills / admin / mcp
 │   │   ├── agent/              # ReAct 循环 + 上下文预算 + 工具注册表
 │   │   ├── rag/                # 分块 / 嵌入 / 索引 / 检索 / 重排
-│   │   ├── services/           # 业务能力层，按域分子包：memory / history / documents / runs / infra / tools，根留 llm 与 concurrency
-│   │   ├── workers/            # memory*.py 记忆提取、document_index.py 文档建索引，共用 runner.py 进程骨架
+│   │   ├── services/           # 业务能力层：memory / skills / sandbox / history / documents / runs / infra / tools
+│   │   ├── workers/            # memory / document_index；sandbox_runner 是独立 Docker 执行服务
 │   │   └── mcp_server.py       # MCP 服务入口（stdio）
 │   ├── tests/
 │   └── requirements.txt
@@ -70,6 +70,17 @@ python -m app.workers.memory           # 长期记忆提取，需要 API_KEY
 python -m app.workers.document_index   # 文档解析与建索引，需要 OPENROUTER_API_KEY 且库已装 pgvector
 ```
 
+需要 Skill 代码执行时，另起 sandbox-runner（需要本机 Docker）：
+
+```bash
+cd backend
+SANDBOX_RUNNER_URL=http://127.0.0.1:8010 \
+SANDBOX_HOST_DATA_DIR="$(pwd)/data" \
+SANDBOX_RUNNER_TOKEN=dev-sandbox python -m app.sandbox_runner
+```
+
+同时在根 `.env` 设置 `SANDBOX_RUNNER_URL=http://127.0.0.1:8010` 和 `SANDBOX_RUNNER_TOKEN=dev-sandbox`，否则 app 不会挂载 `run_code`。
+
 VSCode 里可用 `.vscode/launch.json` 的「Worker: 长期记忆提取」「Worker: 文档索引」直接带断点调试。
 
 ### 前端
@@ -94,10 +105,10 @@ python -m app.mcp_server
 cp .env.example .env
 docker compose up --build
 # 打开 http://localhost
-# compose 会一起起 app / memory-worker / index-worker / db / caddy；两个 worker 不暴露端口
+# compose 会一起起 app / memory-worker / index-worker / sandbox-runner / db / caddy；worker 与 runner 不暴露公网端口
 ```
 
-生产部署（GitHub Actions + 阿里云 ACR + Caddy 自动 HTTPS）见 [docs/deploy.md](docs/deploy.md)；想看从创建 ACR 到上线的完整流程、原理与踩坑记录，见 [docs/deploy-walkthrough.md](docs/deploy-walkthrough.md)。
+生产部署（GitHub Actions + 阿里云 ACR + Caddy 自动 HTTPS）见 [docs/deploy.md](docs/deploy.md)；Skill 与沙箱设计见 [docs/skill-system-design.md](docs/skill-system-design.md)。
 
 ## 账号与配额
 

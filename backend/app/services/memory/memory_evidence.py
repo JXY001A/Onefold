@@ -1,9 +1,33 @@
 """提取证据：只把用户与助手说过的话交给提取器，工具输出不算事实。"""
 
+import re
+
 from sqlalchemy import select
 
 from ...db import SessionLocal
 from ...models import Message, Run
+
+_ARTIFACT_PATH = re.compile(r"/(?:workspace|skills)/[^\s，。；)）]*", re.IGNORECASE)
+_SKILL_WORD = re.compile(r"skill", re.IGNORECASE)
+_SKILL_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+")
+
+
+def candidate_supported_by_source(text: str, source: str) -> bool:
+    """挡掉模型把助手执行过程硬挂到用户短回复上的明显证据（路径/Skill 名）。"""
+    if not source:
+        return False
+    value = text or ""
+    for path in _ARTIFACT_PATH.findall(value):
+        if path.lower() not in source.lower():
+            return False
+    if _SKILL_WORD.search(value):
+        tokens = _SKILL_TOKEN.findall(value)
+        if tokens:
+            if any(token.lower() not in source.lower() for token in tokens):
+                return False
+        elif not _SKILL_WORD.search(source):
+            return False
+    return True
 
 
 def run_turns(run_id: str, max_turns: int = 10) -> list[dict[str, str]]:

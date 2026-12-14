@@ -10,8 +10,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .api.admin import admin, lab, visits
 from .api.auth import auth
-from .api.chat import chat, context, conversations, runs
+from .api.chat import chat, context, conversations, files, runs
 from .api.inbox import inbox, stream
+from .api.artifacts import router as artifacts_router
 from .api.integrations import mcp, skills
 from .api.knowledge import documents, knowledge
 from .api.memory import memory
@@ -42,9 +43,11 @@ app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(chat.router, prefix="/api", tags=["chat"])
 app.include_router(conversations.router, prefix="/api", tags=["conversations"])
 app.include_router(context.router, prefix="/api", tags=["context"])
+app.include_router(files.router, prefix="/api", tags=["files"])
 app.include_router(memory.router, prefix="/api/memory", tags=["memory"])
 app.include_router(inbox.router, prefix="/api/inbox", tags=["inbox"])
 app.include_router(stream.router, prefix="/api/inbox", tags=["inbox"])
+app.include_router(artifacts_router, prefix="/api/artifacts", tags=["artifacts"])
 app.include_router(visits.router, prefix="/api/visits", tags=["visits"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["knowledge"])

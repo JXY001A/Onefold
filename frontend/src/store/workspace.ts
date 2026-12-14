@@ -1,9 +1,8 @@
 import { create } from "zustand";
 import type { Dispatch, SetStateAction } from "react";
+import type { FileRef } from "../lib/files";
 import { fetchConversations, fetchMessages, type ChatMessage, type Conversation } from "../lib/chat";
 import { ensureSession } from "../lib/session";
-
-export type InspectorTab = "sources" | "memory" | "tools" | "docs" | "context";
 
 type WorkspaceState = {
   conversations: Conversation[];
@@ -19,7 +18,9 @@ type WorkspaceState = {
   inspectorOpen: boolean;
   inspectorExpanded: boolean;
   focusMode: boolean;
-  inspectorTab: InspectorTab;
+  /** 右侧文件预览 tab；activeFileId 非空时覆盖上下文洞察 */
+  inspectorFiles: FileRef[];
+  activeFileId: string | null;
   // 动作
   init: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -33,7 +34,9 @@ type WorkspaceState = {
   setInspectorOpen: (v: boolean) => void;
   toggleExpanded: () => void;
   setFocusMode: (v: boolean) => void;
-  setInspectorTab: (t: InspectorTab) => void;
+  openFile: (file: FileRef) => void;
+  closeFile: (id: string) => void;
+  setActiveFile: (id: string | null) => void;
 };
 
 let initialized = false;
@@ -54,7 +57,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   inspectorOpen: true,
   inspectorExpanded: false,
   focusMode: false,
-  inspectorTab: "context",
+  inspectorFiles: [],
+  activeFileId: null,
 
   init: async () => {
     if (initialized) return;
@@ -88,7 +92,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const history = await fetchMessages(id);
-      set({ activeId: id, messages: history });
+      set({ activeId: id, messages: history, inspectorFiles: [], activeFileId: null });
     } catch (e) {
       set({ error: (e as Error).message });
     } finally {
@@ -98,7 +102,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
 
   startNew: () => {
     if (get().running) return;
-    set({ activeId: null, messages: [], error: null, focusMode: false });
+    set({
+      activeId: null,
+      messages: [],
+      error: null,
+      focusMode: false,
+      inspectorFiles: [],
+      activeFileId: null,
+    });
   },
 
   setActiveId: (id) => set({ activeId: id }),
@@ -110,5 +121,22 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   setInspectorOpen: (v) => set({ inspectorOpen: v }),
   toggleExpanded: () => set((s) => ({ inspectorExpanded: !s.inspectorExpanded })),
   setFocusMode: (v) => set({ focusMode: v }),
-  setInspectorTab: (t) => set({ inspectorTab: t }),
+  openFile: (file) =>
+    set((s) => ({
+      inspectorOpen: true,
+      inspectorFiles: s.inspectorFiles.some((f) => f.id === file.id)
+        ? s.inspectorFiles.map((item) => (item.id === file.id ? file : item))
+        : [...s.inspectorFiles, file],
+      activeFileId: file.id,
+    })),
+  closeFile: (id) =>
+    set((s) => {
+      const files = s.inspectorFiles.filter((f) => f.id !== id);
+      return {
+        inspectorFiles: files,
+        activeFileId:
+          s.activeFileId === id ? (files[files.length - 1]?.id ?? null) : s.activeFileId,
+      };
+    }),
+  setActiveFile: (id) => set({ activeFileId: id }),
 }));

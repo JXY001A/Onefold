@@ -1,6 +1,6 @@
 """会话面板上下文快照：轮次摘要、步骤明细与条目回源。"""
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,11 +10,15 @@ from ...config import settings
 from ...services.documents.knowledge_access import PUBLIC_KB_ID
 from ...services.history import conversation_owned_by
 from ...services.runs.context_store import cumulative_context, load_snapshots, recent_runs
-from ...services.runs.context_view import assistant_category, merge_category, normalize_payload, timing_of, tool_timing
+from ...services.runs.context_view import load_context_payload, timing_of, tool_timing
 from ...services.runs.lab_runs import owned_run, spec_of
 from ..core.deps import Principal, current_principal
 
 router = APIRouter()
+
+
+def _no_store(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
 
 # 这些条目由提示词动态生成，正文只存在于快照里，不存在可回源的消息/文档
 _SNAPSHOT_NOTES = {"tool_notes", "trim_notice", "note", "conversation_summary"}
@@ -28,8 +32,8 @@ def _run_info(run: Run, model: str) -> dict:
     }
 
 
-def _step_summary(snapshot, elapsed_ms: int = 0, db=None) -> dict:
-    payload = normalize_payload(snapshot.payload_json, db)
+def _step_summary(db, run: Run, snapshot, elapsed_ms: int = 0) -> dict:
+    payload = load_context_payload(db, run, snapshot.payload_json, snapshot.step_no)
     categories = payload.get("categories") or []
     return {
         "step": snapshot.step_no,
@@ -76,7 +80,7 @@ def _attach_tool_timing(payload: dict, db, run: Run) -> None:
                 item.update(timing)
 
 
-@router.get("/conversations/{conversation_id}/context/latest")
+@router.get("/conversations/{conversation_id}/context/latest", dependencies=[Depends(_no_store)])
 def latest_context(
     conversation_id: str,
     principal: Principal = Depends(current_principal),
@@ -92,7 +96,7 @@ def latest_context(
     }
 
 
-@router.get("/runs/{run_id}/context")
+@router.get("/runs/{run_id}/context", dependencies=[Depends(_no_store)])
 def run_context(
     run_id: str,
     step: int | None = Query(None, ge=1),
@@ -115,17 +119,14 @@ def run_context(
     selected = next(
         (item for item in snapshots if item.step_no == step), snapshots[-1]
     )
-    payload = normalize_payload(selected.payload_json, db)
-    assistant = assistant_category(db, run_id)
-    if assistant:
-        merge_category(payload, assistant)
+    payload = load_context_payload(db, run, selected.payload_json, selected.step_no)
     _attach_tool_timing(payload, db, run)
     model = snapshots[-1].model
     step_ms = timing["step_model_ms"]
     return {
         "run": _run_info(run, model),
         "steps": [
-            _step_summary(item, step_ms[index] if index < len(step_ms) else 0, db)
+            _step_summary(db, run, item, step_ms[index] if index < len(step_ms) else 0)
             for index, item in enumerate(snapshots)
         ],
         "step": {
@@ -146,7 +147,7 @@ def run_context(
     }
 
 
-@router.get("/runs/{run_id}/context/cumulative")
+@router.get("/runs/{run_id}/context/cumulative", dependencies=[Depends(_no_store)])
 def run_cumulative_context(
     run_id: str,
     principal: Principal = Depends(current_principal),
@@ -158,7 +159,7 @@ def run_cumulative_context(
     return {"categories": cumulative_context(db, run)}
 
 
-@router.get("/runs/{run_id}/context/steps/{step}/items/{item_id}")
+@router.get("/runs/{run_id}/context/steps/{step}/items/{item_id}", dependencies=[Depends(_no_store)])
 def context_item(
     run_id: str,
     step: int,
@@ -174,10 +175,7 @@ def context_item(
     )
     if snapshot is None:
         raise HTTPException(404, "上下文快照不存在")
-    payload = normalize_payload(snapshot.payload_json, db)
-    assistant = assistant_category(db, run_id)
-    if assistant:
-        merge_category(payload, assistant)
+    payload = load_context_payload(db, run, snapshot.payload_json, snapshot.step_no)
     item = _find_item(payload, item_id)
     if item is None:
         raise HTTPException(404, "上下文条目不存在")

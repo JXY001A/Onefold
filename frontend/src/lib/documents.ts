@@ -3,6 +3,7 @@ import { apiRequest as request } from "./http";
 export type Doc = {
   id: string;
   kb_id: string | null;
+  mime: string | null;
   scope: "public" | "personal" | "temp";
   filename: string;
   size: number;
