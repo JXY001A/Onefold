@@ -77,6 +77,63 @@ def test_user_code_uses_hardened_docker_flags(monkeypatch, tmp_path):
     assert options["image"] == settings.sandbox_python_image
 
 
+def test_node_code_reuses_shared_sandbox_image(monkeypatch, tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    monkeypatch.setattr(settings, "sandbox_host_data_dir", str(data))
+    container = FakeContainer()
+    fake = FakeDocker(container)
+    monkeypatch.setattr(docker_exec.docker, "from_env", lambda: fake)
+
+    result = docker_exec.run_sandbox({
+        "mode": "user",
+        "owner_key": "user:u1",
+        "conversation_id": "conv-node",
+        "skill_ids": [],
+        "kind": "code",
+        "language": "node",
+        "code": "console.log('hello')",
+        "run_id": "run-node",
+        "timeout_s": 5,
+    })
+    assert result["ok"] is True
+    options = fake.containers.options
+    assert options["image"] == settings.sandbox_python_image
+    assert options["command"][0] == "node"
+    assert options["command"][-1].endswith(".js")
+    assert options["network_mode"] == "none"
+    assert options["read_only"] is True
+
+
+def test_node_skill_script_reuses_shared_sandbox_image(monkeypatch, tmp_path):
+    data = tmp_path / "data"
+    skill_id = str(uuid4())
+    script_dir = data / "skills" / skill_id / "scripts"
+    script_dir.mkdir(parents=True)
+    (script_dir / "run.mjs").write_text("console.log('x')", encoding="utf-8")
+    monkeypatch.setattr(settings, "sandbox_host_data_dir", str(data))
+    container = FakeContainer()
+    fake = FakeDocker(container)
+    monkeypatch.setattr(docker_exec.docker, "from_env", lambda: fake)
+
+    result = docker_exec.run_sandbox({
+        "mode": "user",
+        "owner_key": "user:u1",
+        "conversation_id": "conv-node-script",
+        "skill_ids": [skill_id],
+        "kind": "skill_script",
+        "skill_id": skill_id,
+        "script": "scripts/run.mjs",
+        "args": [],
+        "timeout_s": 5,
+    })
+    assert result["ok"] is True
+    options = fake.containers.options
+    assert options["image"] == settings.sandbox_python_image
+    assert options["command"][0] == "node"
+    assert f"/skills/{skill_id}/scripts/run.mjs" in options["command"]
+
+
 def test_guest_skill_script_uses_tmpfs_workspace(monkeypatch, tmp_path):
     data = tmp_path / "data"
     skill_id = str(uuid4())

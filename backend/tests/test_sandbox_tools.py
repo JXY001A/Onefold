@@ -34,6 +34,9 @@ def test_sandbox_image_default_and_capability_hints():
     from app.services.skills.skill_store import render_header_items
 
     assert settings.sandbox_python_image == "onefold-sandbox:py312"
+    assert not hasattr(settings, "sandbox_node_image")
+    assert "Node.js 20" in RUN_CODE_SPEC["function"]["description"]
+    assert "Node.js 20" in RUN_SKILL_SPEC["function"]["description"]
     assert "Pillow" in RUN_CODE_SPEC["function"]["description"]
     assert "预装" in RUN_SKILL_SPEC["function"]["description"]
     header = render_header_items([
@@ -45,7 +48,7 @@ def test_sandbox_image_default_and_capability_hints():
         },
         {"__skill_forced__": [{"id": "s1", "name": "demo"}]},
     ])
-    assert "沙箱预装" in header and "Pillow" in header
+    assert "沙箱预装" in header and "Pillow" in header and "Node.js 20" in header
 
 
 def test_guest_tool_schema_is_read_and_public_script_only():

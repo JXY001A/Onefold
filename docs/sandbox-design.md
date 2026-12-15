@@ -1,7 +1,7 @@
 # Onefold 沙箱技术方案
 
 > 版本：2026-12-15
-> 状态：已实现（`onefold-sandbox:py312` 基础镜像 + 独立 `sandbox-runner` + 一次性 Docker 子容器）
+> 状态：已实现（`onefold-sandbox:py312` 基础镜像：bash / Python 3.12 / Node.js 20 + 独立 `sandbox-runner` + 一次性 Docker 子容器）
 > 代码为准：实现细节以 `backend/app/sandbox_runner/`、`backend/app/services/sandbox/`、`sandbox/`、`deploy.sh` 与 `.github/workflows/deploy.yml` 为准。
 
 ## 1. 目标与范围
@@ -59,8 +59,7 @@ flowchart TB
   subgraph Host["宿主机资源"]
     Docker["Docker Engine<br/>/var/run/docker.sock"]
     Data["data/ 目录<br/>workspaces/ + skills/ + attachments/"]
-    SandboxImg["onefold-sandbox:py312<br/>Python 3.12 + 通用离线库"]
-    NodeImg["node:20-slim"]
+    SandboxImg["onefold-sandbox:py312<br/>Python 3.12 + Node.js 20 + 通用离线库"]
     Vision["宿主侧 RapidOCR / OpenRouter 视觉模型"]
   end
 
@@ -73,7 +72,6 @@ flowchart TB
   Exec --> Paths
   Exec -->|"创建/启动/等待/删除"| Docker
   Docker --> SandboxImg
-  Docker --> NodeImg
   Data -. "只读挂载 /skills/<id>" .-> Docker
   Data -. "读写挂载 /workspace" .-> Docker
   Tool --> WS
@@ -145,7 +143,7 @@ sequenceDiagram
 - `sandbox/Dockerfile`
 - `sandbox/requirements.txt`
 
-基础镜像为 `python:3.12-slim`，构建时安装 `poppler-utils` 与 Python 依赖，创建 UID 为 10001 的 `sandbox` 用户，工作目录 `/workspace`。
+基础镜像以 `python:3.12-slim` 为主体，多阶段从 `node:20-slim` 复制 Node.js 20 运行时（含 npm/npx），构建时安装 `poppler-utils` 与 Python 依赖，创建 UID 为 10001 的 `sandbox` 用户，工作目录 `/workspace`。`python` / `bash` / `node` 共用同一镜像，bash 内也可直接调用 `node`。
 
 本地构建命令：
 
@@ -153,7 +151,7 @@ sequenceDiagram
 docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
 ```
 
-当前本地构建体积约 408MB（不同架构/基础镜像更新会有差异）。
+当前本地构建体积约 565MB（不同架构/基础镜像更新会有差异）。
 
 ### 4.2 已安装基础能力
 
@@ -198,10 +196,10 @@ docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
 
 为让模型知道沙箱能做什么，当前在以下位置写入预装能力摘要：
 
-- 静态系统提示词 `GUARD_RULES`（`SYSTEM_PROMPT_VERSION = 11`）；
+- 静态系统提示词 `GUARD_RULES`（`SYSTEM_PROMPT_VERSION = 12`）；
 - `run_code` / `run_skill_script` 的工具 schema description；
 - 含脚本 Skill 的 header（`skill_store.render_header_items` 追加“沙箱预装”一行）；
-- 说明“无网络，不能 pip install；图片 OCR/视觉理解使用 `analyze_image`/`read_attachment`”。
+- 说明“无网络，不能 pip/npm install；图片 OCR/视觉理解使用 `analyze_image`/`read_attachment`”。
 
 ## 5. 执行模式
 
@@ -210,7 +208,7 @@ docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
 - 仅登录用户可用；游客被拒绝（`guest_code_denied`）。
 - 支持 `language`：`python` / `bash` / `node`。
 - 代码大小上限：100KB。
-- Python / bash 使用 `sandbox_python_image`（默认 `onefold-sandbox:py312`），Node 使用 `sandbox_node_image`（默认 `node:20-slim`）。
+- Python / bash / Node 统一使用 `sandbox_python_image`（默认 `onefold-sandbox:py312`，镜像同时内置 bash、Python 3.12 与 Node.js 20）。
 - 代码由 runner 写入 `/workspace/.onefold/runs/run-<uuid>.py|sh|js`，命令以参数列表方式启动，不拼接 shell 字符串。
 - 执行前/后对用户工作区做文件快照，新增/修改文件转成 FileRef 随工具结果返回，最多 20 个。
 
@@ -304,8 +302,7 @@ docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
 | `SANDBOX_RUNNER_URL` | 空 | 生产必填，例如 `http://sandbox-runner:8010`；本地 dev 留空自动回退 `127.0.0.1:8010` |
 | `SANDBOX_RUNNER_TOKEN` | 空 | app 与 runner 共享内部 token；本地 dev 回退 `dev-sandbox`；生产必须强随机 |
 | `SANDBOX_HOST_DATA_DIR` | 空 | 宿主机 `data` 绝对路径，供 runner 交给 Docker 做 bind mount |
-| `SANDBOX_PYTHON_IMAGE` | `onefold-sandbox:py312` | Python / bash 子容器镜像 |
-| `SANDBOX_NODE_IMAGE` | `node:20-slim` | Node 子容器镜像 |
+| `SANDBOX_PYTHON_IMAGE` | `onefold-sandbox:py312` | Python / bash / Node 共用子容器镜像 |
 | `SANDBOX_CONCURRENCY` | `1` | runner 同时执行子容器数 |
 | `SANDBOX_QUEUE_TIMEOUT_S` | `30` | runner 排队超时（秒） |
 | `SANDBOX_TIMEOUT_S` | `20` | 登录用户单次执行超时（秒，执行器最大 60） |
@@ -381,6 +378,7 @@ python -m app.sandbox_runner
 ```bash
 curl http://127.0.0.1:8010/healthz      # 期望 {"ok":true,"concurrency":1}
 docker images onefold-sandbox:py312     # 确认基础镜像存在
+docker run --rm --entrypoint sh onefold-sandbox:py312 -c 'python -V && node -v && bash --version | head -1'
 ```
 
 ### 9.2 常见问题
@@ -411,7 +409,7 @@ docker images onefold-sandbox:py312     # 确认基础镜像存在
 真实环境验证（2026-12-15）：
 
 - 本地构建 `onefold-sandbox:py312` 成功；
-- 子容器内完成 `Pillow` 绘图、`python-docx`/`openpyxl`/`python-pptx` 文件生成、全部预装库导入与 `pdftotext -v` 检查；
+- 子容器内完成 `Pillow` 绘图、`python-docx`/`openpyxl`/`python-pptx` 文件生成、全部预装库导入、`pdftotext -v` 与 `node -v` / `node --check` 检查；
 - `sandbox-runner` `/healthz` 返回正常，`run_code` 返回 `exit 0`。
 
 ## 11. 已知限制
@@ -419,8 +417,8 @@ docker images onefold-sandbox:py312     # 确认基础镜像存在
 1. **每日次数配额是进程内内存统计**：API 多副本或进程重启会重置/失效；当前部署假设单副本（与全局信号量一致）。
 2. **工作区只检查总大小，不做磁盘硬配额**：依赖 50MB 执行前检查和 30 天 TTL 清理；bind mount 下无法严格限制单个容器写入磁盘总量（容器有 fsize 限制）。
 3. **子容器共享宿主内核**：强隔离依赖 Docker 的 namespace/capability/seccomp/只读根等；并非 microVM 级隔离。
-4. **沙箱依赖升级需要在构建镜像时进行**：子容器无网络，不能在运行时 `pip install`；依赖版本在构建时解析，尚无镜像 digest 锁定。
-5. **Node 镜像仍是官方 `node:20-slim` 裸镜像**：未预装 npm 包；Node Skill 脚本若需要第三方包需后续补齐依赖镜像。
+4. **沙箱依赖升级需要在构建镜像时进行**：子容器无网络，不能在运行时 `pip install` 或 `npm install`；依赖版本在构建时解析，尚无镜像 digest 锁定。
+5. **Node.js 20 已内置同一沙箱镜像**：未预装额外 npm 包，且无网络不能 `npm install`；Node Skill 脚本若需要第三方包需后续补齐依赖镜像。
 6. **PyPI/apt 包版本为下限约束**：`requirements.txt` 目前使用 `>=`，未锁定确定性 lockfile；不同时间构建可能拿到更新的小版本。
 7. **没有沙箱执行指标与告警**：当前通过工具审计/日志排查，缺少 OOM/超时/排队时延等指标。
 

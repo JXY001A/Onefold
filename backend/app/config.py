@@ -245,8 +245,7 @@ class Settings(BaseSettings):
     sandbox_runner_url: str = ""          # 例：http://sandbox-runner:8010
     sandbox_runner_token: str = ""        # 内部服务共享 token
     sandbox_host_data_dir: str = ""       # 宿主 data 绝对路径，供 docker 子容器挂载
-    sandbox_python_image: str = "onefold-sandbox:py312"
-    sandbox_node_image: str = "node:20-slim"
+    sandbox_python_image: str = "onefold-sandbox:py312"  # Python / bash / Node 共用沙箱镜像
     sandbox_concurrency: int = 1
     sandbox_queue_timeout_s: int = 30
     sandbox_timeout_s: int = 20

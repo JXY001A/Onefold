@@ -125,9 +125,9 @@ SANDBOX_HOST_DATA_DIR=/opt/onefold/data
 DOCKER_GID=<gid>
 SANDBOX_RUNNER_TOKEN=<openssl rand -hex 32>
 # 留空即可：deploy.sh 自动使用 ACR 中同 tag 的 onefold-sandbox 镜像（CI 会同时构建推送）
+# 同一镜像内置 Python 3.12、Node.js 20 与 bash，python/bash/node 均使用它
 # 如需覆盖，填写完整镜像仓库地址；不带仓库地址的本地 tag（如 onefold-sandbox:py312）会被忽略
 SANDBOX_PYTHON_IMAGE=
-SANDBOX_NODE_IMAGE=node:20-slim
 
 # Embedding / rerank 都走 OpenRouter
 OPENROUTER_API_KEY=<OpenRouter key>

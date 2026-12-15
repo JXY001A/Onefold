@@ -16,9 +16,9 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 SCRIPT_META = {
     ".py": ("sandbox_python_image", ["python", "-I", "-B"]),
     ".sh": ("sandbox_python_image", ["bash"]),
-    ".js": ("sandbox_node_image", ["node"]),
-    ".mjs": ("sandbox_node_image", ["node"]),
-    ".cjs": ("sandbox_node_image", ["node"]),
+    ".js": ("sandbox_python_image", ["node"]),
+    ".mjs": ("sandbox_python_image", ["node"]),
+    ".cjs": ("sandbox_python_image", ["node"]),
 }
 
 

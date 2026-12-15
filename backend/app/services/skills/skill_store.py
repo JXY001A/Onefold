@@ -177,8 +177,9 @@ def render_header_items(items: list[dict]) -> str:
                 f"脚本目录: /skills/{item['id']}/scripts/（可执行运行时：{runtimes}）"
             )
             lines.append(
-                "沙箱预装: Pillow / pypdf / pdfplumber / python-docx / openpyxl / python-pptx / "
-                "beautifulsoup4 / lxml / markdown / jinja2 / pyyaml / tabulate / poppler-utils；无网络，不能 pip install"
+                "沙箱预装: Python 3.12 / Node.js 20 / Pillow / pypdf / pdfplumber / python-docx / "
+                "openpyxl / python-pptx / beautifulsoup4 / lxml / markdown / jinja2 / pyyaml / "
+                "tabulate / poppler-utils；无网络，不能 pip/npm install"
             )
         blocks.append("\n".join(lines))
     if forced:
