@@ -56,8 +56,7 @@ flowchart LR
   end
 
   subgraph Box["一次性 Docker 容器"]
-    PyBox["python:3.12-slim"]
-    NodeBox["node:20-slim"]
+    SandboxBox["onefold-sandbox:py312<br/>bash / Python 3.12 / Node.js 20"]
   end
 
   SkillsUI --> SkillAPI --> DB
@@ -67,12 +66,9 @@ flowchart LR
   FileTools --> Workspaces
   Runtime --> SandboxTool --> SandboxClient --> RunnerAPI
   RunnerAPI --> DockerSock
-  DockerSock --> PyBox
-  DockerSock --> NodeBox
-  PyBox -. "rw" .-> Workspaces
-  PyBox -. "ro" .-> SkillFiles
-  NodeBox -. "rw" .-> Workspaces
-  NodeBox -. "ro" .-> SkillFiles
+  DockerSock --> SandboxBox
+  SandboxBox -. "rw" .-> Workspaces
+  SandboxBox -. "ro" .-> SkillFiles
 ```
 
 边界：
@@ -219,7 +215,7 @@ flowchart TB
 -w /workspace
 ```
 
-- Python/bash 默认用 `onefold-sandbox:py312`（`sandbox/Dockerfile` 构建），Node 用 `node:20-slim`。
+- Python / bash / Node 统一使用 `onefold-sandbox:py312`（`sandbox/Dockerfile` 构建，同镜像内置 bash、Python 3.12 与 Node.js 20）。
 - 沙箱 Python 基础镜像预装轻量离线库：Pillow、pypdf/pdfplumber、python-docx、openpyxl、python-pptx、beautifulsoup4/lxml、markdown、jinja2、pyyaml、tabulate，系统含 poppler-utils（pdftotext/pdftoppm）；不含 OCR/视觉/大模型依赖，图片识别走宿主 `analyze_image` / `read_attachment`。
 - `run_code` 把代码写入 workspace 临时文件后执行，不把代码拼进 shell。
 - `run_skill_script` 执行 `/skills/<id>/scripts/...`，带参数列表。

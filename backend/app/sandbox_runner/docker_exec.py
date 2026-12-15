@@ -27,7 +27,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 LANG_META = {
     "python": ("sandbox_python_image", ".py", ["python", "-I", "-B"]),
     "bash": ("sandbox_python_image", ".sh", ["bash"]),
-    "node": ("sandbox_node_image", ".js", ["node"]),
+    "node": ("sandbox_python_image", ".js", ["node"]),
 }
 
 
