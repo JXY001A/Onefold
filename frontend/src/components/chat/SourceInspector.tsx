@@ -4,6 +4,7 @@ import { useInspectorWidth } from "../../hooks/useInspectorWidth";
 import { useWorkspace } from "../../store/workspace";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
+import InspectorResizeHandle from "./InspectorResizeHandle";
 import InspectorContext from "./context/InspectorContext";
 import InspectorFilePreview from "./InspectorFilePreview";
 
@@ -24,7 +25,7 @@ export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
   const closeFile = useWorkspace((s) => s.closeFile);
 
   const activeFile = files.find((f) => f.id === activeFileId) ?? null;
-  const { width, dragging, onPointerDown, onPointerMove, onPointerUp } =
+  const { width, dragging, onPointerDown, onPointerMove, onPointerUp, reset, resizeBy } =
     useInspectorWidth(expanded);
   const wide = expanded || width >= 480;
 
@@ -33,15 +34,14 @@ export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
       style={{ "--inspector-width": `${width}px` } as CSSProperties}
       className="relative flex w-full shrink-0 flex-col border-t border-light-outline-variant bg-light-surface-container-low dark:border-dark-outline-variant dark:bg-dark-surface-container-low lg:h-full lg:w-[var(--inspector-width)] lg:border-l lg:border-t-0"
     >
-      <div
-        role="separator"
-        aria-label="拖拽调整检查器宽度"
+      <InspectorResizeHandle
+        width={width}
+        dragging={dragging}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        className={`absolute left-0 top-0 z-20 hidden h-full w-1 cursor-col-resize touch-none lg:block ${
-          dragging ? "bg-light-primary dark:bg-dark-primary" : "hover:bg-light-outline-variant dark:hover:bg-dark-outline-variant"
-        }`}
+        onReset={reset}
+        onResizeBy={resizeBy}
       />
       <header className="flex shrink-0 items-stretch border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">

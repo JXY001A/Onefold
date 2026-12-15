@@ -6,6 +6,7 @@ import { timelinePoints, visibleCategories, type ContextMode } from "../../../li
 import { Card, EmptyText } from "../../ui/kit";
 import ContextBrowser from "./ContextBrowser";
 import ContextComposition from "./ContextComposition";
+import ContextEmptyState from "./ContextEmptyState";
 import ContextSkeleton from "./ContextSkeleton";
 import ContextTimeline from "./ContextTimeline";
 import ContextTiming from "./ContextTiming";
@@ -70,9 +71,8 @@ export default function InspectorContext({ conversationId, refreshKey, onJumpTur
     if (target) onJumpTurn?.({ runId: target.run_id, turnNo: target.turn_no });
   };
 
-  if (!conversationId) return <EmptyText>选择会话后查看上下文。</EmptyText>;
   if (error && !detail) return <EmptyText>{error}</EmptyText>;
-  if (!latest || latest.runs.length === 0) return <ContextSkeleton />;
+  const emptyState = !conversationId || (latest !== null && latest.runs.length === 0);
 
   return (
     <div
@@ -84,7 +84,9 @@ export default function InspectorContext({ conversationId, refreshKey, onJumpTur
     >
       <div className={`mx-auto flex w-full flex-col gap-gutter-md ${fullscreen ? "max-w-[844px]" : ""}`}>
         <ContextToolbar fullscreen={fullscreen} onToggle={() => setFullscreen((value) => !value)} />
-        {!detail?.step ? (
+        {emptyState ? (
+          <ContextEmptyState />
+        ) : !latest || !detail?.step ? (
           <ContextSkeleton />
         ) : (
           <>

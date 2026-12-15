@@ -13,7 +13,7 @@ type Props = {
 
 type Hovered = { point: TimelinePoint; x: number; y: number; below: boolean };
 
-// 给柱顶数值标签留出空间，避免最高柱顶到容器上缘
+// 控制最高柱高度，避免顶到容器上缘并保留顶部呼吸空间
 const MAX_BAR_RATIO = 0.72;
 
 /** 固定柱宽的可横向滚动堆叠柱状图；hover/focus 在绘图区上方或下方展示明细。 */
@@ -86,17 +86,6 @@ export default function ContextTimelinePlot({ points, max, mode, currentRunId, o
                 }`}
               >
                 <div className="relative flex min-h-0 w-full flex-1 items-end justify-center pb-1">
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-mono-xs tabular-nums transition-[bottom,opacity] duration-bar ease-material ${
-                      active
-                        ? "font-semibold text-light-on-surface dark:text-dark-on-surface"
-                        : "text-light-on-surface-variant opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-dark-on-surface-variant"
-                    }`}
-                    style={{ bottom: `calc(${height}% + 2px)` }}
-                  >
-                    {tokenLabel(point.displayTokens)}
-                  </span>
                   <div
                     className={`flex w-context-bar flex-col-reverse overflow-hidden rounded-t-bar transition-[height,box-shadow] duration-bar ease-material ${
                       active

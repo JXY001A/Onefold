@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { canUseAdmin } from "../../lib/roles";
 import { visibleNav } from "../../lib/nav";
@@ -24,9 +24,26 @@ export default function NavRail() {
   return (
     <aside className="chat-nav flex w-[60px] shrink-0 flex-col items-center justify-between border-r border-light-outline-variant bg-light-surface-container-low py-gutter-md dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
       <div className="flex flex-col items-center gap-gutter-md">
-        <Button variant="ghost" size="icon" className="h-auto w-auto p-0" onClick={toggleNav} aria-label="展开导航" title="展开导航">
-          <BrandMark />
-        </Button>
+        <div className="flex flex-col items-center gap-gutter-sm">
+          <Link
+            to="/"
+            title="返回欢迎页"
+            aria-label="返回 Onefold 欢迎页"
+            className="rounded-sm outline-none transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <BrandMark />
+          </Link>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleNav}
+            aria-label="展开导航"
+            title="展开导航"
+            className="!h-7 !w-7 text-light-outline dark:text-dark-outline"
+          >
+            <Icon name="dock_to_left" size={14} />
+          </Button>
+        </div>
 
         <Button
           variant="ghost"

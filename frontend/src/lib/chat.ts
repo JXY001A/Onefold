@@ -202,6 +202,13 @@ export async function cancelRun(runId: string): Promise<void> {
   await apiRequest(`/api/runs/${runId}/cancel`, { method: "POST" });
 }
 
+/** 删除会话及其消息、上下文快照、附件与工作区文件。 */
+export async function deleteConversation(conversationId: string): Promise<void> {
+  await apiRequest(`/api/conversations/${encodeURIComponent(conversationId)}`, {
+    method: "DELETE",
+  });
+}
+
 /** 侧栏显示用的简短时间：今天显示时分，更早显示月-日。 */
 export function formatTime(iso: string): string {
   const date = new Date(iso);

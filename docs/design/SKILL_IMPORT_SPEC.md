@@ -22,7 +22,7 @@ v1：**单文件 `SKILL.md`**，UTF-8，≤ 256 KB。
 ```
 ---
 name: web-research          # 必填，slug：[a-z0-9-]{2,64}
-description: 联网检索与抓取  # 必填，≤ 500 字
+description: 联网检索与抓取  # 必填，≤ 800 字
 version: v1.2.0             # 可选，缺省 "v0.0.0"
 ---
 正文（如何调用、注意事项）

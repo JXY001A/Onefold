@@ -147,7 +147,6 @@ export default {
         "label-sm": ["12px", { lineHeight: "16px", letterSpacing: "0px", fontWeight: "400" }],
         "mono-sm": ["12px", { lineHeight: "16px", letterSpacing: "0px", fontWeight: "400" }],
         "label-xs": ["11px", { lineHeight: "14px", letterSpacing: "0px", fontWeight: "400" }],
-        "mono-xs": ["10px", { lineHeight: "12px", letterSpacing: "0px", fontWeight: "400" }],
       },
       transitionDuration: {
         "state-change": "120ms",
