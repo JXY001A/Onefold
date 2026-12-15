@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { canUseAdmin } from "../../lib/roles";
 import { visibleNav } from "../../lib/nav";
@@ -44,11 +44,18 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
       <div className="flex flex-col gap-gutter-md p-gutter-md">
         {/* 品牌 + 收起 */}
         <div className="flex items-center gap-2">
-          <BrandMark className="h-7 w-7" />
-          <div className="min-w-0 flex-1">
-            <p className="wordmark-onefold text-title-md text-light-on-surface dark:text-dark-on-surface">Onefold</p>
-            {!compact && <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">研究工作区</p>}
-          </div>
+          <Link
+            to="/"
+            title="返回欢迎页"
+            aria-label="返回 Onefold 欢迎页"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary"
+          >
+            <BrandMark className="h-7 w-7" />
+            <div className="min-w-0 flex-1">
+              <p className="wordmark-onefold text-title-md text-light-on-surface dark:text-dark-on-surface">Onefold</p>
+              {!compact && <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">研究工作区</p>}
+            </div>
+          </Link>
           <Button
             variant="ghost"
             size="icon"

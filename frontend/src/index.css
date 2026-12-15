@@ -17,6 +17,7 @@
   --of-warning-container: #f5efe2;
   --of-scrollbar: #cdd4cb;
   --of-scrollbar-hover: #b3bcb1;
+  --of-shimmer: rgba(255, 255, 255, 0.75);
   color-scheme: light;
 }
 .dark {
@@ -33,6 +34,7 @@
   --of-warning-container: #262018;
   --of-scrollbar: #1e2c47;
   --of-scrollbar-hover: #243556;
+  --of-shimmer: rgba(241, 245, 255, 0.07);
   color-scheme: dark;
 }
 
@@ -152,4 +154,45 @@ body {
   font-weight: 600;
   letter-spacing: -0.032em;
   font-feature-settings: "ss01" 1, "cv05" 1;
+}
+
+/* 上下文洞察空态蓝图纹理：低对比度点阵，跟随主题变量 */
+.context-blueprint {
+  position: relative;
+  background-image: radial-gradient(circle at 1px 1px, var(--of-outline) 1px, transparent 0);
+  background-size: 14px 14px;
+  background-position: -6px -6px;
+}
+.context-blueprint::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, var(--of-surface) 92%);
+  opacity: 0.55;
+}
+
+/* 上下文骨架屏：柔和扫光，遵循 reduced-motion */
+@keyframes of-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.of-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--of-container-high);
+}
+.of-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--of-shimmer), transparent);
+  animation: of-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .of-skeleton::after {
+    animation: none;
+  }
 }

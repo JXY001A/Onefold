@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import type { Dispatch, SetStateAction } from "react";
 import type { FileRef } from "../lib/files";
-import { fetchConversations, fetchMessages, type ChatMessage, type Conversation } from "../lib/chat";
+import {
+  deleteConversation as deleteConversationApi,
+  fetchConversations,
+  fetchMessages,
+  type ChatMessage,
+  type Conversation,
+} from "../lib/chat";
 import { ensureSession } from "../lib/session";
 
 type WorkspaceState = {
@@ -25,6 +31,7 @@ type WorkspaceState = {
   init: (identityKey?: string | null) => Promise<void>;
   refresh: () => Promise<void>;
   open: (id: string) => Promise<void>;
+  removeConversation: (id: string) => Promise<void>;
   startNew: () => void;
   setActiveId: (id: string | null) => void;
   setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
@@ -109,6 +116,33 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     try {
       const history = await fetchMessages(id);
       set({ activeId: id, messages: history, inspectorFiles: [], activeFileId: null });
+    } catch (e) {
+      set({ error: (e as Error).message });
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  removeConversation: async (id) => {
+    if (get().running) throw new Error("当前轮次运行中，请先停止后再删除会话");
+    const wasActive = get().activeId === id;
+    set({ error: null });
+    await deleteConversationApi(id);
+    const remaining = get().conversations.filter((conv) => conv.id !== id);
+    set({ conversations: remaining });
+    if (!wasActive) return;
+    const next = remaining[0] ?? null;
+    set({
+      activeId: null,
+      messages: [],
+      inspectorFiles: [],
+      activeFileId: null,
+      loading: remaining.length > 0,
+    });
+    if (!next) return;
+    try {
+      const history = await fetchMessages(next.id);
+      set({ activeId: next.id, messages: history });
     } catch (e) {
       set({ error: (e as Error).message });
     } finally {
