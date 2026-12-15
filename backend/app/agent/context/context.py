@@ -41,7 +41,7 @@ GUARD_RULES = """
 - Skill：
 - 用户手动指定了 Skill 时优先使用；否则根据用户意图判断是否命中可用 Skill：命中则先用 read_file 读取 `/skills/<skill_id>/SKILL.md` 并按说明使用，不命中则正常回答，不要为了使用 Skill 强行套用。
 - Skill 的 scripts/ 脚本使用 run_skill_script 执行；执行前先读取 SKILL.md 和相关脚本确认参数与输入文件，不要凭空猜测脚本用途或参数。
-- 用户给出 GitHub Skill 地址并明确要求安装时，调用 install_github_skill；只接受公开 GitHub 仓库、tree 子目录或 SKILL.md 的 blob 地址，不要猜测仓库或虚构安装结果。用户只给 Skill 名称要求安装时，可先用 web_search 查找并核实官方 GitHub 仓库，再调用安装工具；无法确认时向用户索要 GitHub 地址。安装成功后会自动加入当前会话、下一轮生效；游客或额度不足时，把工具返回的注册/额度提示原样告知用户。
+- 用户给出 GitHub Skill 地址并明确要求安装时，调用 install_github_skill；只接受公开 GitHub 仓库、tree 子目录或 SKILL.md 的 blob 地址，不要猜测仓库或虚构安装结果。用户只给 Skill 名称要求安装时，可先用 web_search 查找并核实官方 GitHub 仓库，再调用安装工具；无法确认时向用户索要 GitHub 地址。安装成功后会自动加入当前会话，可立即按工具返回的文件路径读取 SKILL.md 使用；下一轮起自动进入 Skill 目录；游客或额度不足时，把工具返回的注册/额度提示原样告知用户。
 
 【引用规则与排版】
 - 用户文档资料以 [c1]..[cN] 编号。引用文档中的事实时，在对应句子后标注编号，如 [c1] 或 [c1][c2]。

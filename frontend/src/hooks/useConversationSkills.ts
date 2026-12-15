@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchConversationSkills,
   fetchSkills,
@@ -8,14 +8,16 @@ import {
 import { ensureSession } from "../lib/session";
 
 /** 会话级手动指定的 Skill；目录由服务端快照提供，新会话默认不强制选择。 */
-export function useConversationSkills(conversationId: string | null) {
+export function useConversationSkills(conversationId: string | null, refreshKey = 0) {
   const [available, setAvailable] = useState<Skill[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const previousConversation = useRef<string | null | undefined>(undefined);
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       await ensureSession();
       if (conversationId) {
@@ -30,16 +32,20 @@ export function useConversationSkills(conversationId: string | null) {
         setSelectedIds([]);
       }
     } catch {
-      setAvailable([]);
-      setSelectedIds([]);
+      if (!silent) {
+        setAvailable([]);
+        setSelectedIds([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [conversationId]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const conversationChanged = previousConversation.current !== conversationId;
+    previousConversation.current = conversationId;
+    void load(!conversationChanged && refreshKey > 0);
+  }, [conversationId, load, refreshKey]);
 
   const selected = useMemo(
     () => available.filter((skill) => selectedIds.includes(skill.id)),
@@ -69,5 +75,5 @@ export function useConversationSkills(conversationId: string | null) {
     [conversationId, saving, selectedIds],
   );
 
-  return { available, selected, selectedIds, loading, saving, toggle, reload: load };
+  return { available, selected, selectedIds, loading, saving, toggle, reload: () => load(false) };
 }
