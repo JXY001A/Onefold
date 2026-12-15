@@ -1,4 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import type { FileRef } from "../../lib/files";
+import MessageFileCard from "./MessageFileCard";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 
@@ -7,10 +9,11 @@ const COLLAPSED_MAX_HEIGHT = 162;
 
 type Props = {
   content: string;
+  files?: FileRef[];
 };
 
-/** 用户提问气泡：主题淡色胶囊；超长内容默认折叠，提供手动展开/收起。 */
-export default function UserBubble({ content }: Props) {
+/** 用户提问气泡：主题淡色胶囊；超长内容默认折叠，可包含交互式文件组件。 */
+export default function UserBubble({ content, files = [] }: Props) {
   const textRef = useRef<HTMLParagraphElement>(null);
   const textId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -30,23 +33,32 @@ export default function UserBubble({ content }: Props) {
   const collapsed = overflowing && !expanded;
 
   return (
-    <div className="flex max-w-[72%] flex-col rounded bg-light-primary-container p-gutter-sm dark:bg-dark-primary-container">
-      <div className="relative">
-        <p
-          id={textId}
-          ref={textRef}
-          style={collapsed ? { maxHeight: COLLAPSED_MAX_HEIGHT } : undefined}
-          className={`whitespace-pre-wrap font-body text-body-md text-light-on-primary-container dark:text-dark-on-primary-container ${
-            collapsed ? "overflow-hidden" : ""
-          }`}
-        >
-          {content}
-        </p>
-        {collapsed && (
-          // 底部渐隐：用气泡底色向上过渡，暗示仍有未展示内容
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-gutter-xl bg-gradient-to-t from-light-primary-container to-transparent dark:from-dark-primary-container" />
-        )}
-      </div>
+    <div className="flex max-w-[72%] flex-col gap-gutter-xs rounded bg-light-primary-container p-gutter-sm dark:bg-dark-primary-container">
+      {content && (
+        <div className="relative">
+          <p
+            id={textId}
+            ref={textRef}
+            style={collapsed ? { maxHeight: COLLAPSED_MAX_HEIGHT } : undefined}
+            className={`whitespace-pre-wrap font-body text-body-md text-light-on-primary-container dark:text-dark-on-primary-container ${
+              collapsed ? "overflow-hidden" : ""
+            }`}
+          >
+            {content}
+          </p>
+          {collapsed && (
+            // 底部渐隐：用气泡底色向上过渡，暗示仍有未展示内容
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-gutter-xl bg-gradient-to-t from-light-primary-container to-transparent dark:from-dark-primary-container" />
+          )}
+        </div>
+      )}
+      {files.length > 0 && (
+        <div className="flex min-w-[260px] flex-col gap-gutter-xs">
+          {files.map((file, index) => (
+            <MessageFileCard key={`${file.id}-${index}`} file={file} />
+          ))}
+        </div>
+      )}
       {overflowing && (
         <Button
           variant="text"

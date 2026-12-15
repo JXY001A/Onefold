@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Outlet, Route, Routes } from "react-router-dom";
 import SideNav from "./components/layout/SideNav";
+import { useAuth } from "./context/AuthContext";
 import { useVisitTracker } from "./hooks/useVisitTracker";
 import { useWorkspace } from "./store/workspace";
 import InboxProvider from "./context/InboxProvider";
@@ -33,12 +34,15 @@ function AppShell() {
 export default function App() {
   // 应用级访问记录（进入 / 心跳 / 离开）
   useVisitTracker();
+  const { me, loading } = useAuth();
   const init = useWorkspace((s) => s.init);
+  const identity = me ? `${me.kind}:${me.id}` : "anonymous";
 
-  // 全局初始化一次：确保身份 → 拉会话 → 打开最近一个
+  // 身份就绪或登录/注册切换身份后重新初始化：确保身份 → 拉会话 → 打开最近一个
   useEffect(() => {
-    void init();
-  }, [init]);
+    if (loading) return;
+    void init(identity);
+  }, [identity, init, loading]);
 
   return (
     <Routes>

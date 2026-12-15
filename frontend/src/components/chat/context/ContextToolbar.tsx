@@ -21,7 +21,7 @@ export default function ContextToolbar({ fullscreen, onToggle }: Props) {
         className="text-light-outline dark:text-dark-outline"
       >
         <Icon name={fullscreen ? "fullscreen_exit" : "fullscreen"} size={15} />
-        {fullscreen ? "退出全屏" : "全屏"}
+        {fullscreen ? "退出全屏" : "窗口全屏"}
       </Button>
     </div>
   );

@@ -4,7 +4,7 @@ export type PreviewKind = "image" | "pdf" | "html" | "markdown" | "code" | "text
 
 export type FileRef = {
   id: string;
-  source?: "workspace" | "artifact" | "document" | "skill";
+  source?: "workspace" | "artifact" | "document" | "skill" | "attachment";
   conversation_id?: string;
   path?: string;
   name: string;
@@ -93,7 +93,11 @@ export function normalizeFileRef(raw: Partial<FileRef> & Pick<FileRef, "id" | "n
   const mime = mimeForName(raw.name, raw.mime);
   const source =
     raw.source ??
-    (raw.path?.startsWith("/workspace/") || raw.id.startsWith("workspace:") ? "workspace" : "artifact");
+    (raw.id.startsWith("attachment:")
+      ? "attachment"
+      : raw.path?.startsWith("/workspace/") || raw.id.startsWith("workspace:")
+        ? "workspace"
+        : "artifact");
   return {
     ...raw,
     id: raw.id,

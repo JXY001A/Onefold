@@ -1,4 +1,5 @@
-import type { Skill } from "../../lib/skills";
+import { skillBrief, type Skill } from "../../lib/skills";
+import Button from "../ui/button";
 import Icon from "../ui/Icon";
 
 type Props = {
@@ -12,22 +13,25 @@ export default function SkillSlots({ skills, selectedIds, onRemove }: Props) {
   const selected = skills.filter((skill) => selectedIds.includes(skill.id));
   if (selected.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div aria-label="已启用的 Skill" className="flex flex-wrap items-center gap-gutter-xs">
       {selected.map((skill) => (
         <span
           key={skill.id}
-          className="inline-flex items-center gap-1 rounded-full border border-light-primary/30 bg-light-primary-container px-2 py-0.5 font-label text-label-sm text-light-on-primary-container dark:border-dark-primary/30 dark:bg-dark-primary-container dark:text-dark-on-primary-container"
+          title={skillBrief(skill) || skill.name}
+          className="inline-flex items-center gap-1 rounded-full border border-light-primary/30 bg-light-primary-container py-0.5 pl-2 pr-0.5 font-label text-label-sm text-light-on-primary-container dark:border-dark-primary/30 dark:bg-dark-primary-container dark:text-dark-on-primary-container"
         >
-          <Icon name="extension" size={12} />
-          {skill.name}
-          <button
-            type="button"
+          <Icon name="extension" size={12} className="shrink-0" />
+          <span className="max-w-[160px] truncate">{skill.name}</span>
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label={`移除 ${skill.name}`}
+            title="移除 Skill"
             onClick={() => onRemove(skill)}
-            className="rounded-full p-0.5 opacity-70 hover:opacity-100"
+            className="!h-5 !w-5 shrink-0 text-current hover:bg-light-primary/15 dark:hover:bg-dark-primary/20"
           >
             <Icon name="close" size={12} />
-          </button>
+          </Button>
         </span>
       ))}
     </div>

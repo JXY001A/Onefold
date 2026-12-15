@@ -1,4 +1,6 @@
 /** 上下文洞察的纯函数与分类色；组件只负责渲染。 */
+import type { ContextItem, ContextItemDetail } from "./context";
+import type { TimelineSegmentKey } from "./contextTimeline";
 
 // 12 色循环：已知分类稳定取色，未知分类按 key 哈希后循环使用
 const LIGHT_TONES = [
@@ -78,4 +80,30 @@ export function formatJson(raw: string | null | undefined): string {
 export function durationLabel(ms: number | null | undefined): string {
   if (ms == null) return "未记录";
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
+}
+
+
+/** 时间线四段使用与分类一致的颜色 token，常驻注入用独立 slate token。 */
+export function segmentColor(key: TimelineSegmentKey): string {
+  if (key === "user") return categoryColor("user_messages");
+  if (key === "assistant") return categoryColor("assistant_messages");
+  if (key === "tool") return categoryColor("tool_results");
+  return "bg-light-context-standing dark:bg-dark-context-standing";
+}
+
+export function contextItemBodyText(
+  item: ContextItem,
+  detail?: ContextItemDetail | null,
+): string {
+  const content = detail?.content || item.content || item.preview || "";
+  if (item.type === "tool_result") {
+    const blocks: string[] = [];
+    if (detail && !detail.source_alive) blocks.push("[来源已删除，仅显示快照预览]");
+    const args = formatJson(item.tool_args);
+    if (args) blocks.push(`调用参数:\n${args}`);
+    blocks.push(`结果:\n${content}`);
+    return blocks.join("\n\n");
+  }
+  if (item.type === "tool") return formatJson(content);
+  return content;
 }

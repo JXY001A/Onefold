@@ -44,9 +44,9 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
       <div className="flex flex-col gap-gutter-md p-gutter-md">
         {/* 品牌 + 收起 */}
         <div className="flex items-center gap-2">
-          <BrandMark sm />
+          <BrandMark className="h-7 w-7" />
           <div className="min-w-0 flex-1">
-            <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Onefold</p>
+            <p className="wordmark-onefold text-title-md text-light-on-surface dark:text-dark-on-surface">Onefold</p>
             {!compact && <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">研究工作区</p>}
           </div>
           <Button

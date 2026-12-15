@@ -82,3 +82,44 @@ export function visibleCategories(
     })
     .filter((category) => category.items.length > 0);
 }
+
+export type TimelineSegmentKey = "user" | "assistant" | "tool" | "standing";
+
+export type TimelineSegment = {
+  key: TimelineSegmentKey;
+  label: string;
+  tokens: number;
+};
+
+const SEGMENT_LABELS: Record<TimelineSegmentKey, string> = {
+  user: "用户消息",
+  assistant: "助手消息",
+  tool: "工具结果",
+  standing: "常驻注入",
+};
+
+/** 时间线四段口径：用户 / 助手 / 工具结果 / 其余常驻注入；轮次总 token 口径不变。 */
+export function timelineSegments(categories: ContextRunCategory[]): TimelineSegment[] {
+  const totals: Record<TimelineSegmentKey, number> = {
+    user: 0,
+    assistant: 0,
+    tool: 0,
+    standing: 0,
+  };
+  for (const category of categories) {
+    if (category.key === "user_messages" || category.key === "current_query") {
+      totals.user += category.tokens;
+    } else if (category.key === "assistant_messages") {
+      totals.assistant += category.tokens;
+    } else if (category.key === "tool_results") {
+      totals.tool += category.tokens;
+    } else {
+      totals.standing += category.tokens;
+    }
+  }
+  return (Object.keys(SEGMENT_LABELS) as TimelineSegmentKey[]).map((key) => ({
+    key,
+    label: SEGMENT_LABELS[key],
+    tokens: totals[key],
+  }));
+}
