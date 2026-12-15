@@ -196,7 +196,7 @@ docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
 
 为让模型知道沙箱能做什么，当前在以下位置写入预装能力摘要：
 
-- 静态系统提示词 `GUARD_RULES`（`SYSTEM_PROMPT_VERSION = 12`）；
+- 静态系统提示词 `GUARD_RULES`（`SYSTEM_PROMPT_VERSION = 13`）；
 - `run_code` / `run_skill_script` 的工具 schema description；
 - 含脚本 Skill 的 header（`skill_store.render_header_items` 追加“沙箱预装”一行）；
 - 说明“无网络，不能 pip/npm install；图片 OCR/视觉理解使用 `analyze_image`/`read_attachment`”。

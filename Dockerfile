@@ -47,6 +47,15 @@ COPY backend/requirements.txt .
 # 因为被删的文件仍原样留在上一层，照样占体积。
 RUN pip install --no-cache-dir -r requirements.txt
 
+# RapidOCR 依赖的 opencv-python 需要这些系统共享库；缺失时 import cv2 会失败，
+# 导致所有图片都静默降级到 qwen 视觉模型（耗时可达一分钟以上）
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0t64 libxcb1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 构建期验证 OCR 运行时可以导入，避免线上缺库后才发现
+RUN python -c "import cv2, rapidocr_onnxruntime"
+
 # 拷后端业务代码（约 242kB）。这一层几乎每次发布都会变化。
 COPY backend/app ./app
 # 迁移脚本必须进镜像，否则 docker compose run app alembic ... 找不到 alembic.ini

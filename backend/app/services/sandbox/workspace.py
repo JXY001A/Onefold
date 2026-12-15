@@ -127,6 +127,22 @@ def read_text(
     }
 
 
+def read_bytes(
+    owner_key: str,
+    conversation_id: str | None,
+    selected_skill_ids: frozenset[str],
+    virtual: str,
+    *,
+    max_bytes: int = MAX_READ,
+) -> dict:
+    """安全读取虚拟文件系统里的二进制文件，逐级禁止 symlink 与路径逃逸。"""
+    resolved = resolve(owner_key, conversation_id, selected_skill_ids, virtual)
+    if not resolved.parts:
+        raise PathSafetyError("路径必须指向文件")
+    data = path_safety.read_beneath(resolved.root, resolved.parts, max_bytes)
+    return {"path": resolved.display, "data": data, "size": len(data)}
+
+
 def list_dir(
     owner_key: str,
     conversation_id: str | None,

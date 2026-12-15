@@ -62,7 +62,7 @@ Browser
 - 访客记忆：demo 预设同样开启记忆，累计默认 3 轮后开始提取；注册时随 `guest:<id>` 数据迁移到 `user:<id>`
 - 上下文洞察：`context_snapshots` 按 Run + step 保存每次模型调用的分类、条目元数据、预览和真实 usage；正文按 message/chunk 回源，源删除时保留预览
 - 新快照 `payload_version=2`：system 只存 1 项、消息标题用正文预览；旧 v1 读取时合并 system 并替换泛标题
-- 会话附件：`attachments`（暂存上传、解析状态/结果、绑定会话与 Run）；上传接口只对登录用户开放，`attachment-worker` 通过 `SKIP LOCKED` 抢任务：文档走解析器，图片先本地 RapidOCR，无文字或低置信度再走 OpenRouter 视觉模型；发送时复制到 `/workspace/uploads/` 并把摘要注入模型上下文，历史轮次保留压缩摘要与 `read_attachment` / `analyze_image` 工具
+- 会话附件：`attachments`（暂存上传、解析状态/结果、绑定会话与 Run）；上传接口只对登录用户开放，`attachment-worker` 通过 `SKIP LOCKED` 抢任务：文档走解析器，图片先本地 RapidOCR，无文字或低置信度再走 OpenRouter 视觉模型；发送时复制到 `/workspace/uploads/` 并把摘要注入模型上下文，历史轮次保留压缩摘要与 `read_attachment` / `analyze_image` 工具；`analyze_image` 同时支持当前会话 `/workspace` 下由 `run_code` 生成的图片（仍是本地上传之外的 workspace 图片）
 - 记忆 worker：独立进程 `python -m app.workers.memory`，通过 `SKIP LOCKED` 抢 `memory_jobs`，不阻塞 Uvicorn
 - 临时文档 7 天；收藏后转 personal
 
