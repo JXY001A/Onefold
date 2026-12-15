@@ -26,6 +26,28 @@ def _names(**kwargs):
     return {spec["function"]["name"] for spec in specs_for((), **kwargs)}
 
 
+def test_sandbox_image_default_and_capability_hints():
+    from types import SimpleNamespace
+
+    from app.agent.tools.sandbox_tool import RUN_CODE_SPEC, RUN_SKILL_SPEC
+    from app.config import settings
+    from app.services.skills.skill_store import render_header_items
+
+    assert settings.sandbox_python_image == "onefold-sandbox:py312"
+    assert "Pillow" in RUN_CODE_SPEC["function"]["description"]
+    assert "预装" in RUN_SKILL_SPEC["function"]["description"]
+    header = render_header_items([
+        {
+            "id": "s1", "name": "demo", "visibility": "personal", "version": "v1.0.0",
+            "description": "demo", "path": "/skills/s1/SKILL.md",
+            "has_script": True, "script_runtimes": ["python"],
+            "summary": "",
+        },
+        {"__skill_forced__": [{"id": "s1", "name": "demo"}]},
+    ])
+    assert "沙箱预装" in header and "Pillow" in header
+
+
 def test_guest_tool_schema_is_read_and_public_script_only():
     guest = _names(files=True, guest=True)
     user = _names(files=True, guest=False)

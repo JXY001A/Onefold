@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ROLE_LABEL } from "../../lib/roles";
 import type { Me } from "../../lib/auth";
+import BrandLockup from "../layout/BrandLockup";
 import NeuralCanvas from "./NeuralCanvas";
 
 type Props = {
@@ -20,6 +21,9 @@ export default function HeroSection({ user, authLoading }: Props) {
       className="relative flex min-h-[100dvh] w-full flex-col justify-center overflow-hidden pb-20 pt-12 lg:pb-28 lg:pt-20"
     >
       <div className="mx-auto w-full max-w-[1320px] px-6 lg:px-12">
+        <div className="mb-10 flex items-center">
+          <BrandLockup />
+        </div>
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-8">
           {/* 左列（约 45%） */}
           <div className="relative z-20 flex flex-col items-start gap-7 lg:col-span-5">

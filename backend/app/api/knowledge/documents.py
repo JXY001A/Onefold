@@ -128,7 +128,7 @@ def list_documents(
     return [_serialize(doc) for doc in list_owned(db, principal.owner_key)]
 
 
-@router.get("/{doc_id}/content")
+@router.api_route("/{doc_id}/content", methods=["GET", "HEAD"])
 def document_content(
     doc_id: str,
     inline: int = Query(0, ge=0, le=1),

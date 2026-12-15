@@ -43,6 +43,10 @@ async def test_runtime_creates_plan_and_hints_final_step(monkeypatch):
 
     assert agent.plan.items[0]["status"] == "in_progress"
     assert any(event["type"] == "tool_result" and event["data"]["detail"]["kind"] == "plan" for event in events)
+    activity_states = {
+        event["data"]["state"] for event in events if event["type"] == "activity"
+    }
+    assert {"thinking", "tool_running", "generating", "finalizing"} <= activity_states
     # 工具在所有轮次保持不变；收尾只靠状态栏提示
     assert calls[0]["tools"] == calls[1]["tools"]
     assert "这是最后一步" not in calls[0]["messages"][-1]["content"]

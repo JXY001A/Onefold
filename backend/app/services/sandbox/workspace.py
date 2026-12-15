@@ -133,6 +133,18 @@ def list_dir(
     selected_skill_ids: frozenset[str],
     virtual: str,
 ) -> dict:
+    # /skills 根目录：列出当前会话可用 Skill 的目录（用 skill_id 作为目录名）
+    if (virtual or "").strip().rstrip("/") == "/skills":
+        rows = []
+        with SessionLocal() as db:
+            for skill_id in sorted(selected_skill_ids):
+                if get_visible_enabled(db, skill_id, owner_key) is None:
+                    continue
+                root = skill_dir(skill_id)
+                if root.is_symlink() or not root.is_dir():
+                    continue
+                rows.append({"name": skill_id, "kind": "dir", "size": 0})
+        return {"path": "/skills", "items": rows, "truncated": len(rows) >= 200}
     resolved = resolve(owner_key, conversation_id, selected_skill_ids, virtual)
     rows = path_safety.list_beneath(resolved.root, resolved.parts)
     return {"path": resolved.display, "items": rows, "truncated": len(rows) >= 200}
@@ -160,6 +172,25 @@ def write_text(
         resolved.root, resolved.parts, content.encode("utf-8")
     )
     return {"path": resolved.display, "bytes": size, "created": created}
+
+
+def write_bytes(
+    owner_key: str,
+    conversation_id: str | None,
+    selected_skill_ids: frozenset[str],
+    virtual: str,
+    content: bytes,
+) -> dict:
+    """写入工作区二进制文件（如上传附件），绕过文本 1MB 限制但保持路径安全。"""
+    resolved = resolve(
+        owner_key,
+        conversation_id,
+        selected_skill_ids,
+        virtual,
+        write=True,
+    )
+    size = path_safety.write_beneath(resolved.root, resolved.parts, content)
+    return {"path": resolved.display, "bytes": size}
 
 
 def snapshot_files(

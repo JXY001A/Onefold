@@ -1,5 +1,6 @@
 import { apiErrorText } from "./http";
 import type { Citation } from "./chat";
+import type { ActivityTool } from "./activity";
 import type { ToolData } from "./tools";
 
 export type SSEEvent = { event: string; data: string; id?: string };
@@ -84,7 +85,8 @@ export function isQuotaError(err: unknown): boolean {
 
 export type ChatEvent =
   | { type: "queue"; position: number }
-  | { type: "meta"; runId: string; model?: string; conversationId?: string }
+  | { type: "meta"; runId: string; turnNo?: number; model?: string; conversationId?: string }
+  | { type: "activity"; state: string; text: string; step?: number; maxSteps?: number; tool?: ActivityTool | null }
   | { type: "token"; delta: string }
   | { type: "tool_call"; id: string; name: string; arguments: string }
   | { type: "tool_result"; id: string; name: string; ok: boolean; summary?: string; detail?: ToolData }
@@ -94,7 +96,7 @@ export type ChatEvent =
   | { type: "error"; code?: string; message: string };
 
 export async function* streamChat(
-  body: { message: string; conversation_id?: string; skill_ids?: string[] },
+  body: { message: string; conversation_id?: string; skill_ids?: string[]; attachment_ids?: string[] },
   opts: { token?: string; signal?: AbortSignal; url?: string } = {},
 ): AsyncGenerator<ChatEvent> {
   const headers: Record<string, string> = {
@@ -135,8 +137,19 @@ export async function* streamChat(
         yield {
           type: "meta",
           runId: payload.run_id,
+          turnNo: typeof payload.turn_no === "number" ? payload.turn_no : undefined,
           model: payload.model,
           conversationId: payload.conversation_id,
+        };
+        break;
+      case "activity":
+        yield {
+          type: "activity",
+          state: payload.state ?? "thinking",
+          text: payload.text ?? "模型处理中…",
+          step: payload.step ?? undefined,
+          maxSteps: payload.max_steps ?? payload.maxSteps ?? undefined,
+          tool: payload.tool ?? null,
         };
         break;
       case "token":

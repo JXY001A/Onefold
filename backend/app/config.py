@@ -20,7 +20,7 @@
 
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -97,7 +97,25 @@ class Settings(BaseSettings):
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-flash"  # 官方主推模型;旧名 deepseek-chat 仍被接受
     model_temperature: float | None = 0.7  # 研究任务默认温度；None 表示走上游默认值
+    model_reasoning_effort: str = "low"  # 思考强度：none / low / high / max
     model_context_window: int = 1_000_000  # 仅供洞察面板展示窗口占用率
+
+    @field_validator("model_reasoning_effort")
+    @classmethod
+    def _normalize_reasoning_effort(cls, value: str) -> str:
+        effort = str(value or "").strip().lower()
+        aliases = {
+            "off": "none",
+            "disabled": "none",
+            "minimal": "low",
+            "medium": "high",
+            "xhigh": "high",
+            "ultra": "max",
+        }
+        effort = aliases.get(effort, effort)
+        if effort not in ("none", "low", "high", "max"):
+            raise ValueError("MODEL_REASONING_EFFORT 只能是 none/low/high/max")
+        return effort
     # 成本按百万 token 单价配置；不配置时只记录 token，不伪造金额
     pricing_input_per_mtok: float | None = None
     pricing_output_per_mtok: float | None = None
@@ -113,7 +131,7 @@ class Settings(BaseSettings):
     tool_http_timeout_s: int = 20     # 单次上游请求超时
     tool_http_retries: int = 2        # 408/429/5xx 的重试次数(4xx 不重试)
     # ── Agent 循环 ────────────────────────────────────────
-    agent_max_steps: int = 20          # 单轮最多几轮工具循环,防死循环
+    agent_max_steps: int = 40          # 单轮最多几轮工具循环,防死循环
     agent_tool_timeout_s: int = 15    # 单个工具执行超时(秒)
     # ── 嵌入 / 重排（在线 API，不在服务器加载模型）──────────
     embed_provider: str = "openrouter"
@@ -152,7 +170,7 @@ class Settings(BaseSettings):
     guest_max_rounds: int = 20
     member_daily_rounds: int = 80      # 登录用户每日轮次上限(自然日,Asia/Shanghai)
     global_daily_rounds: int = 300      # 全站每日轮次保险丝(所有身份合计)
-    member_first_day_rounds: int = 40   # 新账号注册后 24 小时内的轮次上限
+    member_first_day_rounds: int = 40   # 新账号注册当天（上海自然日）的轮次上限
     register_ip_daily: int = 3          # 同一 IP 每日最多注册账号数
     guest_docs_per_day: int = 2         # 游客每日上传篇数
     guest_docs_ip_per_day: int = 6      # 游客同 IP 每日上传篇数(清 Cookie 兜底)
@@ -207,11 +225,27 @@ class Settings(BaseSettings):
     github_download_timeout_s: int = 20
     github_api_timeout_s: int = 10
     skill_install_timeout_s: int = 60
+    # ── 会话附件 / 图片解析 ──────────────────────────────
+    attachments_max_mb: int = 20
+    attachments_max_count: int = 5
+    attachment_worker_concurrency: int = 1
+    attachment_poll_s: float = 1.5
+    attachment_max_attempts: int = 2
+    ocr_enabled: bool = True
+    ocr_min_confidence: float = 0.82
+    vision_enabled: bool = True
+    vision_base_url: str = "https://openrouter.ai/api/v1"
+    vision_model: str = "qwen/qwen3.7-flash"
+    vision_api_key: str = ""
+    vision_timeout_s: float = 60.0
+    vision_max_tokens: int = 8192
+    attachment_tool_timeout_s: float = 75.0
+
     # ── 沙箱 / 代码执行 ───────────────────────────────────
     sandbox_runner_url: str = ""          # 例：http://sandbox-runner:8010
     sandbox_runner_token: str = ""        # 内部服务共享 token
     sandbox_host_data_dir: str = ""       # 宿主 data 绝对路径，供 docker 子容器挂载
-    sandbox_python_image: str = "python:3.12-slim"
+    sandbox_python_image: str = "onefold-sandbox:py312"
     sandbox_node_image: str = "node:20-slim"
     sandbox_concurrency: int = 1
     sandbox_queue_timeout_s: int = 30
@@ -222,8 +256,8 @@ class Settings(BaseSettings):
     sandbox_cpus: float = 0.5
     sandbox_max_output_bytes: int = 8192
     sandbox_guest_max_output_bytes: int = 4096
-    sandbox_max_runs_per_hour: int = 20
-    sandbox_guest_max_runs_per_hour: int = 5
+    sandbox_max_runs_per_day: int = 1000  # 登录用户每日执行次数；0 表示不限制
+    sandbox_guest_max_runs_per_day: int = 100  # 游客每日执行次数；0 表示不限制
     sandbox_workspace_mb: int = 50
     sandbox_workspace_ttl_days: int = 30
     @model_validator(mode="after")

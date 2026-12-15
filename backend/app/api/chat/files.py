@@ -16,7 +16,10 @@ from ..core.deps import Principal, current_principal
 router = APIRouter()
 
 
-@router.get("/conversations/{conversation_id}/workspace/{file_path:path}")
+@router.api_route(
+    "/conversations/{conversation_id}/workspace/{file_path:path}",
+    methods=["GET", "HEAD"],
+)
 def get_workspace_file(
     conversation_id: str,
     file_path: str,

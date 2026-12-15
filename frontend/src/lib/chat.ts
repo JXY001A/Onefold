@@ -1,6 +1,9 @@
 /** 会话相关的类型与请求封装。 */
 
 import { apiRequest, responseErrorText } from "./http";
+
+/** 单条用户消息最大字符数，与后端 ChatRequest 校验保持一致 */
+export const MAX_MESSAGE_CHARS = 1000;
 import type { FileRef } from "./files";
 import { normalizeFileRef } from "./files";
 import type { ToolData } from "./tools";
@@ -37,6 +40,9 @@ export type ChatMessage = {
   parts?: MessagePart[];
   tools?: ToolRun[]; // 本轮的工具痕迹（仅界面上用，不下发给模型）
   citations?: Citation[]; // 最终回答的引用快照
+  /** 所属运行 ID 与轮次号：供轮次锚点和时间线联动定位 */
+  runId?: string;
+  turnNo?: number;
 };
 
 /** 从工具结果里提取文件引用；旧数据只有 artifacts 时也能兼容。 */
@@ -102,6 +108,8 @@ type MessageRow = {
   role: "user" | "assistant" | "tool";
   content: string;
   created_at: string;
+  run_id?: string | null;
+  turn_no?: number | null;
   tool_call_id?: string | null;
   summary?: string | null;
   tool_ok?: boolean | null; // 审计表里的成败；老数据没有这一项
@@ -133,7 +141,12 @@ function foldRows(rows: MessageRow[]): ChatMessage[] {
   const out: ChatMessage[] = [];
   for (const row of rows) {
     if (row.role === "user") {
-      out.push({ role: "user", content: row.content });
+      let user: ChatMessage = { role: "user", content: "", parts: [] };
+      if (row.content) user = appendTextPart(user, row.content);
+      if (row.files?.length) user = appendFileParts(user, row.files);
+      if (row.run_id) user.runId = row.run_id;
+      if (row.turn_no != null) user.turnNo = row.turn_no;
+      out.push(user);
       continue;
     }
     const tail = out[out.length - 1];
@@ -155,6 +168,8 @@ function foldRows(rows: MessageRow[]): ChatMessage[] {
           { id: c.id, name: c.name, status: "running", args: c.arguments },
         ];
       }
+      if (row.run_id) current.runId = row.run_id;
+      if (row.turn_no != null) current.turnNo = row.turn_no;
     } else {
       // 成败优先看审计表（tool_ok），没有则退回结果文案判断
       const ok = row.tool_ok ?? !/失败|超时|不允许|未完成/.test(row.summary ?? "");
@@ -173,7 +188,7 @@ function foldRows(rows: MessageRow[]): ChatMessage[] {
 
 /** 某个会话的全部消息（按时间正序）。无权或不存在时后端返回 404。 */
 export async function fetchMessages(conversationId: string): Promise<ChatMessage[]> {
-  const res = await fetch(`/api/conversations/${conversationId}/messages`, {
+  const res = await fetch(`/api/conversations/${conversationId}/messages?limit=1000`, {
     credentials: "include",
   });
   if (res.status === 404) throw new Error("会话不存在或无权访问");

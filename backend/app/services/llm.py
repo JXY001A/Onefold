@@ -1,5 +1,7 @@
 """DeepSeek（OpenAI 兼容）客户端。"""
 
+import time
+
 from openai import AsyncOpenAI
 
 from ..config import settings
@@ -14,6 +16,11 @@ def get_client() -> AsyncOpenAI:
     )
 
 
+def _reasoning_kwargs() -> dict:
+    effort = (settings.model_reasoning_effort or "").strip().lower()
+    return {"reasoning_effort": effort} if effort else {}
+
+
 async def chat(
     messages: list[dict],
     tools: list[dict] | None = None,
@@ -22,7 +29,7 @@ async def chat(
 ):
     """非流式调用；max_tokens/temperature 供历史摘要等内部任务使用。"""
     client = get_client()
-    extra: dict = {}
+    extra: dict = _reasoning_kwargs()
     if max_tokens is not None:
         extra["max_tokens"] = max_tokens
     if temperature is not None:
@@ -42,6 +49,7 @@ async def stream_chat(messages: list[dict]):
         model=settings.model,
         messages=messages,
         stream=True,
+        **_reasoning_kwargs(),
     )
     async for chunk in stream:
         delta = chunk.choices[0].delta.content
@@ -65,7 +73,7 @@ async def stream_with_tools(
     会拿到半截 JSON。必须按 index 归组、逐段拼接，结束后统一 json.loads。
     """
     client = get_client()
-    extra: dict = {}
+    extra: dict = _reasoning_kwargs()
     if temperature is not None:
         extra["temperature"] = temperature
     request = {
@@ -91,6 +99,7 @@ async def stream_with_tools(
             raise
 
     pending: dict[int, dict] = {}
+    last_thinking_at = 0.0
     async for chunk in stream:
         usage = getattr(chunk, "usage", None)
         if usage is not None:
@@ -100,6 +109,20 @@ async def stream_with_tools(
         if not chunk.choices:
             continue
         delta = chunk.choices[0].delta
+
+        # 推理模型会先流式返回 reasoning_content；只发“思考中”心跳，不暴露推理正文
+        reasoning = getattr(delta, "reasoning_content", None)
+        if reasoning is None:
+            extra_delta = getattr(delta, "model_extra", None) or {}
+            reasoning = extra_delta.get("reasoning_content") or extra_delta.get("reasoning")
+        if reasoning and not delta.content:
+            now = time.monotonic()
+            if now - last_thinking_at >= 1.5:
+                last_thinking_at = now
+                yield {
+                    "type": "activity",
+                    "data": {"state": "thinking", "text": "模型思考中…"},
+                }
 
         if delta.content:
             yield {"type": "delta", "content": delta.content}

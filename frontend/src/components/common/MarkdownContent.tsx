@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { memo, type ComponentProps } from "react";
 import type { Pluggable } from "unified";
 import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
@@ -141,8 +141,22 @@ const linkifyFiles = (options: { files: FileRef[] }) => (tree: unknown) => {
   walk(tree as MdNode);
 };
 
+function sameFiles(a?: FileRef[], b?: FileRef[]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((file, index) => {
+    const other = b[index];
+    return (
+      file.id === other.id &&
+      file.name === other.name &&
+      file.preview_url === other.preview_url &&
+      file.download_url === other.download_url
+    );
+  });
+}
+
 /** 统一 Markdown 渲染：GFM + KaTeX；对话与上下文面板共用。 */
-export default function MarkdownContent({ content, files }: Props) {
+function MarkdownContentView({ content, files }: Props) {
   const hasFiles = Boolean(files && files.length > 0);
   const fileMap = new Map((files ?? []).map((file) => [file.id, file]));
   const components = hasFiles
@@ -180,3 +194,9 @@ export default function MarkdownContent({ content, files }: Props) {
     </ReactMarkdown>
   );
 }
+
+/** 内容与文件引用未变化时跳过整篇 Markdown 重解析。 */
+export default memo(
+  MarkdownContentView,
+  (prev, next) => prev.content === next.content && sameFiles(prev.files, next.files),
+);

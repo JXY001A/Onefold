@@ -45,6 +45,12 @@ export default {
         "light-context-10": "#F05D5E",
         "light-context-11": "#B58B6A",
         "light-context-12": "#7D8CA8",
+        "light-context-standing": "#8A94A6",
+        // 品牌标识浅色版（深色版沿用既有 dark-secondary / dark-primary / dark-on-surface）
+        "light-brand-purple": "#7A52E6",
+        "light-brand-blue": "#3964E6",
+        "light-brand-ink": "#080D1B",
+        "light-context-tick": "#2F5C93",
         // 暗色主题
         "dark-primary": "#668FFF",
         "dark-on-primary": "#070B16",
@@ -84,6 +90,8 @@ export default {
         "dark-context-10": "#FF7A7A",
         "dark-context-11": "#D3A17B",
         "dark-context-12": "#A9B6CC",
+        "dark-context-standing": "#7C8CA8",
+        "dark-context-tick": "#2F5C93",
         // 落地页（The Neural Universe）独立色组：仅 / 落地页使用，不参与双主题，勿在其他页面引用
         cosmic: {
           bg: "#070B16",
@@ -98,7 +106,11 @@ export default {
           muted: "#7C8CA8",
         },
       },
+      boxShadow: {
+        "context-active": "0 0 0 2px #6EB4FF, 0 0 14px rgba(110, 180, 255, 0.45)",
+      },
       borderRadius: {
+        bar: "3px",
         sm: "6px",
         DEFAULT: "8px",
         md: "12px",
@@ -113,6 +125,9 @@ export default {
         "gutter-xl": "32px",
         section: "48px",
         "page-margin": "24px",
+        "context-bar": "13px",
+        "context-col": "18px",
+        "context-plot": "168px",
       },
       fontFamily: {
         headline: ['"Inter"', "sans-serif"],
@@ -131,9 +146,19 @@ export default {
         "label-md": ["13px", { lineHeight: "18px", letterSpacing: "0px", fontWeight: "500" }],
         "label-sm": ["12px", { lineHeight: "16px", letterSpacing: "0px", fontWeight: "400" }],
         "mono-sm": ["12px", { lineHeight: "16px", letterSpacing: "0px", fontWeight: "400" }],
+        "label-xs": ["11px", { lineHeight: "14px", letterSpacing: "0px", fontWeight: "400" }],
+        "mono-xs": ["10px", { lineHeight: "12px", letterSpacing: "0px", fontWeight: "400" }],
       },
-      transitionDuration: { "state-change": "120ms" },
-      transitionTimingFunction: { "state-change": "ease-out" },
+      transitionDuration: {
+        "state-change": "120ms",
+        "tab-pill": "240ms",
+        "bar": "300ms",
+        "fade": "200ms",
+      },
+      transitionTimingFunction: {
+        "state-change": "ease-out",
+        material: "cubic-bezier(0.4, 0, 0.2, 1)",
+      },
       // 弹层/菜单的统一开合动画（Radix data-state 驱动；集中管理禁止页面散写 keyframes）
       keyframes: {
         "overlay-in": { from: { opacity: "0" }, to: { opacity: "1" } },
@@ -146,12 +171,14 @@ export default {
           from: { transform: "translateX(24px)", opacity: "0.6" },
           to: { transform: "translateX(0)", opacity: "1" },
         },
+        "context-fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },
       },
       animation: {
         "overlay-in": "overlay-in 120ms ease-out",
         "modal-in": "modal-in 150ms cubic-bezier(0.22, 1, 0.36, 1)",
         "menu-in": "menu-in 90ms ease-out",
         "drawer-in": "drawer-in 160ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "context-fade-in": "context-fade-in 220ms cubic-bezier(0.4, 0, 0.2, 1)",
       },
     },
   },

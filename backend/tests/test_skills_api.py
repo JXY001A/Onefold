@@ -259,6 +259,39 @@ def test_guest_can_select_public_skill_but_cannot_manage():
                 db.commit()
 
 
+def test_skill_summary_prefers_short_description_and_clips_fallback():
+    from types import SimpleNamespace
+
+    from app.services.skills.skill_store import SUMMARY_MAX_CHARS, skill_summary
+
+    uid, token = _user()
+    owner = f"user:{uid}"
+    client = _client(uid, token)
+    ids: list[str] = []
+    try:
+        md = (
+            "---\nname: summary-demo\ndescription: 很长的原始说明。第二段\n"
+            "short_description: 高度提炼的核心能力\nversion: v1.0.0\n---\n# 说明\n"
+        ).encode()
+        res = client.post(
+            "/api/skills/import",
+            files={"file": ("SKILL.md", md, "text/markdown")},
+            data={"visibility": "personal"},
+        )
+        assert res.status_code == 201, res.text
+        body = res.json()
+        ids.append(body["id"])
+        assert body["summary"] == "高度提炼的核心能力"
+
+        clipped = skill_summary(
+            SimpleNamespace(summary=None, description="一" * 40)
+        )
+        assert len(clipped) == SUMMARY_MAX_CHARS
+        assert clipped.endswith("…")
+    finally:
+        _cleanup(owner, ids)
+
+
 def test_prompt_order_places_skill_before_memory_and_delta_at_tail():
     from app.agent.context.context import build_messages
 

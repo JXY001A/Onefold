@@ -13,6 +13,7 @@ from .api.auth import auth
 from .api.chat import chat, context, conversations, files, runs
 from .api.inbox import inbox, stream
 from .api.artifacts import router as artifacts_router
+from .api.attachments import router as attachments_router
 from .api.integrations import mcp, skills
 from .api.knowledge import documents, knowledge
 from .api.memory import memory
@@ -48,6 +49,7 @@ app.include_router(memory.router, prefix="/api/memory", tags=["memory"])
 app.include_router(inbox.router, prefix="/api/inbox", tags=["inbox"])
 app.include_router(stream.router, prefix="/api/inbox", tags=["inbox"])
 app.include_router(artifacts_router, prefix="/api/artifacts", tags=["artifacts"])
+app.include_router(attachments_router, prefix="/api/attachments", tags=["attachments"])
 app.include_router(visits.router, prefix="/api/visits", tags=["visits"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["knowledge"])

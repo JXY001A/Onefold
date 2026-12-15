@@ -92,6 +92,7 @@ flowchart LR
 - `created_by`：发布者；公共为管理员
 - `visibility`：`personal / public`
 - `description`：注入 header，≤500 字
+- `summary`：选择弹窗的一句话中文简介（展示≤25 字）；导入时可取 frontmatter 的 `short_description` / `summary` / `tagline`，缺省取 description 首句截断
 - `status`：`active / deleted`
 - `has_script`、`script_runtimes`、`unsupported_scripts`
 - `content_hash`、`size`
@@ -192,6 +193,8 @@ flowchart TB
 
 ## 7. Docker 沙箱
 
+> 完整方案（架构图、基础镜像预装能力、部署发布与升级路线）见 `docs/sandbox-design.md`。
+
 ### 7.1 服务
 
 - 独立 `sandbox-runner`，与 app 同镜像，入口 `python -m app.sandbox_runner`。
@@ -216,7 +219,8 @@ flowchart TB
 -w /workspace
 ```
 
-- Python/bash 用 `python:3.12-slim`，Node 用 `node:20-slim`。
+- Python/bash 默认用 `onefold-sandbox:py312`（`sandbox/Dockerfile` 构建），Node 用 `node:20-slim`。
+- 沙箱 Python 基础镜像预装轻量离线库：Pillow、pypdf/pdfplumber、python-docx、openpyxl、python-pptx、beautifulsoup4/lxml、markdown、jinja2、pyyaml、tabulate，系统含 poppler-utils（pdftotext/pdftoppm）；不含 OCR/视觉/大模型依赖，图片识别走宿主 `analyze_image` / `read_attachment`。
 - `run_code` 把代码写入 workspace 临时文件后执行，不把代码拼进 shell。
 - `run_skill_script` 执行 `/skills/<id>/scripts/...`，带参数列表。
 - 每次一次性容器，`finally` 强制 `docker rm -f`；超时也清理。

@@ -30,7 +30,7 @@ RUN_CODE_SPEC = {
     "type": "function",
     "function": {
         "name": RUN_CODE,
-        "description": "在隔离沙箱中执行 Python、bash 或 Node 代码，工作目录为 /workspace；也可通过代码调用当前会话已选 /skills 下的脚本。无网络、非 root、资源受限。",
+        "description": "在隔离沙箱中执行 Python、bash 或 Node 代码，工作目录为 /workspace；也可通过代码调用当前会话已选 /skills 下的脚本。无网络、非 root、资源受限。Python 预装 Pillow、pypdf/pdfplumber、python-docx、openpyxl、python-pptx、beautifulsoup4/lxml、markdown、jinja2、pyyaml、tabulate，系统含 poppler-utils（pdftotext/pdftoppm）。",
         "parameters": {
             "type": "object",
             "properties": {
@@ -46,7 +46,7 @@ RUN_SKILL_SPEC = {
     "type": "function",
     "function": {
         "name": RUN_SKILL_SCRIPT,
-        "description": "执行当前会话已选 Skill 的 scripts/ 下脚本（.py/.sh/.js/.mjs/.cjs），在隔离沙箱中运行。",
+        "description": "执行当前会话已选 Skill 的 scripts/ 下脚本（.py/.sh/.js/.mjs/.cjs），在隔离沙箱中运行；Python 环境预装常用离线文档/图片处理库，无网络。",
         "parameters": {
             "type": "object",
             "properties": {

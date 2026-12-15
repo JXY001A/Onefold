@@ -82,9 +82,10 @@ def create_run(
     task_hash: str | None = None,
     spec_preset: str | None = None,
     spec_json: str | None = None,
-) -> str:
-    """开始一轮对话：先建 run 记录，后续消息都挂在这个 run 下。返回 run_id。"""
+) -> tuple[str, int]:
+    """开始一轮对话：先建 run 记录，后续消息都挂在这个 run 下。返回 (run_id, turn_no)。"""
     run_id = str(uuid4())
+    turn_no = 1
     db = SessionLocal()
     try:
         # 老调用方没传 owner_key 时，从会话回退；新调用方应显式传入
@@ -102,13 +103,14 @@ def create_run(
             if conversation_id
             else 0
         )
+        turn_no = int(last_turn or 0) + 1
         db.add(
             Run(
                 id=run_id,
                 user_id=user_id,
                 owner_key=owner_key,
                 conversation_id=conversation_id,
-                turn_no=int(last_turn or 0) + 1,
+                turn_no=turn_no,
                 status=RunStatus.RUNNING.value,
                 started_at=now(),
                 task_hash=task_hash,
@@ -119,7 +121,7 @@ def create_run(
         db.commit()
     finally:
         db.close()
-    return run_id
+    return run_id, turn_no
 
 
 def finish_run(

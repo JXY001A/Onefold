@@ -46,3 +46,33 @@ def test_member_daily_limit_after_first_day(monkeypatch):
         today=settings.member_daily_rounds,
     )
     assert denied[1] == "member_daily_quota"
+
+
+def test_first_day_quota_resets_on_next_local_day(monkeypatch):
+    # 昨天 11:58（上海）注册，今天 10:25；仍在注册后 24h 内但已跨自然日，应走每日额度
+    created = datetime(2026, 12, 14, 3, 58, 27, tzinfo=timezone.utc)
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            fixed = datetime(2026, 12, 15, 2, 25, tzinfo=timezone.utc)
+            return fixed.astimezone(tz) if tz else fixed
+
+    monkeypatch.setattr(chat_quota, "datetime", FixedDateTime)
+    denied = _deny(
+        monkeypatch,
+        role="member",
+        created_at=created,
+        first_day=settings.member_first_day_rounds,
+        today=0,
+    )
+    assert denied is None
+
+    denied = _deny(
+        monkeypatch,
+        role="member",
+        created_at=created,
+        first_day=settings.member_first_day_rounds,
+        today=settings.member_daily_rounds,
+    )
+    assert denied[1] == "member_daily_quota"

@@ -28,8 +28,12 @@ from ..services.memory import (
     claim_memory_job,
     fail_memory_job,
     finish_memory_job,
+    is_extractable_user_message,
     memory_enabled_for,
+    note_supported_by_source,
+    preference_supported_by_source,
     purge_old_memory_updates,
+    quote_supported_by_source,
     requeue_stale_jobs,
     run_turns,
 )
@@ -65,26 +69,40 @@ def process_job(job: dict[str, Any]) -> None:
         finish_memory_job(job["id"], "skipped", {"reason": "memory_disabled"})
         return
 
-    # 获取当前会话前面的 memory_max_turns 轮会话
+    # 每轮只评估本轮用户新输入：历史轮次已有自己的提取任务，反复回看会把任务细节重复提炼成记忆
+    current_run_id = str(job.get("run_id") or "")
     turns = run_turns(job["run_id"], settings.memory_max_turns)
-    user_turns = [t for t in turns if t["role"] == "user"]
+    user_turns = [
+        t
+        for t in turns
+        if t["role"] == "user"
+        and (not current_run_id or t.get("run_id") == current_run_id)
+        and is_extractable_user_message(str(t.get("content") or ""))
+    ]
     if not user_turns:
         finish_memory_job(job["id"], "skipped", {"reason": "no_turns"})
         return
 
-    # 白名单：只有用户本人说过的话才能作为证据
+    # 白名单：只有本轮用户本人说过的话才能作为证据
     allowed_ids = {t["id"] for t in user_turns}
     user_text = {t["id"]: str(t.get("content") or "") for t in user_turns}
 
-    # 只把用户消息交给提取器，助手/工具内容不进入提取上下文
+    # 只把本轮用户消息交给提取器，助手/工具/历史内容不进入提取上下文
     result = _extract(owner_key, user_turns, int(job.get("priority") or 0))
 
-    # 只保留有用户证据的候选；模型编造、引用助手/工具消息，或把 Skill/文件路径
-    # 硬挂到用户短回复上的候选直接丢弃
+    # 只保留有用户证据的候选；模型编造、引用助手/工具消息，或把任务参数/Skill/文件路径
+    # 硬挂到用户回复上的候选直接丢弃
     def valid(item: dict) -> bool:
         source_id = str(item.get("source_message_id") or "")
-        return source_id in allowed_ids and candidate_supported_by_source(
-            str(item.get("text") or ""), user_text.get(source_id, "")
+        source = user_text.get(source_id, "")
+        category = str(item.get("category") or "")
+        return (
+            source_id in allowed_ids
+            and quote_supported_by_source(str(item.get("evidence_quote") or ""), source)
+            and candidate_supported_by_source(
+                str(item.get("text") or ""), source, category=category
+            )
+            and preference_supported_by_source(category, source)
         )
 
     cards = [
@@ -92,10 +110,14 @@ def process_job(job: dict[str, Any]) -> None:
         for item in (c.model_dump() for c in result.cards[: settings.memory_extract_max_cards])
         if valid(item)
     ]
+    priority = int(job.get("priority") or 0)
     notes = [
         item
         for item in (n.model_dump() for n in result.notes[: settings.memory_extract_max_notes])
         if valid(item)
+        and note_supported_by_source(
+            user_text.get(str(item.get("source_message_id") or ""), ""), priority
+        )
     ]
 
     if not cards and not notes:

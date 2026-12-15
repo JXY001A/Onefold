@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -11,11 +12,27 @@ from ...db import SessionLocal
 from ...models import Skill, now
 
 
+SUMMARY_MAX_CHARS = 25
+_SENTENCE_SPLIT = re.compile(r"[。！？!?；;\n]")
+
+
 class SkillStoreError(ValueError):
     def __init__(self, message: str, status: int = 400, code: str | None = None):
         super().__init__(message)
         self.status = status
         self.code = code
+
+
+def skill_summary(skill: Skill) -> str:
+    """选择弹窗用的一句话简介：优先显式 summary，其次取描述首句并限制 25 字。"""
+    raw = " ".join(str(getattr(skill, "summary", None) or skill.description or "").split())
+    if not raw:
+        return ""
+    first = _SENTENCE_SPLIT.split(raw, maxsplit=1)[0].strip()
+    text = raw if getattr(skill, "summary", None) else (first or raw)
+    if len(text) <= SUMMARY_MAX_CHARS:
+        return text
+    return text[: SUMMARY_MAX_CHARS - 1] + "…"
 
 
 def serialize_skill(skill: Skill, principal) -> dict[str, Any]:
@@ -29,6 +46,7 @@ def serialize_skill(skill: Skill, principal) -> dict[str, Any]:
         "name": skill.name,
         "version": skill.version,
         "description": skill.description,
+        "summary": skill_summary(skill),
         "visibility": skill.visibility,
         "enabled": skill.enabled,
         "status": skill.status,
@@ -125,6 +143,7 @@ def header(skill: Skill) -> dict[str, Any]:
         "version": skill.version,
         "visibility": skill.visibility,
         "description": skill.description,
+        "summary": skill_summary(skill),
         "path": f"/skills/{skill.id}/SKILL.md",
         "has_script": skill.has_script,
         "script_runtimes": skill.script_runtimes or [],
@@ -156,6 +175,10 @@ def render_header_items(items: list[dict]) -> str:
             runtimes = ", ".join(item.get("script_runtimes") or []) or "无"
             lines.append(
                 f"脚本目录: /skills/{item['id']}/scripts/（可执行运行时：{runtimes}）"
+            )
+            lines.append(
+                "沙箱预装: Pillow / pypdf / pdfplumber / python-docx / openpyxl / python-pptx / "
+                "beautifulsoup4 / lxml / markdown / jinja2 / pyyaml / tabulate / poppler-utils；无网络，不能 pip install"
             )
         blocks.append("\n".join(lines))
     if forced:

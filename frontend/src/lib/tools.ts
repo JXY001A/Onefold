@@ -54,6 +54,8 @@ export const TOOL_LABEL: Record<string, string> = {
   read_file: "读取文件",
   list_files: "列出目录",
   write_file: "写入文件",
+  read_attachment: "读取附件",
+  analyze_image: "分析图片",
   run_code: "执行代码",
   run_skill_script: "执行技能脚本",
   install_github_skill: "安装 Skill",
@@ -69,6 +71,8 @@ const NAME_KIND: Record<string, string> = {
   read_file: "file_read",
   list_files: "file_list",
   write_file: "file_write",
+  read_attachment: "attachment_read",
+  analyze_image: "image_analyze",
   run_code: "code",
   run_skill_script: "skill_script",
   install_github_skill: "skill_install",
@@ -112,11 +116,13 @@ export function toolTarget(args?: string, data?: ToolData): string {
       query?: string;
       url?: string;
       path?: string;
+      attachment_id?: string;
       language?: string;
       script?: string;
       skill_id?: string;
       goal?: string;
     };
+    if (parsed.attachment_id) return parsed.attachment_id;
     if (parsed.query) return parsed.query;
     if (parsed.url) return parsed.url;
     if (parsed.path) return parsed.path;

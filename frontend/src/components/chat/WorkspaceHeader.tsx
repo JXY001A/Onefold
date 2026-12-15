@@ -2,7 +2,7 @@ import { Toggle } from "@radix-ui/react-toggle";
 import { useWorkspace } from "../../store/workspace";
 import Icon from "../ui/Icon";
 
-const btnBase = "inline-flex items-center gap-1.5 rounded-sm px-2 py-1.5 font-label text-label-sm transition-colors duration-state-change";
+const btnBase = "inline-flex items-center gap-1.5 rounded-sm px-2 py-1 font-label text-label-sm transition-colors duration-state-change";
 const btnSurface = `${btnBase} border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high`;
 const btnPanel = `${btnBase} bg-light-surface-container-high text-light-on-surface dark:bg-dark-surface-container-high dark:text-dark-on-surface`;
 
@@ -41,18 +41,25 @@ export default function WorkspaceHeader() {
 
   const frame =
     variant === "main"
-      ? "flex-wrap px-gutter-xl py-gutter-md"
+      ? "px-gutter-xl py-gutter-sm"
       : variant === "focus"
-        ? "px-gutter-xl py-gutter-md lg:sticky lg:top-0 lg:z-10"
-        : "px-gutter-lg py-gutter-md";
+        ? "px-gutter-xl py-gutter-sm lg:sticky lg:top-0 lg:z-10"
+        : "px-gutter-lg py-gutter-sm";
 
   return (
     <header className={`flex items-center justify-between gap-gutter-md border-b border-light-outline-variant bg-light-background dark:border-dark-outline-variant dark:bg-dark-background ${frame}`}>
-      <div className="flex min-w-0 items-center gap-gutter-md">
-        <div className="min-w-0">
-          <h1 className={`font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface ${variant === "main" ? "text-balance" : "truncate"}`}>{title}</h1>
+      <div className="flex min-w-0 flex-1 items-center gap-gutter-sm">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-gutter-sm gap-y-0.5">
+          <h1
+            className="min-w-0 truncate font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface"
+            title={title}
+          >
+            {title}
+          </h1>
           {variant === "main" && active && (
-            <p className="mt-0.5 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">{fullTime(active.updatedAt)}</p>
+            <p className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
+              {fullTime(active.updatedAt)}
+            </p>
           )}
         </div>
         {variant === "focus" && (
@@ -75,7 +82,7 @@ export default function WorkspaceHeader() {
                 pressed
                 onPressedChange={() => setFocusMode(false)}
                 title="退出专注模式"
-                className="inline-flex items-center px-2 py-1.5 font-label text-label-sm text-light-outline hover:text-light-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:text-dark-outline dark:hover:text-dark-on-surface dark:focus-visible:outline-dark-primary"
+                className="inline-flex items-center px-2 py-1 font-label text-label-sm text-light-outline hover:text-light-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:text-dark-outline dark:hover:text-dark-on-surface dark:focus-visible:outline-dark-primary"
               >
                 退出专注
               </Toggle>

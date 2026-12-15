@@ -22,7 +22,7 @@ Browser
 | `agent/` | 上下文预算、ReAct 循环、工具路由（`tools.py` = 工具注册表） |
 | `rag/` | 分块、嵌入、索引、检索、重排 |
 | `services/` | 业务能力层，不感知 HTTP，按域分子包：`memory/` 长期记忆、`history/` 会话历史、`documents/` 文档与知识库、`runs/` 对话运行、`infra/` 配额/账号/邮件/链路、`tools/` 联网与抓取；`memory/__init__.py` / `history/__init__.py` 是域门面，根目录只留 `llm.py` 与 `concurrency.py` |
-| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引；`sandbox_runner/` 是只挂 Docker socket 的独立执行服务 |
+| `workers/` | 后台独立进程，共用 `runner.py` 的进程骨架：`memory.py` 记忆提取、`document_index.py` 文档建索引、`attachment.py` 会话附件解析；`sandbox_runner/` 是只挂 Docker socket 的独立执行服务 |
 | `mcp_server.py` | MCP stdio 入口；HTTP 后续挂载 |
 | `models/` | 数据表，按业务域分文件（account / chat / document / memory），`__init__.py` 统一导出；PostgreSQL（timestamptz / 索引） |
 
@@ -33,7 +33,7 @@ Browser
 
 ## SSE 事件与取消
 
-`/api/chat` 的事件类型：`queue` / `meta` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `cancelled` / `error`。
+`/api/chat` 的事件类型：`queue` / `meta` / `activity` / `token` / `tool_call` / `tool_result` / `citation` / `done` / `cancelled` / `error`。完整流式渲染与活动状态设计见 `docs/chat-streaming-design.md`。
 
 - `tool_call` 的 arguments 是分片 delta，前端按 index 拼接
 - `cancelled`：服务端主动取消时下发 `{"run_id": ...}`，随后流关闭，run 落库为 `cancelled`
@@ -44,7 +44,7 @@ Browser
 ## 数据
 
 - PostgreSQL：compose 内 `db:5432`（本地开发直连 `127.0.0.1:5432`）
-- 文件：`/data/uploads`、`artifacts`、`skills`、`indexes`
+- 文件：`/data/uploads`、`attachments`（暂存）、`artifacts`、`skills`、`indexes`
 - 访客身份：`guest_sessions`（30 天滑动续期，`guest_id` 走 HttpOnly Cookie）
 - 账号：`users`（`email` 唯一可空、`role` = member/admin/superadmin、`status` = active/disabled、`password_changed_at` 用于让旧 JWT 失效），敏感操作写 `audit_logs`
 - 邮箱验证码：`email_codes`（`purpose` = register/reset、`code_hash`、`expires_at`、`used_at`、`attempts`、`sent_ip`），索引 `(email, purpose, created_at)`
@@ -62,6 +62,7 @@ Browser
 - 访客记忆：demo 预设同样开启记忆，累计默认 3 轮后开始提取；注册时随 `guest:<id>` 数据迁移到 `user:<id>`
 - 上下文洞察：`context_snapshots` 按 Run + step 保存每次模型调用的分类、条目元数据、预览和真实 usage；正文按 message/chunk 回源，源删除时保留预览
 - 新快照 `payload_version=2`：system 只存 1 项、消息标题用正文预览；旧 v1 读取时合并 system 并替换泛标题
+- 会话附件：`attachments`（暂存上传、解析状态/结果、绑定会话与 Run）；上传接口只对登录用户开放，`attachment-worker` 通过 `SKIP LOCKED` 抢任务：文档走解析器，图片先本地 RapidOCR，无文字或低置信度再走 OpenRouter 视觉模型；发送时复制到 `/workspace/uploads/` 并把摘要注入模型上下文，历史轮次保留压缩摘要与 `read_attachment` / `analyze_image` 工具
 - 记忆 worker：独立进程 `python -m app.workers.memory`，通过 `SKIP LOCKED` 抢 `memory_jobs`，不阻塞 Uvicorn
 - 临时文档 7 天；收藏后转 personal
 
@@ -80,7 +81,7 @@ Browser
 
 - 接口：DeepSeek 官方独立 API —— `POST /v1/tools/search`、`POST /v1/tools/fetch`，与聊天共用同一把 `api_key`
 - 为什么不用服务端联网工具 `deepseek_web_search`：它不能与自定义 tools 共存、用过不能续写、回放要 `signature`，锁死在单一供应商的协议里
-- 工具集（`agent/tools/registry.py`）：每个工具登记一条 `ToolDescriptor`（schema、执行器、超时、审计参数裁剪、`label/kind/target` 展示元数据）；当前包括 `web_search`、`fetch_url`、`search_knowledge`、`conversation_history`、`memory_search`、`read_file`、`list_files`、`write_file`、`run_code`（登录用户统一执行代码/Skill 脚本）、`run_skill_script`（仅游客运行公共 Skill 脚本）、`install_github_skill`、`todo_write`；`SEARCH_ENABLED=false` 只下线联网工具
+- 工具集（`agent/tools/registry.py`）：每个工具登记一条 `ToolDescriptor`（schema、执行器、超时、审计参数裁剪、`label/kind/target` 展示元数据）；当前包括 `web_search`、`fetch_url`、`search_knowledge`、`conversation_history`、`memory_search`、`read_file`、`list_files`、`write_file`、`read_attachment`、`analyze_image`、`run_code`（登录用户统一执行代码/Skill 脚本）、`run_skill_script`（仅游客运行公共 Skill 脚本）、`install_github_skill`、`todo_write`；`SEARCH_ENABLED=false` 只下线联网工具
 - `execute()` 统一为结果补 `display: { label, kind, target }`，随 SSE `tool_result.detail` 与 `tool_calls.data_json` 落库；`data_json` 落库前递归裁剪大字段，保证始终是合法 JSON。前端只按 `display.kind` 选择渲染，不再按 `items` 猜工具类型
 - 新增工具只需：实现 handler、登记一条 `ToolDescriptor`（选择 `group` 与展示 `label/kind/target`）、补对应测试；上下文快照按通用 `tool` 消息处理，不感知具体工具；`tests/test_tool_pipeline.py` 守护工具集元数据与快照覆盖
 - 文件工具只能访问 `/workspace`（登录用户）和当前会话选中的 `/skills`；代码执行只走独立 `sandbox-runner`，API 不持有 Docker socket

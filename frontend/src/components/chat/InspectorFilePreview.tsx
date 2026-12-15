@@ -4,34 +4,113 @@ import { fileIcon, fileKind, fileSize, previewKindLabel } from "../../lib/files"
 import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
+import { PreviewError, PreviewLoading } from "./PreviewNotice";
 
 const TEXT_LIMIT = 1024 * 1024;
+
+function previewFailure(status: number): string {
+  if (status === 401) return "登录已失效，请重新登录后再预览";
+  if (status === 403) return "没有权限查看该文件";
+  if (status === 404) return "文件不存在或已被清理";
+  return `预览失败（${status}）`;
+}
 
 /** 右侧文件预览：按文件 kind 选择渲染器，完整预览只在右侧 tab 内进行。 */
 export default function InspectorFilePreview({ file }: { file: FileRef }) {
   const kind = useMemo<PreviewKind>(() => fileKind(file), [file]);
+  const isText = kind === "markdown" || kind === "code" || kind === "text";
   const [text, setText] = useState<string | null>(null);
+  const [status, setStatus] = useState<"checking" | "ready" | "error">("checking");
   const [error, setError] = useState<string | null>(null);
+  const [authExpired, setAuthExpired] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    if (kind !== "markdown" && kind !== "code" && kind !== "text") return;
+    if (kind === "other") {
+      setStatus("ready");
+      setError(null);
+      setAuthExpired(false);
+      return;
+    }
     const controller = new AbortController();
-    setText(null);
+    setStatus("checking");
     setError(null);
-    fetch(file.preview_url, { credentials: "include", signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`预览失败（${res.status}）`);
-        return res.text();
+    setAuthExpired(false);
+    if (isText) setText(null);
+    const fail = (code: number) => {
+      setError(previewFailure(code));
+      setAuthExpired(code === 401);
+      setStatus("error");
+    };
+    if (isText) {
+      fetch(file.preview_url, {
+        credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
       })
-      .then((body) => setText(body.slice(0, TEXT_LIMIT)))
-      .catch((e: Error) => {
-        if (e.name !== "AbortError") setError(e.message);
-      });
+        .then(async (res) => {
+          if (!res.ok) {
+            fail(res.status);
+            return null;
+          }
+          return res.text();
+        })
+        .then((body) => {
+          if (body === null) return;
+          setText(body.slice(0, TEXT_LIMIT));
+          setStatus("ready");
+        })
+        .catch((e: Error) => {
+          if (e.name !== "AbortError") {
+            setError(e.message);
+            setStatus("error");
+          }
+        });
+    } else {
+      // 先 HEAD 探活，避免 401/404 的 JSON 被 iframe 当成普通页面渲染
+      fetch(file.preview_url, {
+        method: "HEAD",
+        credentials: "include",
+        cache: "no-store",
+        signal: controller.signal,
+      })
+        .then((res) => {
+          if (!res.ok) {
+            fail(res.status);
+            return;
+          }
+          setStatus("ready");
+        })
+        .catch((e: Error) => {
+          if (e.name !== "AbortError") {
+            setError(e.message);
+            setStatus("error");
+          }
+        });
+    }
     return () => controller.abort();
-  }, [file.preview_url, kind, refreshKey]);
+  }, [file.preview_url, kind, isText, refreshKey]);
 
   const renderer = (() => {
+    if (kind === "other") {
+      return (
+        <div className="flex min-h-full flex-col items-center justify-center gap-gutter-sm p-gutter-lg text-center">
+          <Icon name={fileIcon(file.mime)} size={40} className="text-light-outline dark:text-dark-outline" />
+          <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            该格式暂不支持在线预览
+          </p>
+          <a
+            href={file.download_url}
+            download={file.name}
+            className="font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
+          >
+            下载文件
+          </a>
+        </div>
+      );
+    }
+    if (status === "checking") return <PreviewLoading />;
+    if (status === "error") return <PreviewError message={error} authExpired={authExpired} />;
     if (kind === "pdf") {
       return (
         <iframe
@@ -65,39 +144,20 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
         </div>
       );
     }
-    if (kind === "markdown" || kind === "code" || kind === "text") {
+    if (kind === "markdown") {
       return (
         <div className="p-gutter-md">
-          {error && <p className="font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>}
-          {!error && text === null && (
-            <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">加载中…</p>
-          )}
-          {!error && text !== null && kind === "markdown" && (
-            <div className="prose-onefold text-body-md text-light-on-surface dark:text-dark-on-surface">
-              <MarkdownContent content={text} />
-            </div>
-          )}
-          {!error && text !== null && kind !== "markdown" && (
-            <pre className="whitespace-pre-wrap break-words font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
-              {text || "空文件"}
-            </pre>
-          )}
+          <div className="prose-onefold text-body-md text-light-on-surface dark:text-dark-on-surface">
+            <MarkdownContent content={text ?? ""} />
+          </div>
         </div>
       );
     }
     return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-gutter-sm p-gutter-lg text-center">
-        <Icon name={fileIcon(file.mime)} size={40} className="text-light-outline dark:text-dark-outline" />
-        <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          该格式暂不支持在线预览
-        </p>
-        <a
-          href={file.download_url}
-          download={file.name}
-          className="font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
-        >
-          下载文件
-        </a>
+      <div className="p-gutter-md">
+        <pre className="whitespace-pre-wrap break-words font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
+          {text || "空文件"}
+        </pre>
       </div>
     );
   })();

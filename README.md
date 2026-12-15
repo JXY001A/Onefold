@@ -27,7 +27,7 @@ onefold/
 │   │   ├── agent/              # ReAct 循环 + 上下文预算 + 工具注册表
 │   │   ├── rag/                # 分块 / 嵌入 / 索引 / 检索 / 重排
 │   │   ├── services/           # 业务能力层：memory / skills / sandbox / history / documents / runs / infra / tools
-│   │   ├── workers/            # memory / document_index；sandbox_runner 是独立 Docker 执行服务
+│   │   ├── workers/            # memory / document_index / attachment；sandbox_runner 是独立 Docker 执行服务
 │   │   └── mcp_server.py       # MCP 服务入口（stdio）
 │   ├── tests/
 │   └── requirements.txt
@@ -62,17 +62,21 @@ uvicorn app.main:app --reload --port 8001
 # 端口固定 8001：8000 常被 IDE 预览占用，前端 vite proxy 也指向 8001
 ```
 
-另开终端跑后台 worker，两个都要、互不替代：
+另开终端跑后台 worker，三个都要、互不替代：
 
 ```bash
 cd backend
 python -m app.workers.memory           # 长期记忆提取，需要 API_KEY
 python -m app.workers.document_index   # 文档解析与建索引，需要 OPENROUTER_API_KEY 且库已装 pgvector
+python -m app.workers.attachment       # 会话附件解析：文档解析 / 本地 OCR / 低置信度 OpenRouter 视觉模型
 ```
 
-需要 Skill 代码执行时，另起 sandbox-runner（需要本机 Docker）：
+需要 Skill 代码执行时，先构建沙箱基础镜像，再另起 sandbox-runner（需要本机 Docker）：
 
 ```bash
+# 在仓库根目录构建一次即可；后续改 sandbox/requirements.txt 时重建
+docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
+
 cd backend
 SANDBOX_RUNNER_URL=http://127.0.0.1:8010 \
 SANDBOX_HOST_DATA_DIR="$(pwd)/data" \
@@ -103,12 +107,13 @@ python -m app.mcp_server
 
 ```bash
 cp .env.example .env
+docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
 docker compose up --build
 # 打开 http://localhost
-# compose 会一起起 app / memory-worker / index-worker / sandbox-runner / db / caddy；worker 与 runner 不暴露公网端口
+# compose 会一起起 app / memory-worker / index-worker / attachment-worker / sandbox-runner / db / caddy；worker 与 runner 不暴露公网端口
 ```
 
-生产部署（GitHub Actions + 阿里云 ACR + Caddy 自动 HTTPS）见 [docs/deploy.md](docs/deploy.md)；Skill 与沙箱设计见 [docs/skill-system-design.md](docs/skill-system-design.md)。
+生产部署（GitHub Actions + 阿里云 ACR + Caddy 自动 HTTPS）见 [docs/deploy.md](docs/deploy.md)；Skill 设计见 [docs/skill-system-design.md](docs/skill-system-design.md)，沙箱完整技术方案见 [docs/sandbox-design.md](docs/sandbox-design.md)。
 
 ## 账号与配额
 

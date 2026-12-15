@@ -7,6 +7,7 @@ export type Skill = {
   name: string;
   version: string | null;
   description: string;
+  summary?: string;
   visibility: SkillVisibility;
   enabled: boolean;
   status: string;
@@ -18,6 +19,15 @@ export type Skill = {
   can_manage: boolean;
   updated_at: string | null;
 };
+
+const SKILL_SUMMARY_MAX = 25;
+
+/** 选择弹窗的一句话简介：兜底截断，确保不超 25 字且单行展示。 */
+export function skillBrief(skill: Skill): string {
+  const raw = `${skill.summary || skill.description || ""}`.replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  return raw.length <= SKILL_SUMMARY_MAX ? raw : `${raw.slice(0, SKILL_SUMMARY_MAX - 1)}…`;
+}
 
 export type ConversationSkills = {
   initialized: boolean;

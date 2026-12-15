@@ -33,6 +33,39 @@ function HiddenFileInput({
   );
 }
 
+/** 暴露 ref 的隐藏文件选择 input，供菜单等外部触发器调用（仍是 ui/ 内唯一原生 input 出口）。 */
+export function FilePickerInput({
+  inputRef,
+  onFiles,
+  accept,
+  disabled = false,
+  multiple = true,
+}: {
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  onFiles: (files: File[]) => void;
+  accept?: string;
+  disabled?: boolean;
+  multiple?: boolean;
+}) {
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length) onFiles(files);
+  };
+  return (
+    <input
+      ref={inputRef}
+      type="file"
+      accept={accept}
+      multiple={multiple}
+      className="hidden"
+      disabled={disabled}
+      onChange={pick}
+      data-ui-file-input
+    />
+  );
+}
+
 /** 按钮式文件选择：外观走 ui/Button，内部不可见原生 input（FileDrop 家族成员）。 */
 export function FilePickerButton({
   onFile,

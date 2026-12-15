@@ -61,6 +61,7 @@ def test_legacy_extraction_shape_is_normalized():
                     "type": "personal_info",
                     "content": "姓名：金显昱",
                     "source_message_id": "msg-1",
+                    "evidence_quote": "我叫金显昱",
                 }
             ],
             "notes": [
@@ -68,6 +69,7 @@ def test_legacy_extraction_shape_is_normalized():
                     "id": "onefold-platform",
                     "content": "用户在做 Onefold 平台。",
                     "source_message_id": "msg-2",
+                    "evidence_quote": "我在做 Onefold 平台",
                 }
             ],
         }
@@ -88,7 +90,7 @@ def test_extract_repairs_invalid_schema_once(monkeypatch):
     replies = iter(
         [
             '{"cards": [{"category": "profile", "key": "name", "value": "A", "text": "姓名：A"}], "notes": []}',
-            '{"cards": [{"category": "profile", "key": "name", "value": "A", "text": "姓名：A", "source_message_id": "msg-1"}], "notes": []}',
+            '{"cards": [{"category": "profile", "key": "name", "value": "A", "text": "姓名：A", "source_message_id": "msg-1", "evidence_quote": "我叫 A"}], "notes": []}',
         ]
     )
     calls = {"n": 0}
@@ -129,6 +131,7 @@ def test_worker_process_job_with_mocked_llm(monkeypatch):
                         text="偏好：先给结论",
                         confidence=0.9,
                         source_message_id="msg-1",
+                        evidence_quote="以后回答先给结论",
                     )
                 ],
                 notes=[],
@@ -140,7 +143,7 @@ def test_worker_process_job_with_mocked_llm(monkeypatch):
                 "id": str(uuid4()),
                 "owner_key": owner,
                 "owner_kind": "user",
-                "run_id": str(uuid4()),
+                "run_id": "run-x",
                 "conversation_id": conversation_id,
                 "attempts": 1,
                 "priority": 0,
@@ -256,6 +259,163 @@ def test_candidate_grounding_rejects_skill_and_artifact_tasks():
     )
 
 
+def test_platform_injected_and_skill_task_messages_are_filtered():
+    from app.services.memory import (
+        candidate_supported_by_source,
+        is_extractable_user_message,
+        is_platform_injected,
+        is_skill_task_message,
+    )
+
+    injected = (
+        "[系统生成上下文｜不是用户输入]\n"
+        '<system_context kind="skill">[可用 Skill]\n[Skill: ui-ux-pro-max]</system_context>'
+    )
+    assert is_platform_injected(injected)
+    assert not is_extractable_user_message(injected)
+    assert not is_extractable_user_message("按这个这个吧 nextlevelbuilder/ui-ux-pro-max-skill")
+    assert not is_extractable_user_message("帮我安装 i-have-adhd skill")
+    assert is_skill_task_message("选用 ui-ux-pro-max skill")
+    assert is_extractable_user_message("我平时习惯先列大纲再写代码")
+    assert is_extractable_user_message("我会用 resume-skill 做简历")
+    assert not candidate_supported_by_source(
+        "选用 UI/UX 设计增强 skill：nextlevelbuilder/ui-ux-pro-max-skill",
+        "按这个这个吧 nextlevelbuilder/ui-ux-pro-max-skill",
+    )
+
+    messages = memory_extract._build_messages(
+        "user:test",
+        [
+            {"id": "u1", "role": "user", "content": injected},
+            {"id": "u2", "role": "user", "content": "按这个这个吧 nextlevelbuilder/ui-ux-pro-max-skill"},
+            {"id": "u3", "role": "user", "content": "我擅长 Python 后端开发"},
+        ],
+        0,
+    )
+    conversation = messages[-1]["content"]
+    assert "nextlevelbuilder" not in conversation
+    assert "[Skill: ui-ux-pro-max]" not in conversation
+    assert "我擅长 Python 后端开发" in conversation
+
+
+def test_auto_notes_require_explicit_memory_request(monkeypatch):
+    owner = f"user:{uuid4()}"
+    try:
+        monkeypatch.setattr(
+            worker,
+            "run_turns",
+            lambda *_a, **_k: [
+                {"id": "u1", "run_id": "run-note", "role": "user", "content": "以后回答先给结论"},
+            ],
+        )
+        monkeypatch.setattr(
+            worker,
+            "_extract",
+            lambda *_a, **_k: worker.ExtractionResult(
+                notes=[worker.NoteOp(
+                    category="沟通",
+                    text="用户希望回答先给结论",
+                    source_message_id="u1",
+                    evidence_quote="以后回答先给结论",
+                )]
+            ),
+        )
+        worker.process_job({
+            "id": str(uuid4()),
+            "owner_key": owner,
+            "owner_kind": "user",
+            "run_id": "run-note",
+            "conversation_id": str(uuid4()),
+            "attempts": 1,
+            "priority": 0,
+        })
+        assert list_memory(owner)["notes"] == []
+
+        worker.process_job({
+            "id": str(uuid4()),
+            "owner_key": owner,
+            "owner_kind": "user",
+            "run_id": "run-note",
+            "conversation_id": str(uuid4()),
+            "attempts": 1,
+            "priority": 10,
+        })
+        assert len(list_memory(owner)["notes"]) == 1
+    finally:
+        cleanup_owner(owner)
+
+
+def test_category_specific_grounding_rejects_task_answers():
+    from app.services.memory import candidate_supported_by_source
+
+    # 当前任务中的参数回答、需求澄清、任务计划不能作为长期记忆
+    assert not candidate_supported_by_source(
+        "项目组件库用 Radix UI（无样式，仅交互），样式自行定制",
+        "1. 组件库使用的是 Radix UI ，没有样式，只有交互。样式自己按需定制",
+        category="项目",
+    )
+    assert not candidate_supported_by_source(
+        "用户希望助手在信息不足时直接提问确认，不要自行猜测",
+        "帮我重新设计下上面的图片内容样式，需要什么信息可以问我，不需要瞎猜",
+        category="沟通",
+    )
+    assert not candidate_supported_by_source(
+        "用户想找 GitHub 上较好的简历生成 skill",
+        "找一个专业设计页面的 skill 工具增强一下吧，去找找看",
+        category="目标",
+    )
+    # 明确长期陈述仍可保留
+    assert candidate_supported_by_source(
+        "技术栈：React、Ant Design", "技术栈主要是 react antd", category="技能"
+    )
+    assert candidate_supported_by_source(
+        "偏好：回答先给结论", "以后回答先给结论", category="沟通"
+    )
+    assert candidate_supported_by_source("姓名：张三", "我叫张三", category="身份")
+
+
+def test_worker_only_extracts_current_run_user_message(monkeypatch):
+    owner = f"user:{uuid4()}"
+    seen: dict = {}
+    try:
+        monkeypatch.setattr(
+            worker,
+            "run_turns",
+            lambda *_a, **_k: [
+                {"id": "u-old", "run_id": "run-old", "role": "user", "content": "我叫张三"},
+                {"id": "u-now", "run_id": "run-now", "role": "user", "content": "今天天气不错"},
+            ],
+        )
+
+        def fake_extract(_owner, turns, _priority):
+            seen["turns"] = turns
+            return worker.ExtractionResult(
+                cards=[worker.CardOp(
+                    category="身份",
+                    key="name",
+                    value="张三",
+                    text="姓名：张三",
+                    source_message_id="u-old",
+                    evidence_quote="我叫张三",
+                )]
+            )
+
+        monkeypatch.setattr(worker, "_extract", fake_extract)
+        worker.process_job({
+            "id": str(uuid4()),
+            "owner_key": owner,
+            "owner_kind": "user",
+            "run_id": "run-now",
+            "conversation_id": str(uuid4()),
+            "attempts": 1,
+            "priority": 0,
+        })
+        assert [t["id"] for t in seen["turns"]] == ["u-now"]
+        assert list_memory(owner)["cards"] == []
+    finally:
+        cleanup_owner(owner)
+
+
 def test_worker_drops_assistant_process_memory_and_only_passes_user_turns(monkeypatch):
     owner = f"user:{uuid4()}"
     seen = {}
@@ -277,6 +437,7 @@ def test_worker_drops_assistant_process_memory_and_only_passes_user_turns(monkey
                     text="用户用 resume-skill 生成简历（/workspace/x.html），经历尚未补齐。",
                     confidence=0.9,
                     source_message_id="u1",
+                    evidence_quote="从 0 做",
                 )]
             )
 
@@ -286,7 +447,7 @@ def test_worker_drops_assistant_process_memory_and_only_passes_user_turns(monkey
             "id": job_id,
             "owner_key": owner,
             "owner_kind": "user",
-            "run_id": str(uuid4()),
+            "run_id": "run-x",
             "conversation_id": str(uuid4()),
             "attempts": 1,
             "priority": 0,
@@ -295,3 +456,23 @@ def test_worker_drops_assistant_process_memory_and_only_passes_user_turns(monkey
         assert list_memory(owner)["notes"] == []
     finally:
         cleanup_owner(owner)
+
+
+def test_preference_and_habit_require_explicit_durable_source():
+    from app.services.memory import preference_supported_by_source
+
+    # 一次任务要求不能被推断成长期习惯/偏好
+    assert not preference_supported_by_source("习惯", "先给我做个 demo 看下样式")
+    assert not preference_supported_by_source("偏好", "这份简历用 readme 风格和时间轴，不要太花哨")
+    assert preference_supported_by_source("偏好", "我以前提过，以后回答都先给结论")
+    assert preference_supported_by_source("习惯", "我平时习惯先列大纲再写代码")
+    assert preference_supported_by_source("身份", "随便说点东西")
+
+
+def test_evidence_quote_must_be_verbatim_from_source():
+    from app.services.memory import quote_supported_by_source
+
+    assert quote_supported_by_source("我在阿里巴巴工作六年", "我在阿里巴巴工作六年，做前端。")
+    assert quote_supported_by_source(" 我在阿里巴巴工作六年 ", "我在阿里巴巴工作六年。")
+    assert not quote_supported_by_source("用户会用 resume-skill 生成简历", "从 0 做")
+    assert not quote_supported_by_source("", "任意内容")

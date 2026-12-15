@@ -1,4 +1,4 @@
-import type { Skill } from "../../lib/skills";
+import { skillBrief, type Skill } from "../../lib/skills";
 import Icon from "../ui/Icon";
 
 type Props = {
@@ -40,7 +40,14 @@ export default function SkillMentionMenu({ skills, selectedIds, query, activeInd
             }`}
           >
             <Icon name="extension" size={14} className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate">{skill.name}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate">{skill.name}</span>
+              {skillBrief(skill) && (
+                <span className="truncate font-body text-label-sm font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {skillBrief(skill)}
+                </span>
+              )}
+            </span>
             {selectedIds.includes(skill.id) && <Icon name="check" size={14} className="shrink-0" />}
             <span className="shrink-0 font-mono text-mono-sm text-light-outline dark:text-dark-outline">
               {skill.visibility === "public" ? "公共" : "个人"}
@@ -48,6 +55,10 @@ export default function SkillMentionMenu({ skills, selectedIds, query, activeInd
           </button>
         ))
       )}
+      <div className="mt-1 flex items-start gap-1.5 border-t border-light-outline-variant px-2 pb-1 pt-2 font-label text-label-sm text-light-outline dark:border-dark-outline-variant dark:text-dark-outline">
+        <Icon name="lightbulb" size={13} className="mt-0.5 shrink-0" />
+        <span>找不到？直接让 Agent 按名称或链接安装</span>
+      </div>
     </div>
   );
 }

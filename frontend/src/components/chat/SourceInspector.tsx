@@ -8,7 +8,12 @@ import InspectorContext from "./context/InspectorContext";
 import InspectorFilePreview from "./InspectorFilePreview";
 
 /** 右侧检查器：固定「上下文洞察」+ 按需打开的文件预览 tab。 */
-export default function SourceInspector({ refreshKey = 0 }: { refreshKey?: number }) {
+type Props = {
+  refreshKey?: number;
+  onJumpTurn?: (target: { runId?: string; turnNo?: number }) => void;
+};
+
+export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
   const expanded = useWorkspace((s) => s.inspectorExpanded);
   const activeId = useWorkspace((s) => s.activeId);
   const setInspectorOpen = useWorkspace((s) => s.setInspectorOpen);
@@ -106,19 +111,15 @@ export default function SourceInspector({ refreshKey = 0 }: { refreshKey?: numbe
           </Button>
         )}
       </header>
-      <div
-        className={
-          activeFile
-            ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-            : "min-h-0 flex-1 overflow-y-auto p-gutter-md"
-        }
-      >
-        {activeFile ? (
-          <InspectorFilePreview file={activeFile} />
-        ) : (
-          <InspectorContext conversationId={activeId} refreshKey={refreshKey} />
-        )}
+      {/* 上下文洞察常驻挂载，只做显隐切换，避免切 tab 时丢失状态并重新请求快照 */}
+      <div className={activeFile ? "hidden" : "min-h-0 flex-1 overflow-y-auto p-gutter-md"}>
+        <InspectorContext conversationId={activeId} refreshKey={refreshKey} onJumpTurn={onJumpTurn} />
       </div>
+      {activeFile && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <InspectorFilePreview file={activeFile} />
+        </div>
+      )}
     </aside>
   );
 }

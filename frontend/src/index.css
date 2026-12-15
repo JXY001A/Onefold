@@ -129,3 +129,27 @@ body {
   background: var(--of-primary);
   animation: of-blink 1s step-end infinite;
 }
+
+/* 运行中加载环：比静态圆点更明确地表达“任务仍在推进” */
+@keyframes of-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.of-spin {
+  animation: of-spin 0.75s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .of-spin {
+    animation: none;
+  }
+}
+/* 品牌字标：Inter 定制字距，与设计稿 wordmark-onefold 一致 */
+.wordmark-onefold {
+  font-family: "Inter", sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.032em;
+  font-feature-settings: "ss01" 1, "cv05" 1;
+}

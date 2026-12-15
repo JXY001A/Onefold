@@ -22,7 +22,7 @@ type WorkspaceState = {
   inspectorFiles: FileRef[];
   activeFileId: string | null;
   // 动作
-  init: () => Promise<void>;
+  init: (identityKey?: string | null) => Promise<void>;
   refresh: () => Promise<void>;
   open: (id: string) => Promise<void>;
   startNew: () => void;
@@ -39,7 +39,8 @@ type WorkspaceState = {
   setActiveFile: (id: string | null) => void;
 };
 
-let initialized = false;
+let initializedFor: string | null | undefined;
+let initSeq = 0;
 
 /** 首屏按视口宽度决定初始形态：窄屏收导航、关检查器，避免中栏被挤压。 */
 const wide = typeof window !== "undefined" ? window.innerWidth : 1440;
@@ -60,22 +61,37 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   inspectorFiles: [],
   activeFileId: null,
 
-  init: async () => {
-    if (initialized) return;
-    initialized = true;
+  init: async (identityKey = null) => {
+    // 身份变化（游客→登录、切换账号）必须按新身份重建工作区，否则首次进对话页拿不到历史会话
+    if (initializedFor === identityKey) return;
+    initializedFor = identityKey;
+    const seq = ++initSeq;
+    set({
+      ready: false,
+      loading: true,
+      error: null,
+      conversations: [],
+      activeId: null,
+      messages: [],
+      inspectorFiles: [],
+      activeFileId: null,
+    });
     try {
       await ensureSession();
+      if (seq !== initSeq) return;
       const list = await fetchConversations();
+      if (seq !== initSeq) return;
       set({ conversations: list });
       const latest = list[0];
       if (latest) {
         const history = await fetchMessages(latest.id).catch(() => null);
+        if (seq !== initSeq) return;
         if (history) set({ activeId: latest.id, messages: history });
       }
     } catch (e) {
-      set({ error: (e as Error).message });
+      if (seq === initSeq) set({ error: (e as Error).message });
     } finally {
-      set({ ready: true });
+      if (seq === initSeq) set({ ready: true, loading: false });
     }
   },
 

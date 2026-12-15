@@ -266,7 +266,8 @@ sequenceDiagram
 - 只读取最近 `memory_max_turns` 轮，交给提取器的**只有 user 消息**；assistant/工具内容不进入提取上下文，避免把助手做过的事误记为用户事实
 - 提示词只允许提取用户本人的稳定信息（身份/职业/教育/技能/目标/偏好/沟通/习惯/关系/约束/兴趣/长期项目）；明确排除工具调用、Skill 使用、生成文件路径、任务进度/待办、一次性任务请求、对话复述和模型推测
 - 已有 active 卡片与笔记都会展示给模型用于去重（笔记不要换说法重复写入）
-- 只有 `source_message_id` 指向本轮用户消息的候选项才允许入库；并额外过滤把 Skill 名或 `/workspace/`、`/skills/` 路径硬挂到用户短回复上的候选
+- 每条候选必须同时提供 `source_message_id` 与 `evidence_quote`；`evidence_quote` 必须能在对应用户消息原文中逐字（仅忽略空白）找到，否则丢弃
+- 额外过滤把 Skill 名或 `/workspace/`、`/skills/` 路径硬挂到用户短回复上的候选；`偏好/习惯` 必须来自用户明确长期/重复语义，不能从一次性任务要求推断
 - 单轮最多 `memory_extract_max_cards` 张卡片、`memory_extract_max_notes` 条笔记
 - 模型输出经过 Pydantic schema 校验；首次不合法会修复重试一次
 - 结果状态：`written` / `no_change` / `empty` / `skipped`

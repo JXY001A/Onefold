@@ -67,8 +67,8 @@ tag() {
   while IFS= read -r line; do printf '[%s] %s\n' "$t" "$line"; done
 }
 
-api_pid=0 memory_pid=0 index_pid=0
-api_on=0 memory_on=0 index_on=0
+api_pid=0 memory_pid=0 index_pid=0 attachment_pid=0
+api_on=0 memory_on=0 index_on=0 attachment_on=0
 stopping=0
 
 start_api() {
@@ -85,6 +85,11 @@ start_index() {
   "$PY" -m app.workers.document_index > >(tag index) 2>&1 &
   index_pid=$!
   index_on=1
+}
+start_attachment() {
+  "$PY" -m app.workers.attachment > >(tag attach) 2>&1 &
+  attachment_pid=$!
+  attachment_on=1
 }
 
 # 结束单个服务及其子进程（uvicorn --reload 会派生 reloader 子进程）
@@ -107,6 +112,7 @@ stop_api() {
 }
 stop_memory() { stop_pid "$memory_pid"; memory_pid=0; memory_on=0; }
 stop_index() { stop_pid "$index_pid"; index_pid=0; index_on=0; }
+stop_attachment() { stop_pid "$attachment_pid"; attachment_pid=0; attachment_on=0; }
 
 cleanup() {
   [ "$stopping" = 1 ] && return
@@ -117,6 +123,7 @@ cleanup() {
   stop_api
   stop_memory
   stop_index
+  stop_attachment
 }
 
 trap cleanup INT TERM HUP EXIT
@@ -126,6 +133,7 @@ status_line() {
   s="api=$([ "$api_on" = 1 ] && echo 运行中 || echo 已停止)"
   s="$s memory=$([ "$memory_on" = 1 ] && echo 运行中 || echo 已停止)"
   s="$s index=$([ "$index_on" = 1 ] && echo 运行中 || echo 已停止)"
+  s="$s attachment=$([ "$attachment_on" = 1 ] && echo 运行中 || echo 已停止)"
   echo "[dev] 状态: $s"
 }
 
@@ -139,6 +147,9 @@ toggle() {
       ;;
     i|index)
       if [ "$index_on" = 1 ]; then stop_index; echo "[dev] index worker 已停止"; else start_index; echo "[dev] index worker 已启动"; fi
+      ;;
+    t|attachment)
+      if [ "$attachment_on" = 1 ]; then stop_attachment; echo "[dev] attachment worker 已停止"; else start_attachment; echo "[dev] attachment worker 已启动"; fi
       ;;
     q|quit)
       exit 0
@@ -156,6 +167,7 @@ check_deaths() {
   if [ "$api_on" = 1 ] && ! kill -0 "$api_pid" 2>/dev/null; then dead="api"; fi
   if [ -z "$dead" ] && [ "$memory_on" = 1 ] && ! kill -0 "$memory_pid" 2>/dev/null; then dead="memory worker"; fi
   if [ -z "$dead" ] && [ "$index_on" = 1 ] && ! kill -0 "$index_pid" 2>/dev/null; then dead="index worker"; fi
+  if [ -z "$dead" ] && [ "$attachment_on" = 1 ] && ! kill -0 "$attachment_pid" 2>/dev/null; then dead="attachment worker"; fi
   if [ -n "$dead" ]; then
     echo "[dev] 服务 $dead 意外退出，停止其余服务…" >&2
     cleanup
@@ -167,14 +179,16 @@ check_deaths() {
 want_api=0
 want_memory=0
 want_index=0
-if [ "$#" -eq 0 ]; then want_api=1; want_memory=1; want_index=1; fi
+want_attachment=0
+if [ "$#" -eq 0 ]; then want_api=1; want_memory=1; want_index=1; want_attachment=1; fi
 for arg in "$@"; do
   case "$arg" in
     api) want_api=1 ;;
     memory) want_memory=1 ;;
     index) want_index=1 ;;
+    attachment) want_attachment=1 ;;
     *)
-      echo "[dev] 未知参数: $arg（可选 api / memory / index）" >&2
+      echo "[dev] 未知参数: $arg（可选 api / memory / index / attachment）" >&2
       exit 1
       ;;
   esac
@@ -183,10 +197,11 @@ done
 if [ "$want_api" = 1 ]; then start_api; echo "[dev] API    → http://127.0.0.1:$API_PORT （热重载）"; fi
 if [ "$want_memory" = 1 ]; then start_memory; echo "[dev] memory → app.workers.memory"; fi
 if [ "$want_index" = 1 ]; then start_index; echo "[dev] index  → app.workers.document_index"; fi
+if [ "$want_attachment" = 1 ]; then start_attachment; echo "[dev] attach → app.workers.attachment"; fi
 echo ""
 
 if [ -t 0 ]; then
-  echo "[dev] 按键控制：a=API  m=memory  i=index（启停切换）  q=全部退出 / Ctrl+C"
+  echo "[dev] 按键控制：a=API  m=memory  i=index  t=attachment（启停切换）  q=全部退出 / Ctrl+C"
   while :; do
     if read -t 1 -n 1 -s key; then toggle "$key"; fi
     check_deaths

@@ -47,6 +47,21 @@ PREV=$(cat .current_tag 2>/dev/null || echo "")
 # 不兜底的话，compose 会退化成默认值 onefold:latest，导致报 No such image。
 export TAG=${TAG:-$(cat .current_tag 2>/dev/null || echo latest)}
 export ONEFOLD_IMAGE=${ONEFOLD_IMAGE:-$(grep -E '^ONEFOLD_IMAGE=' .env 2>/dev/null | cut -d= -f2-)}
+# 沙箱子容器镜像不归 compose 管理：默认使用 ACR 中同 tag 的 onefold-sandbox
+RAW_SANDBOX_IMAGE_OVERRIDE=${SANDBOX_PYTHON_IMAGE:-}
+SANDBOX_IMAGE_OVERRIDE=${RAW_SANDBOX_IMAGE_OVERRIDE:-$(env_value SANDBOX_PYTHON_IMAGE)}
+# 兼容旧模板：.env 里残留的 python:3.12-slim 视为未覆盖，升级到统一 sandbox 镜像
+if [ "${SANDBOX_IMAGE_OVERRIDE:-}" = "python:3.12-slim" ] && [ -z "${RAW_SANDBOX_IMAGE_OVERRIDE:-}" ]; then
+  echo "==> ignore legacy SANDBOX_PYTHON_IMAGE=python:3.12-slim; use onefold-sandbox"
+  SANDBOX_IMAGE_OVERRIDE=""
+fi
+if [ -n "${SANDBOX_IMAGE_OVERRIDE:-}" ]; then
+  export SANDBOX_PYTHON_IMAGE="$SANDBOX_IMAGE_OVERRIDE"
+elif [ -n "${ONEFOLD_IMAGE:-}" ]; then
+  export SANDBOX_PYTHON_IMAGE="${ONEFOLD_IMAGE}-sandbox:${TAG}"
+else
+  export SANDBOX_PYTHON_IMAGE="onefold-sandbox:${TAG}"
+fi
 
 # 把本版本立即写入锚点文件。
 # 为什么要提前写而不是等成功后再写：探活失败时脚本会 exit 1，若此时才写就来不及了。
@@ -81,6 +96,14 @@ docker compose exec -T db pg_dump -U onefold onefold > "data/backup/onefold-$(da
 # 即使拉不到，下面的 up 仍会用本地已有镜像启动。
 docker compose pull || true
 
+# sandbox-runner 启动子容器时需要本地已有 sandbox 镜像，单独拉取并校验
+if ! docker pull "$SANDBOX_PYTHON_IMAGE" >/dev/null 2>&1; then
+  if ! docker image inspect "$SANDBOX_PYTHON_IMAGE" >/dev/null 2>&1; then
+    echo "==> sandbox python image unavailable: $SANDBOX_PYTHON_IMAGE"
+    exit 1
+  fi
+fi
+
 # ---------------------------------------------------------------------------
 # 4.5 数据库迁移（必须在启动新 app 之前）
 # ---------------------------------------------------------------------------
@@ -100,14 +123,17 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
   done
 
   # 停旧 app / worker，避免迁移期间继续写旧结构
-  docker compose stop app memory-worker index-worker sandbox-runner >/dev/null 2>&1 || true
+  docker compose stop app memory-worker index-worker attachment-worker sandbox-runner >/dev/null 2>&1 || true
 
   # 先读当前 revision；命令失败和“空版本”要区分开
   if ! CURRENT_OUT=$(docker compose run --rm -T app alembic current 2>&1); then
     echo "$CURRENT_OUT"
     echo "==> alembic current failed"
     if [ -n "${PREV:-}" ]; then
-      TAG="$PREV" docker compose up -d app memory-worker index-worker sandbox-runner >/dev/null 2>&1 || true
+      if [ -z "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then
+        export SANDBOX_PYTHON_IMAGE="${ONEFOLD_IMAGE}-sandbox:${PREV}"
+      fi
+      TAG="$PREV" docker compose up -d app memory-worker index-worker attachment-worker sandbox-runner >/dev/null 2>&1 || true
     fi
     exit 1
   fi
@@ -127,7 +153,10 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     echo "==> database migration failed"
     # 迁移失败时尽量把旧版本拉回来；数据库结构由 PostgreSQL 事务回滚兜底
     if [ -n "${PREV:-}" ]; then
-      TAG="$PREV" docker compose up -d app memory-worker index-worker sandbox-runner >/dev/null 2>&1 || true
+      if [ -z "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then
+        export SANDBOX_PYTHON_IMAGE="${ONEFOLD_IMAGE}-sandbox:${PREV}"
+      fi
+      TAG="$PREV" docker compose up -d app memory-worker index-worker attachment-worker sandbox-runner >/dev/null 2>&1 || true
     fi
     exit 1
   fi
@@ -184,6 +213,9 @@ done
 echo "healthcheck failed"
 if [ -n "$PREV" ]; then
   echo "rollback to $PREV"
+  if [ -z "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then
+    export SANDBOX_PYTHON_IMAGE="${ONEFOLD_IMAGE}-sandbox:${PREV}"
+  fi
   # 用上一版的 TAG 重新 up -d，容器会被替换回旧镜像
   TAG="$PREV" docker compose up -d
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LoginForm from "../components/auth/LoginForm";
+import BrandLockup from "../components/layout/BrandLockup";
 import RegisterForm from "../components/auth/RegisterForm";
 import ResetForm from "../components/auth/ResetForm";
 import { Tabs } from "../components/ui/kit";
@@ -36,6 +37,7 @@ export default function Login() {
       <div className="px-gutter-xl py-section">
         <section className="mx-auto flex w-full max-w-[384px] flex-col gap-gutter-md">
         <div>
+          <BrandLockup className="mb-gutter-xs" />
           <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">归一 · 账号</h1>
           <p className="mt-1 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             游客有 20 轮免费体验，注册后不限轮次。账号用邮箱，密码至少 8 位。

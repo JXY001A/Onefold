@@ -10,6 +10,7 @@ from sqlalchemy import select
 from ..config import settings
 from ..db import SessionLocal
 from ..models import MemoryItem
+from ..services.memory.memory_evidence import is_extractable_user_message
 from .memory_schema import (
     EXTRACTION_EXAMPLE,
     EXTRACTION_SCHEMA,
@@ -69,7 +70,11 @@ def _build_messages(owner_key: str, turns: list[dict[str, str]], priority: int) 
     误记成用户事实。每条消息标上 [message_id]，模型必须原样引用作为证据。
     """
     existing = _existing_memories(owner_key)
-    user_turns = [t for t in turns if t.get("role") == "user"]
+    user_turns = [
+        t
+        for t in turns
+        if t.get("role") == "user" and is_extractable_user_message(str(t.get("content") or ""))
+    ]
     conversation = "\n".join(
         f"[{t['id']}] USER: {str(t.get('content') or '')[:TURN_CHARS]}"
         for t in user_turns
@@ -83,8 +88,9 @@ def _build_messages(owner_key: str, turns: list[dict[str, str]], priority: int) 
         "\n\n输出必须严格符合以下 JSON Schema：\n"
         + EXTRACTION_SCHEMA
         + "\n\n禁止使用 id、type、content 等未定义字段。"
-        "card 必须有 category、key、value、text、source_message_id；"
-        "note 必须有 text、source_message_id。"
+        "card 必须有 category、key、value、text、source_message_id、evidence_quote；"
+        "note 必须有 category、text、source_message_id、evidence_quote。"
+        "evidence_quote 必须从对应用户消息原文逐字摘录，不能改写或总结。"
         "\n示例：\n"
         + EXTRACTION_EXAMPLE
     )
@@ -96,7 +102,7 @@ def _build_messages(owner_key: str, turns: list[dict[str, str]], priority: int) 
                 "已有记忆（仅用于去重；卡片可更新，笔记不要换说法重复）：\n"
                 f"卡片：{json.dumps(existing['cards'], ensure_ascii=False, default=str)}\n"
                 f"笔记：{json.dumps(existing['notes'], ensure_ascii=False, default=str)}\n\n"
-                "最近用户消息（仅用户本人发言；助手和工具内容未提供，禁止猜测）：\n"
+                "本轮用户消息（仅本轮新输入；历史、助手和工具内容未提供，禁止猜测）：\n"
                 f"{conversation}\n\n"
                 "请输出 JSON：{\"cards\": [...], \"notes\": [...]}"
             ),
@@ -150,7 +156,7 @@ def extract(owner_key: str, turns: list[dict[str, str]], priority: int) -> Extra
                     f"{errors}\n\n"
                     "请只输出修正后的 JSON，不要解释；"
                     "字段必须严格使用 schema 中定义的 category/key/value/text/"
-                    "source_message_id 等名称。"
+                    "source_message_id/evidence_quote 等名称。"
                 ),
             },
         ]
