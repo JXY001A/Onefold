@@ -66,6 +66,21 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Build sandbox image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./sandbox
+          file: ./sandbox/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/onefold-sandbox:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.NAMESPACE }}/onefold-sandbox:latest
+          cache-from: type=gha,scope=sandbox
+          cache-to: type=gha,mode=max,scope=sandbox
+
   deploy:
     needs: build
     runs-on: ubuntu-latest

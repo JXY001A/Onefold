@@ -124,7 +124,9 @@ SANDBOX_HOST_DATA_DIR=/opt/onefold/data
 # host docker.sock 的 gid；命令：stat -c '%g' /var/run/docker.sock
 DOCKER_GID=<gid>
 SANDBOX_RUNNER_TOKEN=<openssl rand -hex 32>
-SANDBOX_PYTHON_IMAGE=python:3.12-slim
+# 留空即可：deploy.sh 自动使用 ACR 中同 tag 的 onefold-sandbox 镜像（CI 会同时构建推送）
+# 如需回退可显式填 python:3.12-slim
+SANDBOX_PYTHON_IMAGE=
 SANDBOX_NODE_IMAGE=node:20-slim
 
 # Embedding / rerank 都走 OpenRouter

@@ -18,9 +18,10 @@ alembic upgrade head                 # 换分支/拉代码后必须跑：create_
 uvicorn app.main:app --reload --port 8001
 python -m pytest tests -q            # 需要本地 PG16 + pgvector + 已迁移
 
-# 两个 worker 都要起，互不替代
+# 三个 worker 都要起，互不替代
 python -m app.workers.memory         # 长期记忆提取，需要 API_KEY
 python -m app.workers.document_index # 文档解析/embedding，需要 OPENROUTER_API_KEY
+python -m app.workers.attachment     # 会话附件解析（文档/本地 OCR/视觉模型）
 python -m app.sandbox_runner         # Skill 代码沙箱，需要 docker.sock 与 SANDBOX_* 环境变量
 
 # 前端
@@ -40,7 +41,7 @@ npm run build                        # tsc -b && vite build
 | `backend/app/agent/` | ReAct 循环、上下文组装、工具注册 | 保持无状态，状态进 DB |
 | `backend/app/rag/` | parse / chunk / embed / indexer / query / retrieve / rerank / rrf / bm25 | 纯算法与检索，不碰 HTTP |
 | `backend/app/services/` | 业务能力：按域分子包 `memory/`、`history/`、`documents/`、`runs/`、`infra/`、`tools/` | 不感知 HTTP；`memory/__init__.py`、`history/__init__.py` 是域门面；根目录只留 `llm.py` 与 `concurrency.py` |
-| `backend/app/workers/` | 进程入口与轮询循环 | `main()` 只调 `runner.run_worker_process`；队列 claim/finish/fail 在 `services/memory/memory_jobs.py`、`services/documents/document_jobs.py` |
+| `backend/app/workers/` | 进程入口与轮询循环 | `main()` 只调 `runner.run_worker_process`；队列 claim/finish/fail 在 `services/memory/memory_jobs.py`、`services/documents/document_jobs.py`、`services/attachments/store.py` |
 | `backend/app/models/` | SQLAlchemy 表定义（account / chat / document / memory / common） | 无外键，靠应用层维护关联 |
 | `backend/migrations/` | Alembic 版本 | 任何加列必须新建 revision |
 | `frontend/src/pages/` | 路由页，只做编排 | 不直接 fetch，不写复杂状态 |
@@ -59,6 +60,7 @@ npm run build                        # tsc -b && vite build
 | 文档与 RAG | `api/documents.py`、`rag/*`、`workers/document_index.py` | `hooks/useDocuments.ts`、`pages/Documents.tsx` |
 | 公开知识库 | `api/knowledge.py`、`services/documents/knowledge_*.py` | `lib/documents.ts`（`/api/knowledge/public/*`） |
 | 长期记忆 | `api/memory.py`、`services/memory/`、`workers/memory*.py` | `hooks/useMemory.ts`、`pages/Memory.tsx` |
+| 会话附件与图片解析 | `api/attachments.py`、`services/attachments/`、`workers/attachment.py`、`agent/tools/attachment_tool.py` | `lib/attachments.ts`、`hooks/useChatAttachments.ts`、`components/chat/AttachmentChips.tsx` |
 | Skill 列表 / 导入 | `api/integrations/skills.py`、`services/skills/` | `pages/Skills.tsx`、`hooks/useConversationSkills.ts` |
 | Skill 代码沙箱 | `sandbox_runner/`、`agent/tools/sandbox_tool.py` | — |
 | 后台与用量 | `api/admin.py` | `pages/Admin.tsx` |
@@ -126,7 +128,7 @@ npm run build                        # tsc -b && vite build
 
 - `push main` 触发 `.github/workflows/deploy.yml`；`docs/**` 与 `**.md` 改动被 `paths-ignore` 跳过，不会重建镜像。
 - 镜像在 CI（buildx）构建并推阿里云 ACR，服务器只拉取运行。**服务器 1.6G 内存，禁止在服务器上构建镜像**。
-- compose 服务：`app`（8000→127.0.0.1:8000）、`memory-worker`、`index-worker`、`db`（pgvector/pg16）、`caddy`。两个 worker 不暴露端口。
+- compose 服务：`app`（8000→127.0.0.1:8000）、`memory-worker`、`index-worker`、`attachment-worker`、`db`（pgvector/pg16）、`caddy`。三个 worker 不暴露端口。
 - 迁移在镜像启动流程里执行，部署后确认 `alembic current` 在 head。
 - 生产服务器上的任何操作（重启、改配置、清库）**必须先征得用户同意**。
 
