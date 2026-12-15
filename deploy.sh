@@ -189,8 +189,14 @@ fi
 # ---------------------------------------------------------------------------
 # 探测的是 127.0.0.1:8000 而不是公网域名：绕过 Caddy，直接验证应用本身。
 # curl 的 -f 让 HTTP 4xx/5xx 也返回非 0，-sS 静默但保留错误输出。
+sandbox_healthy() {
+  docker compose exec -T app python -c \
+    "import urllib.request; urllib.request.urlopen('http://sandbox-runner:8010/healthz', timeout=3)" \
+    >/dev/null 2>&1
+}
+
 for _ in $(seq 1 30); do
-  if curl -fsS http://127.0.0.1:8000/healthz >/dev/null; then
+  if curl -fsS http://127.0.0.1:8000/healthz >/dev/null && sandbox_healthy; then
     # 探活通过：清理无 tag 的悬空镜像（旧版本有 tag，不会被删）。
     docker image prune -f >/dev/null 2>&1 || true
 
@@ -218,6 +224,7 @@ done
 # 7. 失败回滚
 # ---------------------------------------------------------------------------
 echo "healthcheck failed"
+docker compose logs --tail=60 sandbox-runner 2>/dev/null || true
 if [ -n "$PREV" ]; then
   echo "rollback to $PREV"
   if [ -z "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then

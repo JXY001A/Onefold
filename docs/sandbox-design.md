@@ -394,6 +394,7 @@ docker images onefold-sandbox:py312     # 确认基础镜像存在
 | 本地请求被代理返回 502 | 系统 HTTP 代理拦截 `127.0.0.1:8010` | 客户端已使用 `trust_env=False`；若仍异常检查代码是否被旧版本覆盖 |
 | 执行超时 | 脚本耗时超过 20s/10s，或资源超限 | 优化脚本、拆分任务，或调整配置；超时容器仍会被强制删除 |
 | `会话工作区已超过配额` | 当前会话 `/workspace` 超过 50MB | 清理工作区文件或生成产物；必要时调整 `SANDBOX_WORKSPACE_MB` |
+| runner 启动即退出，日志 `Read-only file system: '/data'` | `sandbox-runner` 根文件系统只读，但 `DATA_DIR` 指向未挂载的 `/data` | compose 已将 `DATA_DIR` 对齐为 `SANDBOX_HOST_DATA_DIR` 并挂载数据目录；重建 `sandbox-runner` |
 | 脚本被拒绝 `bad_script` | 不在 `scripts/` 下、后缀不在支持列表或含 `..`/绝对路径 | 将脚本放到 Skill 的 `scripts/`，只支持 `.py/.sh/.js/.mjs/.cjs` |
 | 游客报 `guest_code_denied` | 游客不能执行通用 `run_code` | 使用 `run_skill_script` 运行选中的公共 Skill 脚本 |
 | 输出显示被截断 | 超过 8192/4096 字节上限 | 登录用户完整输出在 `/workspace/.onefold/output/<run_id>.log`；重要结果写入文件或 `artifacts/` |

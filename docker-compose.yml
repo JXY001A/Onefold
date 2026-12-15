@@ -17,7 +17,7 @@ services:
       db:
         condition: service_healthy
       sandbox-runner:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
       interval: 30s
@@ -124,7 +124,8 @@ services:
     # 只给 runner docker socket；app 容器不挂 socket
     command: ["python", "-m", "app.sandbox_runner"]
     environment:
-      DATA_DIR: /data
+      # 根文件系统只读，DATA_DIR 必须指向已挂载的宿主数据目录，而不是未挂载的 /data
+      DATA_DIR: ${SANDBOX_HOST_DATA_DIR:?set SANDBOX_HOST_DATA_DIR to absolute host data path}
       HOME: /tmp
       PYTHONDONTWRITEBYTECODE: "1"
       SANDBOX_RUNNER_TOKEN: ${SANDBOX_RUNNER_TOKEN:-change-me-sandbox}
@@ -152,6 +153,12 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=32m
     mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import docker, urllib.request; docker.from_env().ping(); urllib.request.urlopen('http://127.0.0.1:8010/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   db:
     # pgvector 镜像基于 PostgreSQL 16，支持 vector/halfvec 类型
