@@ -311,9 +311,86 @@ def test_attachment_tools_read_and_analyze_image(monkeypatch):
         assert ok is True and "识别结果:标题是什么" in text
         assert data["attachment_id"] == image.id
 
+        # 路径误传到 attachment_id 字段时也能按附件路径解析
+        text, _summary, ok, error, data = asyncio.run(
+            run_analyze_image(
+                {"attachment_id": f"/workspace/uploads/{image.id}_pic.png", "question": "q"}, scope
+            )
+        )
+        assert ok is True and data["attachment_id"] == image.id
+
+        # 省略 attachment_id 前缀时按当前会话附件文件名回退
+        text, _summary, ok, error, data = asyncio.run(
+            run_analyze_image({"path": "/workspace/uploads/pic.png"}, scope)
+        )
+        assert ok is True and data["attachment_id"] == image.id
+
         other_scope = SimpleNamespace(owner_key=owner, conversation_id=str(uuid4()))
         _text, _summary, ok, _error, _data = asyncio.run(
             run_read_attachment({"attachment_id": row.id}, other_scope)
+        )
+        assert ok is False
+    finally:
+        _cleanup(uid, owner, conv_id)
+
+
+def test_analyze_image_supports_generated_workspace_images(monkeypatch):
+    uid, _token = _user()
+    owner = f"user:{uid}"
+    conv_id = _conversation(owner)
+    try:
+        scope = SimpleNamespace(owner_key=owner, conversation_id=conv_id)
+        workspace.write_bytes(
+            owner, conv_id, frozenset(), "/workspace/gen/frame.png", b"\x89PNG\r\n"
+        )
+        seen = {}
+
+        def fake_analyze(path, question=None):
+            seen["suffix"] = Path(path).suffix
+            seen["question"] = question
+            return "工作区图片描述"
+
+        monkeypatch.setattr(attachment_tool, "analyze_image_for_tool", fake_analyze)
+
+        text, _summary, ok, error, data = asyncio.run(
+            run_analyze_image({"path": "/workspace/gen/frame.png", "question": "描述"}, scope)
+        )
+        assert ok is True and error is None
+        assert "工作区图片描述" in text
+        assert data["source"] == "workspace"
+        assert data["path"] == "/workspace/gen/frame.png"
+        assert seen == {"suffix": ".png", "question": "描述"}
+
+        # 相对路径按 /workspace 根解析
+        _text, _summary, ok, _error, data = asyncio.run(
+            run_analyze_image({"path": "gen/frame.png"}, scope)
+        )
+        assert ok is True and data["path"] == "/workspace/gen/frame.png"
+
+        workspace.write_bytes(owner, conv_id, frozenset(), "/workspace/gen/notes.txt", b"hello")
+        _text, _summary, ok, _error, data = asyncio.run(
+            run_analyze_image({"path": "/workspace/gen/notes.txt"}, scope)
+        )
+        assert ok is False and data is None
+
+        # 跨会话不可读当前会话工作区文件
+        other_scope = SimpleNamespace(owner_key=owner, conversation_id=str(uuid4()))
+        _text, _summary, ok, _error, _data = asyncio.run(
+            run_analyze_image({"path": "/workspace/gen/frame.png"}, other_scope)
+        )
+        assert ok is False
+
+        # 路径穿越与非图片/符号链接均拒绝
+        _text, _summary, ok, _error, _data = asyncio.run(
+            run_analyze_image({"path": "/workspace/../gen/frame.png"}, scope)
+        )
+        assert ok is False
+        outside = Path(settings.data_dir) / "outside.png"
+        outside.write_bytes(b"outside")
+        link = workspace.workspace_dir(conv_id) / "gen" / "link.png"
+        link.symlink_to(outside)
+        _text, _summary, ok, _error, _data = asyncio.run(
+            run_analyze_image({"path": "/workspace/gen/link.png"}, scope)
         )
         assert ok is False
     finally:
@@ -376,6 +453,68 @@ def test_vision_empty_content_raises_instead_of_silent_blank(monkeypatch):
     monkeypatch.setattr("openai.OpenAI", FakeClient)
     with pytest.raises(AttachmentParseError, match="未返回正文"):
         analyzer.analyze_with_vision(tmp)
+
+
+def test_parse_image_records_ocr_error_and_vision_timing(monkeypatch):
+    from PIL import Image
+
+    from app.services.attachments import analyzer
+
+    tmp = Path(settings.data_dir) / "ocr-error.png"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (40, 20), "white").save(tmp)
+    monkeypatch.setattr(settings, "ocr_enabled", True)
+    monkeypatch.setattr(settings, "vision_enabled", True)
+    monkeypatch.setattr(settings, "vision_api_key", "test-key")
+
+    def broken_ocr(_path):
+        raise AttachmentParseError("缺少 libxcb.so.1")
+
+    monkeypatch.setattr(analyzer, "_local_ocr", broken_ocr)
+    monkeypatch.setattr(analyzer, "analyze_with_vision", lambda _path, _q=None: "视觉摘要")
+    result = analyzer.parse_attachment_file(tmp, "ocr-error.png", "image/png")
+    assert result["parse_source"] == "qwen_vision"
+    meta = result["meta_json"]
+    assert meta["ocr_error"] == "缺少 libxcb.so.1"
+    assert isinstance(meta["ocr_ms"], int)
+    assert meta["vision_used"] is True
+    assert meta["vision_model"] == settings.vision_model
+    assert isinstance(meta["vision_ms"], int)
+
+
+def test_vision_request_sends_openrouter_reasoning_effort(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services.attachments import analyzer
+
+    tmp = Path(settings.data_dir) / "reasoning.png"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_bytes(b"png")
+    monkeypatch.setattr(settings, "vision_enabled", True)
+    monkeypatch.setattr(settings, "vision_api_key", "test-key")
+    monkeypatch.setattr(settings, "vision_base_url", "https://openrouter.ai/api/v1")
+    seen = {}
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            seen.update(kwargs)
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
+                usage=SimpleNamespace(completion_tokens=3),
+            )
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            self.chat = SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setattr("openai.OpenAI", FakeClient)
+    monkeypatch.setattr(settings, "vision_reasoning_effort", "low")
+    assert analyzer.analyze_with_vision(tmp) == "ok"
+    assert seen["extra_body"] == {"reasoning": {"effort": "low"}}
+
+    monkeypatch.setattr(settings, "vision_reasoning_effort", "off")
+    assert analyzer.analyze_with_vision(tmp) == "ok"
+    assert seen["extra_body"] == {"reasoning": {"enabled": False}}
 
 
 def test_vision_retries_once_when_reasoning_consumes_length(monkeypatch):

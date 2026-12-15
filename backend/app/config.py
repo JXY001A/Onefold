@@ -239,6 +239,7 @@ class Settings(BaseSettings):
     vision_api_key: str = ""
     vision_timeout_s: float = 60.0
     vision_max_tokens: int = 8192
+    vision_reasoning_effort: str = "low"  # OpenRouter 视觉模型推理强度；off/none 表示关闭
     attachment_tool_timeout_s: float = 75.0
 
     # ── 沙箱 / 代码执行 ───────────────────────────────────

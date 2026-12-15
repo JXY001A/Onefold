@@ -6,6 +6,7 @@ import base64
 import logging
 import mimetypes
 import threading
+import time
 from pathlib import Path
 
 from ...config import settings
@@ -92,6 +93,16 @@ def vision_enabled() -> bool:
     )
 
 
+def _vision_reasoning_extra() -> dict | None:
+    """OpenRouter 推理强度参数；非 OpenRouter 端点不发送，避免不兼容字段。"""
+    effort = (settings.vision_reasoning_effort or "").strip().lower()
+    if not effort or "openrouter.ai" not in settings.vision_base_url.lower():
+        return None
+    if effort in ("off", "none", "false", "disabled"):
+        return {"reasoning": {"enabled": False}}
+    return {"reasoning": {"effort": effort}}
+
+
 def analyze_with_vision(path: Path, question: str | None = None) -> str:
     """调用 OpenRouter 视觉模型；默认模型 qwen/qwen3.7-flash。"""
     if not settings.vision_enabled:
@@ -114,20 +125,25 @@ def analyze_with_vision(path: Path, question: str | None = None) -> str:
         timeout=settings.vision_timeout_s,
     )
     budget = max(256, int(settings.vision_max_tokens))
+    started = time.monotonic()
     for attempt in range(2):
+        request = {
+            "model": settings.vision_model,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
+                ],
+            }],
+            "temperature": 0.1,
+            "max_tokens": budget,
+        }
+        reasoning = _vision_reasoning_extra()
+        if reasoning:
+            request["extra_body"] = reasoning
         try:
-            response = client.chat.completions.create(
-                model=settings.vision_model,
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
-                    ],
-                }],
-                temperature=0.1,
-                max_tokens=budget,
-            )
+            response = client.chat.completions.create(**request)
         except Exception as exc:  # noqa: BLE001
             raise AttachmentParseError(f"视觉模型调用失败：{exc}") from exc
         if not response.choices:
@@ -135,6 +151,14 @@ def analyze_with_vision(path: Path, question: str | None = None) -> str:
         choice = response.choices[0]
         text = (choice.message.content or "").strip()
         if text:
+            usage = getattr(response, "usage", None)
+            logger.info(
+                "vision analyze ok: model=%s chars=%d duration_ms=%d completion_tokens=%s",
+                settings.vision_model,
+                len(text),
+                int((time.monotonic() - started) * 1000),
+                getattr(usage, "completion_tokens", None),
+            )
             return text
         # 推理模型可能把输出额度全部用于思考；仅对 length 截断自动加倍重试一次
         if getattr(choice, "finish_reason", None) != "length" or attempt == 1 or budget >= 16384:
@@ -166,18 +190,29 @@ def parse_attachment_file(path: Path, filename: str, mime: str | None = None) ->
             raise AttachmentParseError(f"无法读取图片：{exc}") from exc
         ocr_text, confidence, blocks = "", 0.0, []
         ocr_error: str | None = None
+        ocr_ms: int | None = None
         if settings.ocr_enabled:
+            ocr_started = time.monotonic()
             try:
                 ocr = _local_ocr(path)
                 ocr_text, confidence, blocks = ocr["text"], ocr["confidence"], ocr["blocks"]
             except Exception as exc:  # noqa: BLE001
                 ocr_error = str(exc)
+                logger.warning("local OCR failed for %s: %s", filename, exc)
+            ocr_ms = int((time.monotonic() - ocr_started) * 1000)
         meta.update({"ocr_confidence": confidence, "ocr_blocks": blocks})
+        if ocr_ms is not None:
+            meta["ocr_ms"] = ocr_ms
+        if ocr_error:
+            meta["ocr_error"] = ocr_error[:300]
         need_vision = (not ocr_text.strip()) or (confidence < settings.ocr_min_confidence)
         if need_vision and vision_enabled():
+            vision_started = time.monotonic()
             try:
                 summary = analyze_with_vision(path)
                 meta["vision_used"] = True
+                meta["vision_model"] = settings.vision_model
+                meta["vision_ms"] = int((time.monotonic() - vision_started) * 1000)
                 return {
                     "parse_source": "qwen_vision",
                     "extracted_text": ocr_text.strip() or summary,
@@ -185,6 +220,7 @@ def parse_attachment_file(path: Path, filename: str, mime: str | None = None) ->
                     "meta_json": meta,
                 }
             except Exception as exc:  # noqa: BLE001
+                meta["vision_ms"] = int((time.monotonic() - vision_started) * 1000)
                 meta["vision_error"] = str(exc)[:300]
                 logger.warning("vision analyze failed: %s", exc)
         if ocr_text.strip():
@@ -228,8 +264,8 @@ def analyze_image_for_tool(path: Path, question: str | None = None) -> str:
         try:
             ocr = _local_ocr(path)
             ocr_text, confidence, blocks = ocr["text"], ocr["confidence"], ocr["blocks"]
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("local OCR failed during analyze_image: %s", exc)
     # 有明确问题或 OCR 置信度低时，优先视觉模型；否则本地 OCR 足够
     if question or not ocr_text.strip() or confidence < settings.ocr_min_confidence:
         if vision_enabled():
