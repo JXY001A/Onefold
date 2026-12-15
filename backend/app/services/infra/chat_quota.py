@@ -3,12 +3,12 @@
 路由只负责把结果转成 HTTP 错误或 SSE error，不在这里拼文案之外的状态。
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from ...config import settings
 from ...models import as_utc
 from ...roles import Role
-from .quota import first_day_rounds, global_rounds_today, rounds_today, rounds_used
+from .quota import SHANGHAI, first_day_rounds, global_rounds_today, rounds_today, rounds_used
 
 
 def chat_quota_denied(
@@ -26,8 +26,13 @@ def chat_quota_denied(
         return 429, "global_daily_quota", "今日全站额度已用完，请明天再试"
     if role == Role.MEMBER:
         created = as_utc(created_at) if created_at else None
-        # 用户注册成功后首日
-        if created and datetime.now(timezone.utc) - created < timedelta(hours=24):
+        current = datetime.now(timezone.utc)
+        # 首日限按注册当天（Asia/Shanghai 自然日）生效；跨天后按每日额度重新计算
+        same_local_day = bool(
+            created
+            and created.astimezone(SHANGHAI).date() == current.astimezone(SHANGHAI).date()
+        )
+        if same_local_day:
             # 新账号首日额度超出则禁用
             if first_day_rounds(owner_key, created) >= settings.member_first_day_rounds:
                 return 403, "member_first_day_quota", "新账号今日体验额度已用完，请明天再试"

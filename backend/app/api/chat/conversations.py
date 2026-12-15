@@ -44,7 +44,7 @@ def conversation_list(
 @router.get("/conversations/{conversation_id}/messages")
 def conversation_messages(
     conversation_id: str,
-    limit: int = 200,
+    limit: int = 1000,
     principal: Principal = Depends(current_principal),
 ):
     """会话内消息（按时间正序）。
@@ -54,7 +54,7 @@ def conversation_messages(
     """
     if not conversation_owned_by(conversation_id, principal.owner_key):
         raise HTTPException(404, "会话不存在")
-    limit = max(1, min(limit, 500))
+    limit = max(1, min(limit, 5000))
     return load_conversation_messages(conversation_id, limit=limit)
 
 class SkillSelectionIn(BaseModel):

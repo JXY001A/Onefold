@@ -9,6 +9,7 @@ from .common import (
     Base,
     Boolean,
     DateTime,
+    Float,
     Index,
     Integer,
     JSONB,
@@ -130,6 +131,42 @@ class Artifact(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class Attachment(Base):
+    """会话附件：上传暂存、后台解析状态与 workspace 绑定。"""
+
+    __tablename__ = "attachments"
+    __table_args__ = (
+        Index("ix_attachments_owner_created", "owner_key", "created_at"),
+        Index("ix_attachments_conversation", "conversation_id"),
+        Index("ix_attachments_run", "run_id"),
+        Index("ix_attachments_status_lease", "parse_status", "lease_until"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_key: Mapped[str] = mapped_column(String(80), index=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(36))
+    run_id: Mapped[str | None] = mapped_column(String(36))
+    filename: Mapped[str] = mapped_column(String(255))
+    mime: Mapped[str | None] = mapped_column(String(128))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    sha256: Mapped[str | None] = mapped_column(String(64), index=True)
+    # 暂存文件路径（解析 worker 读取）；绑定会话后复制到 workspace_path
+    path: Mapped[str] = mapped_column(String(512))
+    workspace_path: Mapped[str | None] = mapped_column(String(512))
+    kind: Mapped[str] = mapped_column(String(16), default="file")
+    parse_status: Mapped[str] = mapped_column(String(16), default="uploaded")
+    parse_source: Mapped[str | None] = mapped_column(String(32))
+    extracted_text: Mapped[str | None] = mapped_column(Text)
+    vision_summary: Mapped[str | None] = mapped_column(Text)
+    parse_error: Mapped[str | None] = mapped_column(Text)
+    meta_json: Mapped[dict | None] = mapped_column(JSONB)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    worker_id: Mapped[str | None] = mapped_column(String(64))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class Skill(Base):
     """Skill 包：个人可见或公共可见；正文和脚本都在磁盘目录里。"""
 
@@ -163,6 +200,8 @@ class Skill(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     visibility: Mapped[str] = mapped_column(String(16), default="personal")
     description: Mapped[str] = mapped_column(Text, default="")
+    # 面向选择弹窗的一句话中文简介；可为空，前端会退回截断 description
+    summary: Mapped[str | None] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(16), default="active")
     has_script: Mapped[bool] = mapped_column(Boolean, default=False)
     script_runtimes: Mapped[list | None] = mapped_column(JSONB, default=list)

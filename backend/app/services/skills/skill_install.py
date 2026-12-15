@@ -79,6 +79,7 @@ def _skill_row(skill_id: str, package: dict, visibility: str, owner_key: str) ->
         enabled=True,
         visibility=visibility,
         description=package["description"],
+        summary=package.get("summary"),
         status="active",
         has_script=package["has_script"],
         script_runtimes=package["script_runtimes"],

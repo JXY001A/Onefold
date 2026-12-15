@@ -93,3 +93,24 @@ def artifact_file_ref(artifact: dict) -> dict:
         "capabilities": ["preview", "download"],
         "op": "created",
     }
+
+
+def attachment_file_ref(attachment) -> dict:
+    """把 Attachment 行适配成前端 FileRef（预览走附件接口，不依赖 workspace 绑定）。"""
+    name = str(getattr(attachment, "filename", None) or "文件")
+    mime = str(getattr(attachment, "mime", None) or mimetypes.guess_type(name)[0] or "application/octet-stream")
+    aid = str(getattr(attachment, "id", "") or "")
+    return {
+        "id": f"attachment:{aid}",
+        "source": "attachment",
+        "conversation_id": getattr(attachment, "conversation_id", None),
+        "path": getattr(attachment, "workspace_path", None),
+        "name": name,
+        "mime": mime,
+        "size": int(getattr(attachment, "size", 0) or 0),
+        "preview_kind": preview_kind(name, mime),
+        "preview_url": f"/api/attachments/{aid}/content?inline=1",
+        "download_url": f"/api/attachments/{aid}/content?download=1",
+        "capabilities": ["preview", "download"],
+        "op": "created",
+    }

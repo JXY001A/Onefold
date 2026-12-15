@@ -1,5 +1,6 @@
 """ReAct 单步里的工具调用执行：把事件、审计与回填收在一处。"""
 
+import json
 import time
 
 from ..tools import registry as tool_registry
@@ -19,10 +20,33 @@ async def run_tool_calls(
     stats: dict,
     plan=None,
     scope=None,
+    max_steps: int | None = None,
 ):
     """逐个执行工具，产出 SSE 事件并回填 tool 消息；保持调用成组。"""
     for call in calls:
         fn = call["function"]
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+            if not isinstance(args, dict):
+                args = {}
+        except (TypeError, ValueError):
+            args = {}
+        descriptor = tool_registry.TOOL_BY_NAME.get(fn["name"])
+        display = (
+            descriptor.display(args, None)
+            if descriptor is not None
+            else {"label": fn["name"], "kind": "generic", "target": ""}
+        )
+        yield {
+            "type": "activity",
+            "data": {
+                "state": "tool_running",
+                "text": f"正在执行：{display.get('label') or fn['name']}",
+                "step": step,
+                "max_steps": max_steps,
+                "tool": {"name": fn["name"], **display},
+            },
+        }
         yield {
             "type": "tool_call",
             "data": {"id": call["id"], "name": fn["name"], "arguments": brief(fn["arguments"])},

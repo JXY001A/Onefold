@@ -107,3 +107,47 @@ def test_guest_can_read_selected_public_skill_but_not_workspace():
             workspace.read_text(owner, cid, frozenset(), f"/skills/{skill_id}/SKILL.md")
     finally:
         _cleanup("", owner, cid, skill_id)
+
+
+def test_list_skills_root_lists_selected_visible_skills():
+    uid, owner, cid = _seed()
+    skill_id = str(uuid4())
+    hidden_id = str(uuid4())
+    root = workspace.skill_dir(skill_id)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "SKILL.md").write_text("demo skill", encoding="utf-8")
+    hidden_root = workspace.skill_dir(hidden_id)
+    hidden_root.mkdir(parents=True, exist_ok=True)
+    with SessionLocal() as db:
+        for sid, name in ((skill_id, "demo"), (hidden_id, "hidden")):
+            db.add(Skill(
+                id=sid,
+                owner_key=None,
+                created_by="user:admin",
+                name=name,
+                version="v1.0.0",
+                path=str(workspace.skill_dir(sid)),
+                enabled=True,
+                visibility="public",
+                description="demo",
+                status="active",
+                has_script=False,
+                script_runtimes=[],
+                unsupported_scripts=0,
+                size=0,
+            ))
+        db.commit()
+    try:
+        listed = workspace.list_dir(owner, cid, frozenset({skill_id}), "/skills")
+        assert listed["path"] == "/skills"
+        assert [row["name"] for row in listed["items"]] == [skill_id]
+        # 未在当前会话可用的 skill 不暴露
+        assert hidden_id not in [row["name"] for row in listed["items"]]
+        assert workspace.list_dir(owner, cid, frozenset(), "/skills")["items"] == []
+    finally:
+        _cleanup(uid, owner, cid, skill_id)
+        import shutil
+        shutil.rmtree(workspace.skill_dir(hidden_id), ignore_errors=True)
+        with SessionLocal() as db:
+            db.query(Skill).filter(Skill.id == hidden_id).delete()
+            db.commit()

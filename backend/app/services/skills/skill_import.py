@@ -44,15 +44,26 @@ def _metadata(text: str) -> tuple[dict, str]:
     name = str(meta.get("name") or "").strip()
     description = str(meta.get("description") or "").strip()
     version = str(meta.get("version") or "").strip() or None
+    summary = str(
+        meta.get("short_description") or meta.get("summary") or meta.get("tagline") or ""
+    ).strip()
+    summary = " ".join(summary.split()) or None
     if not NAME_RE.fullmatch(name):
         raise SkillImportError("name 必须是 2~64 位字母、数字、下划线、短横线或中文")
     if not description:
         raise SkillImportError("frontmatter 缺少 description")
     if len(description) > settings.skills_description_chars:
         raise SkillImportError(f"description 不能超过 {settings.skills_description_chars} 字")
+    if summary and len(summary) > 80:
+        raise SkillImportError("short_description 不能超过 80 字")
     if version and not VERSION_RE.fullmatch(version):
         raise SkillImportError("version 必须形如 v1.2.0")
-    return {"name": name, "description": description, "version": version}, post.content
+    return {
+        "name": name,
+        "description": description,
+        "version": version,
+        "summary": summary,
+    }, post.content
 
 
 def _script_info(root: Path) -> tuple[bool, list[str], int]:

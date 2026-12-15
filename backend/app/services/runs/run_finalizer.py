@@ -39,6 +39,7 @@ def finalize_run(
     context_steps: list[dict] | None = None,
     usage: dict | None = None,
     plan=None,
+    error: str | None = None,
     memory_delta_seq: int = 0,
     skill_changes_seq: int = 0,
 ) -> None:
@@ -56,7 +57,7 @@ def finalize_run(
     if plan is not None:
         plan.finalize(status)
     save_transcript(run_id, saved, citations=citations)
-    finish_run(run_id, status, usage=usage, plan=plan)
+    finish_run(run_id, status, error=error, usage=usage, plan=plan)
     try:
         save_trace(run_id, trace_steps)
     except Exception:

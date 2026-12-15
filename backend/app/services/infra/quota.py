@@ -67,15 +67,16 @@ def rounds_today(owner_key: str) -> int:
 
 
 def first_day_rounds(owner_key: str, created_at: datetime | None) -> int:
-    """注册后 24 小时内的轮次；用于新账号首日额度。"""
+    """注册所在上海自然日的轮次；用于新账号首日额度。"""
     if created_at is None:
         return 0
-    start = as_utc(created_at)
-    end = start + timedelta(hours=24)
+    local = as_utc(created_at).astimezone(SHANGHAI)
+    start_local = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    end_local = start_local + timedelta(days=1)
     return _run_count(
         Run.owner_key == owner_key,
-        Run.started_at >= start,
-        Run.started_at < end,
+        Run.started_at >= start_local.astimezone(timezone.utc),
+        Run.started_at < end_local.astimezone(timezone.utc),
     )
 
 

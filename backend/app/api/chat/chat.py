@@ -4,14 +4,16 @@
 """
 
 import asyncio
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.agent.core.runtime import AgentRuntime
 from app.agent.core.spec import resolve_run_spec
 from app.config import settings
 from app.run_status import RunStatus
+from app.services.attachments import AttachmentError, bind_attachments
 from app.services.infra.chat_quota import chat_quota_denied
 from app.services.concurrency import GLOBAL_SEM, principal_lock
 from app.services.history import (
@@ -34,15 +36,26 @@ from ..core.deps import Principal, current_principal
 from ..core.sse import event_stream, sse_event
 
 router = APIRouter()
+logger = logging.getLogger("onefold.chat")
+MAX_MESSAGE_CHARS = 1000
 
 
 class ChatRequest(BaseModel):
-    # 本次用户输入的消息内容（必填）
+    # 本次用户输入的消息内容（必填，最多 1000 字符）
     message: str
     # 会话 ID：多轮对话时沿用同一 ID 以关联上下文，单轮对话可省略
     conversation_id: str | None = None
     # 仅新会话使用：首轮 Skill 选择；已有会话以 PUT /conversations/{id}/skills 为准
     skill_ids: list[str] | None = None
+    # 本轮上传的用户附件 ID（先经 /api/attachments 上传并暂存）
+    attachment_ids: list[str] | None = None
+
+    @field_validator("message")
+    @classmethod
+    def validate_message_length(cls, value: str) -> str:
+        if len(value) > MAX_MESSAGE_CHARS:
+            raise ValueError(f"单条消息最多 {MAX_MESSAGE_CHARS} 个字符")
+        return value
 
 
 @router.post("/chat")
@@ -106,8 +119,10 @@ async def chat(
 
                 # 本轮运行器：落库时读它的 transcript（含 user / assistant / tool 三步）
                 runtime: AgentRuntime | None = None
+                run_error: str | None = None
                 skill_text, skill_delta, skill_delta_seq = "", "", 0
                 selected_skill_ids: list[str] = []
+                attachment_text = ""
                 try:
                     # 本轮生效配置与任务指纹必须在建 run 前确定，随 run 一起冻结
                     spec = resolve_run_spec(principal.role)
@@ -142,7 +157,7 @@ async def chat(
                         skill_text, skill_delta, skill_delta_seq = "", "", 0
                         selected_skill_ids = []
                     # 创建新的轮次
-                    run_id = create_run(
+                    run_id, turn_no = create_run(
                         principal.user_id,
                         conversation_id,
                         owner_key=principal.owner_key,
@@ -150,6 +165,18 @@ async def chat(
                         spec_preset=spec.preset,
                         spec_json=spec.to_json(),
                     )
+                    try:
+                        _attachment_refs, attachment_text = bind_attachments(
+                            principal.owner_key,
+                            conversation_id,
+                            run_id,
+                            list(body.attachment_ids or []),
+                        )
+                    except AttachmentError as exc:
+                        yield sse_event(
+                            "error", {"code": "attachment_invalid", "message": str(exc)}
+                        )
+                        return
 
                     # 会话级记忆快照：整个会话复用，worker 更新记忆不影响进行中的对话
                     memory_snapshot = get_chat_memory_snapshot(
@@ -170,11 +197,12 @@ async def chat(
                     # 通知前端开始执行；position 0 表示已拿到许可。
                     yield sse_event("queue", {"position": 0})
 
-                    # run_id 供关联/取消，conversation_id 供后续轮次复用。
+                    # run_id 供关联/取消，turn_no 供轮次锚点定位，conversation_id 供后续轮次复用。
                     yield sse_event(
                         "meta",
                         {
                             "run_id": run_id,
+                            "turn_no": turn_no,
                             "model": spec.model,
                             "conversation_id": conversation_id,
                         },
@@ -191,6 +219,7 @@ async def chat(
                         conversation_id=conversation_id,
                         memory_text=memory_snapshot,
                         memory_delta_text=memory_delta,
+                        attachment_text=attachment_text,
                         skill_text=skill_text,
                         skill_delta_text=skill_delta,
                         skill_ids=selected_skill_ids,
@@ -208,12 +237,27 @@ async def chat(
                         else:
                             exc = pump_task.exception()
                             if exc is not None:
-                                raise exc
-                            status = RunStatus.DONE
+                                run_error = f"{type(exc).__name__}: {exc}"
+                                logger.error("chat runtime failed: %s", run_error, exc_info=exc)
+                                yield sse_event(
+                                    "error",
+                                    {"code": "run_error", "message": f"执行失败：{exc}"},
+                                )
+                                status = RunStatus.ERROR
+                            else:
+                                status = RunStatus.DONE
                 except asyncio.CancelledError:
                     # 客户端中途断开：已生成的部分回答照样保留，run 标记为 cancelled
                     status = RunStatus.CANCELLED
                     raise
+                except Exception as exc:  # noqa: BLE001
+                    status = RunStatus.ERROR
+                    run_error = f"{type(exc).__name__}: {exc}"
+                    logger.exception("chat request failed")
+                    yield sse_event(
+                        "error",
+                        {"code": "run_error", "message": f"执行失败：{exc}"},
+                    )
                 finally:
                     # 必须归还许可，否则信号量会被耗尽；落库交给 finalizer，失败也不影响已返回内容。
                     GLOBAL_SEM.release()
@@ -232,6 +276,7 @@ async def chat(
                         context_steps=runtime.trace.context_snapshots if runtime else None,
                         usage=runtime.usage if runtime else None,
                         plan=runtime.plan if runtime else None,
+                        error=run_error,
                         memory_delta_seq=memory_delta_seq,
                         skill_changes_seq=skill_delta_seq,
                     )

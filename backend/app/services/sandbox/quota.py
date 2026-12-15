@@ -1,7 +1,10 @@
-"""沙箱执行配额：单进程滑动窗口，防止短时间刷代码。"""
+"""沙箱执行配额：按 Asia/Shanghai 自然日计数，防短时间刷代码。
 
-from collections import deque
-from time import monotonic
+配置为 0 表示不限制；当前为进程内计数，单副本假设与其他信号量一致。
+"""
+
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from ...config import settings
 
@@ -10,19 +13,30 @@ class SandboxQuotaError(RuntimeError):
     pass
 
 
-_events: dict[str, deque[float]] = {}
+_SHANGHAI = ZoneInfo("Asia/Shanghai")
+# owner_key -> (本地自然日, 当日已执行次数)
+_usage: dict[str, tuple[str, int]] = {}
 
 
-def check(owner_key: str, guest: bool) -> None:
+def _local_day(now: datetime | None = None) -> str:
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current.astimezone(_SHANGHAI).date().isoformat()
+
+
+def check(owner_key: str, guest: bool, *, now: datetime | None = None) -> None:
     limit = (
-        settings.sandbox_guest_max_runs_per_hour
+        settings.sandbox_guest_max_runs_per_day
         if guest
-        else settings.sandbox_max_runs_per_hour
+        else settings.sandbox_max_runs_per_day
     )
-    now = monotonic()
-    bucket = _events.setdefault(owner_key, deque())
-    while bucket and now - bucket[0] > 3600:
-        bucket.popleft()
-    if len(bucket) >= limit:
-        raise SandboxQuotaError("代码执行次数已达本小时上限，请稍后再试")
-    bucket.append(now)
+    if limit <= 0:
+        return
+    day = _local_day(now)
+    recorded_day, count = _usage.get(owner_key, (day, 0))
+    if recorded_day != day:
+        count = 0
+    if count >= limit:
+        raise SandboxQuotaError(f"今日代码执行次数已达上限（{limit} 次），请明天再试")
+    _usage[owner_key] = (day, count + 1)

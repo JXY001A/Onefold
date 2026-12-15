@@ -62,6 +62,7 @@ class AgentRuntime:
         conversation_id: str | None = None,
         memory_text: str | None = None,
         memory_delta_text: str | None = None,
+        attachment_text: str | None = None,
         skill_text: str | None = None,
         skill_delta_text: str | None = None,
         skill_ids: list[str] | None = None,
@@ -105,6 +106,7 @@ class AgentRuntime:
             skill_delta_text=skill_delta_text,
             memory_text=memory_text,
             memory_delta_text=memory_delta_text,
+            attachment_text=attachment_text,
             max_turns=spec.history_turns,
         )
         # 可用工具由 Spec 过滤；最后一轮也不改变 tools/tool_choice，只靠状态栏提示收尾
@@ -137,7 +139,17 @@ class AgentRuntime:
                 is_final=(step == steps),
             )
             self.trace.add_status(step=step, text=status_bar["content"])
+            yield {
+                "type": "activity",
+                "data": {
+                    "state": "thinking",
+                    "text": "模型思考中…",
+                    "step": step,
+                    "max_steps": steps,
+                },
+            }
             started = time.monotonic()
+            generating = False
             async for ev in stream_with_tools(
                 strip_internal(messages + [status_bar]),
                 use_tools,
@@ -145,12 +157,25 @@ class AgentRuntime:
                 temperature=spec.temperature,
             ):
                 if ev["type"] == "delta":
+                    if not generating:
+                        generating = True
+                        yield {
+                            "type": "activity",
+                            "data": {
+                                "state": "generating",
+                                "text": "正在生成回答…",
+                                "step": step,
+                                "max_steps": steps,
+                            },
+                        }
                     content += ev["content"]
                     yield {"type": "token", "data": {"delta": ev["content"]}}
                 elif ev["type"] == "tool_calls":
                     calls = ev["calls"]
                 elif ev["type"] == "usage":
                     step_usage = ev["usage"]
+                elif ev["type"] == "activity":
+                    yield ev
             tokens_in, tokens_out = read_usage(step_usage)
             # 如果没有使用 LLM，则使用估算
             estimated = not bool(step_usage)
@@ -202,6 +227,7 @@ class AgentRuntime:
                     stats=stats,
                     plan=self.plan,
                     scope=scope,
+                    max_steps=steps,
                 ):
                     yield event
             finally:
@@ -211,6 +237,10 @@ class AgentRuntime:
                 # 避免洞察面板丢失已经执行的工具调用。
                 self.trace.update_context_snapshot(step, messages, status_bar, step_usage)
 
+        yield {
+            "type": "activity",
+            "data": {"state": "finalizing", "text": "正在整理结果…"},
+        }
         self.citations = extract_citations(final_text, scope.citations.items())
         self.trace.add_citation(self.citations)
         if self.citations:

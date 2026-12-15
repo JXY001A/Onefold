@@ -136,6 +136,8 @@ async def test_every_descriptor_dispatches_through_execute(monkeypatch):
         "run_code",
         "run_skill_script",
         "run_install_github_skill",
+        "run_read_attachment",
+        "run_analyze_image",
     ):
         monkeypatch.setattr(tool_registry, name, fake_scope_tool)
     monkeypatch.setattr(tool_registry.web, "search", fake_web)

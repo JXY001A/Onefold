@@ -13,13 +13,14 @@ from .chat import Conversation, ConversationSummary, Message, Run, ToolCall
 from .skill import ConversationSkill, ConversationSkillChange
 from .context import ContextSnapshot
 from .common import Base, as_utc, now
-from .document import Artifact, Chunk, Document, DocumentJob, KnowledgeBase, Skill
+from .document import Artifact, Attachment, Chunk, Document, DocumentJob, KnowledgeBase, Skill
 from .inbox import InboxMessage
 from .memory import MemoryEvent, MemoryItem, MemoryJob, MemorySetting, MemoryUpdate
 from .trace import Trace
 
 __all__ = [
     "Artifact",
+    "Attachment",
     "AuditLog",
     "Base",
     "Chunk",

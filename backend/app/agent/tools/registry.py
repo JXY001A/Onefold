@@ -16,6 +16,14 @@ from app.services import tools as web
 from app.services.infra.tool_audit import save_tool_call
 from .tool_context import ToolContext, ToolResult, ToolScope
 from .todo_tool import TODO_SPEC
+from .attachment_tool import (
+    ANALYZE_IMAGE,
+    ANALYZE_IMAGE_SPEC,
+    READ_ATTACHMENT,
+    READ_ATTACHMENT_SPEC,
+    run_analyze_image,
+    run_read_attachment,
+)
 from .filesystem_tool import (
     LIST_FILES,
     LIST_SPEC,
@@ -231,6 +239,19 @@ TOOL_DESCRIPTORS: tuple[ToolDescriptor, ...] = (
         target=_target_from("path"),
     ),
     ToolDescriptor(
+        name=READ_ATTACHMENT, spec=READ_ATTACHMENT_SPEC,
+        runner=_scope_runner("run_read_attachment"),
+        label="读取附件", kind="attachment_read", group="attachments",
+        target=_target_from("attachment_id", "path"),
+    ),
+    ToolDescriptor(
+        name=ANALYZE_IMAGE, spec=ANALYZE_IMAGE_SPEC,
+        runner=_scope_runner("run_analyze_image"),
+        label="分析图片", kind="image_analyze", group="attachments",
+        target=_target_from("attachment_id", "path"),
+        timeout_setting="attachment_tool_timeout_s",
+    ),
+    ToolDescriptor(
         name=RUN_CODE, spec=RUN_CODE_SPEC, runner=_scope_runner("run_code"),
         label="执行代码", kind="code", group="code",
         target=_target_code, audit_args=_sandbox_audit_args,
@@ -286,6 +307,8 @@ def specs_for(
         elif item.group == "files":
             include = files
         elif item.group == "write":
+            include = files and not guest
+        elif item.group == "attachments":
             include = files and not guest
         elif item.group == "code":
             include = not guest

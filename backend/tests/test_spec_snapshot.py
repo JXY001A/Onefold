@@ -25,6 +25,7 @@ def test_member_uses_default_preset():
     spec = resolve_run_spec("member")
     assert spec.preset == "default"
     assert spec.history_enabled is True
+    assert settings.agent_max_steps == 40
     assert spec.max_steps == settings.agent_max_steps
 
 

@@ -105,6 +105,13 @@ def load_history(
                     .order_by(Message.created_at, Message.seq)
                 ).scalars()
             )
+        # 历史附件只保留压缩摘要，供后续追问引用；完整内容用 read_attachment / analyze_image
+        attachment_notes: dict[str, str] = {}
+        if run_ids:
+            from ..attachments.store import attachment_context, attachments_for_runs
+
+            for rid, items in attachments_for_runs(db, conversation_id, run_ids).items():
+                attachment_notes[rid] = attachment_context(items, max_chars=600)
     finally:
         db.close()
 
@@ -145,8 +152,22 @@ def load_history(
         notes = run_notes(grouped.get(run_id, []))
         if notes:
             out.append(system_note("tool_notes", "[历史工具调用摘要]\n" + "\n".join(notes)))
+        if attachment_notes.get(run_id):
+            out.append(system_note(
+                "history_attachments",
+                attachment_notes[run_id]
+                + "\n以上是历史轮次用户上传附件的解析摘要；需要完整内容或更精确图片理解时，"
+                "调用 read_attachment 或 analyze_image。",
+            ))
 
     for run_id in recent:
         out.extend(rebuild_run(grouped.get(run_id, [])))
+        if attachment_notes.get(run_id):
+            out.append(system_note(
+                "history_attachments",
+                attachment_notes[run_id]
+                + "\n以上是历史轮次用户上传附件的解析摘要；需要完整内容或更精确图片理解时，"
+                "调用 read_attachment 或 analyze_image。",
+            ))
     # 将工具结构的长度修剪到制定范围内，控制上下文长度
     return trim_tool_results(out, tool_budget)

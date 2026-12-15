@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from ...db import SessionLocal
 from ...models import Conversation, Message, Run, ToolCall
-from ..files.refs import build_file_ref
+from ..files.refs import attachment_file_ref, build_file_ref
 from ..sandbox import workspace
 from ..sandbox.path_safety import PathSafetyError
 
@@ -128,15 +128,24 @@ def _workspace_file_refs(owner_key: str | None, conversation_id: str, text: str)
     return out
 
 
-def load_conversation_messages(conversation_id: str, limit: int = 200) -> list[dict]:
+def load_conversation_messages(conversation_id: str, limit: int = 1000) -> list[dict]:
     """按会话读取消息（含工具步骤），取最近 limit 条后转正序，供前端渲染历史。
 
     归属校验由调用方先做（本函数只负责取数）。
     """
+    # 延迟导入：attachments.store 依赖 sandbox.workspace，而 workspace 依赖本包门面，顶层导入会成环
+    from ..attachments.store import attachments_for_runs
+
     db = SessionLocal()
     try:
         stmt = (
-            select(Message, ToolCall.status, ToolCall.result_summary, ToolCall.data_json)
+            select(
+                Message,
+                ToolCall.status,
+                ToolCall.result_summary,
+                ToolCall.data_json,
+                Run.turn_no,
+            )
             .join(Run, Message.run_id == Run.id)
             # 审计行与消息行靠 (run_id, call_id) 对齐；审计写失败时为空，前端退化为只显示工具名
             .outerjoin(
@@ -146,21 +155,34 @@ def load_conversation_messages(conversation_id: str, limit: int = 200) -> list[d
             )
             .where(Run.conversation_id == conversation_id)
             .order_by(Message.created_at.desc(), Message.seq.desc())
-            .limit(limit)
+            # 多取一行判断是否发生截断；截断时不能把最早一轮切成半轮
+            .limit(limit + 1)
         )
         rows = list(db.execute(stmt))
+        if len(rows) > limit:
+            rows = rows[:limit]
+            oldest_run_id = rows[-1][0].run_id
+            oldest_rows = [row for row in rows if row[0].run_id == oldest_run_id]
+            # 每轮以 user 消息开头；缺少 user 说明这一轮被截断，整轮丢弃
+            if not any(row[0].role == "user" for row in oldest_rows):
+                rows = [row for row in rows if row[0].run_id != oldest_run_id]
         owner_key = db.scalar(
             select(Conversation.owner_key).where(Conversation.id == conversation_id)
         )
+        run_ids = [r.run_id for r, *_rest in rows if r.run_id]
+        attachments_by_run = attachments_for_runs(db, conversation_id, run_ids)
     finally:
         db.close()
 
     out: list[dict] = []
-    for r, status, summary, data_json in reversed(rows):
+    for r, status, summary, data_json, turn_no in reversed(rows):
         row: dict = {
             "role": r.role,
             "content": "" if r.role == "tool" else r.content,
             "created_at": r.created_at.isoformat(),
+            # 轮次身份供前端轮次锚点与上下文时间线联动使用
+            "run_id": r.run_id,
+            "turn_no": turn_no,
         }
         if r.role == "tool":
             row["tool_call_id"] = r.tool_call_id
@@ -188,6 +210,10 @@ def load_conversation_messages(conversation_id: str, limit: int = 200) -> list[d
                     }
                     for c in json.loads(r.tool_calls_json)
                 ]
+            if r.role == "user":
+                attachments = attachments_by_run.get(r.run_id or "", [])
+                if attachments:
+                    row["files"] = [attachment_file_ref(item) for item in attachments]
             if r.role == "assistant":
                 files = _workspace_file_refs(owner_key, conversation_id, r.content or "")
                 if files:

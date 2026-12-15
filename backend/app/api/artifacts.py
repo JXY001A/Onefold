@@ -24,7 +24,7 @@ INLINE_MIME = {
 }
 
 
-@router.get("/{artifact_id}")
+@router.api_route("/{artifact_id}", methods=["GET", "HEAD"])
 def get_artifact(
     artifact_id: str,
     inline: int = Query(0, ge=0, le=1),

@@ -84,6 +84,13 @@ def test_artifact_preview_is_owner_scoped(tmp_path, monkeypatch):
             assert res.headers["content-disposition"].startswith("inline")
             assert res.headers["x-content-type-options"] == "nosniff"
 
+            head = client.head(f"/api/artifacts/{artifact['id']}?inline=1")
+            assert head.status_code == 200
+            assert head.headers["content-type"].startswith("text/plain")
+            assert head.content == b""
+            expired = client.head(f"/api/artifacts/{artifact['id']}?inline=1")
+            assert expired.status_code == 200
+
             with TestClient(app) as other:
                 denied = other.get(f"/api/artifacts/{artifact['id']}")
             assert denied.status_code in (401, 404)
@@ -108,6 +115,10 @@ def test_document_content_supports_inline_preview():
             assert res.status_code == 200
             assert res.text == "hello preview"
             assert res.headers["content-disposition"].startswith("inline")
+
+            head = client.head(f"/api/documents/{doc_id}/content?inline=1")
+            assert head.status_code == 200
+            assert head.content == b""
 
             with TestClient(app) as other:
                 denied = other.get(f"/api/documents/{doc_id}/content")
