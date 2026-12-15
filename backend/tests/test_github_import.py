@@ -176,5 +176,8 @@ async def test_install_tool_auto_adds_to_current_conversation(monkeypatch):
     )
     assert ok is True
     assert data["added"] is True
+    assert data["path"] == "/skills/new-skill/SKILL.md"
     assert seen["ids"] == ["old-skill", "new-skill"]
     assert "下一轮" in text
+    assert "/skills/new-skill/SKILL.md" in text
+    assert scope.skill_ids == frozenset({"old-skill", "new-skill"})

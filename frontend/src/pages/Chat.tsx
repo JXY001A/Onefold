@@ -33,7 +33,7 @@ export default function Chat() {
   const setActiveId = useWorkspace((s) => s.setActiveId);
   const setRunning = useWorkspace((s) => s.setRunning);
   const refresh = useWorkspace((s) => s.refresh);
-  const skillState = useConversationSkills(activeId);
+  const skillState = useConversationSkills(activeId, roundSeq);
   const { attachments, addFiles, remove, clear } = useChatAttachments((message) =>
     toast.push("error", message),
   );

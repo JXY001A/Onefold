@@ -29,7 +29,7 @@ INSTALL_SPEC = {
     "type": "function",
     "function": {
         "name": INSTALL_SKILL,
-        "description": "从 GitHub 安装一个个人 Skill。仅接受公开 GitHub 仓库、tree 子目录或 SKILL.md 的 blob 地址。安装后自动加入当前会话，下一轮生效。游客不能安装。",
+        "description": "从 GitHub 安装一个个人 Skill。仅接受公开 GitHub 仓库、tree 子目录或 SKILL.md 的 blob 地址。安装后自动加入当前会话，可立即读取 SKILL.md 使用；下一轮起自动进入 Skill 目录。游客不能安装。",
         "parameters": {
             "type": "object",
             "properties": {
@@ -87,18 +87,27 @@ async def run_install_github_skill(args: dict, scope: InstallScope | None):
                 added = True
         except Exception:  # noqa: BLE001
             added = False
+    path = f"/skills/{skill.id}/SKILL.md"
     if not scope.conversation_id:
-        suffix = "；请在 Skill 选择器中勾选"
+        suffix = f"；请在 Skill 选择器中勾选，文件：{path}"
     elif already:
-        suffix = "，已在当前会话中"
+        suffix = f"，已在当前会话中，可直接读取；文件：{path}"
     elif added:
-        suffix = "，已加入当前会话，下一轮生效"
+        suffix = f"，已加入当前会话，可直接读取；下一轮起自动进入 Skill 目录，文件：{path}"
     else:
-        suffix = "；请安装后在 Skill 选择器中勾选"
+        suffix = f"；请安装后在 Skill 选择器中勾选，文件：{path}"
+    if added or already:
+        # 当前轮继续执行后续工具时同步放开文件/脚本权限，避免下一工具误报未选中
+        try:
+            ids = set(getattr(scope, "skill_ids", ()) or ())
+            ids.add(skill.id)
+            setattr(scope, "skill_ids", frozenset(ids))
+        except Exception:  # noqa: BLE001 - 作用域实现不兼容时由下一轮生效兜底
+            pass
     return (
         f"已安装「{skill.name}」{suffix}。",
         "Skill 已安装",
         True,
         None,
-        {"skill_id": skill.id, "name": skill.name, "subdir": subdir, "added": added},
+        {"skill_id": skill.id, "name": skill.name, "subdir": subdir, "added": added, "path": path},
     )

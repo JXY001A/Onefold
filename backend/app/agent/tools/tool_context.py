@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from ..context.citation_registry import CitationRegistry
 
 
-@dataclass(frozen=True)
+@dataclass
 class ToolScope:
     owner_key: str
     conversation_id: str | None = None
