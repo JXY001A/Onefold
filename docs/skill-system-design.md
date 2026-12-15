@@ -91,7 +91,7 @@ flowchart LR
 - `owner_key`：个人 Skill 的 owner；公共为空
 - `created_by`：发布者；公共为管理员
 - `visibility`：`personal / public`
-- `description`：注入 header，≤500 字
+- `description`：注入 header，≤800 字
 - `summary`：选择弹窗的一句话中文简介（展示≤25 字）；导入时可取 frontmatter 的 `short_description` / `summary` / `tagline`，缺省取 description 首句截断
 - `status`：`active / deleted`
 - `has_script`、`script_runtimes`、`unsupported_scripts`

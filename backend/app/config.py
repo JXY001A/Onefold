@@ -216,7 +216,7 @@ class Settings(BaseSettings):
     skills_import_max_mb: int = 20       # zip/tar 包上限
     skills_file_max_kb: int = 256        # 单 SKILL.md 上限
     skills_zip_files_max: int = 256      # zip/tar 条目上限
-    skills_description_chars: int = 500  # description 上限
+    skills_description_chars: int = 800  # description 上限
     skills_personal_max: int = 10        # 普通用户个人 Skill 安装上限
     skills_delta_max_items: int = 10     # 尾部 Skill 变更最多条数
     skills_delta_max_chars: int = 2000   # 尾部 Skill 变更字符预算

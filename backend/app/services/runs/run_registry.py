@@ -20,6 +20,12 @@ def unregister_run(run_id: str) -> None:
     _RUNNING.pop(run_id, None)
 
 
+def has_active_run(run_id: str) -> bool:
+    """该 run 是否仍在当前进程执行中。"""
+    task = _RUNNING.get(run_id)
+    return task is not None and not task.done()
+
+
 def request_cancel(run_id: str) -> bool:
     """取消注册中的 run，返回是否命中。
 

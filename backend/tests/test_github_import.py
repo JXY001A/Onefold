@@ -18,7 +18,8 @@ from app.models import Skill
 from app.services.skills import install_from_github
 from app.services.skills import github_import
 from app.services.skills.github_import import find_skill_dir, parse_github_url
-from app.services.skills.skill_import import import_tar_package
+from app.services.skills.skill_import import _metadata, import_tar_package
+from app.services.skills.skill_archive import SkillImportError
 from app.services.skills.skill_store import SkillStoreError
 from tests.conftest import cleanup_owner
 
@@ -36,6 +37,14 @@ def _tar(files: dict[str, str]) -> bytes:
 
 def _md(name: str) -> str:
     return f"---\nname: {name}\ndescription: 测试\n---\n# Test\n"
+
+
+def test_skill_description_allows_800_chars():
+    meta, _ = _metadata(f"---\nname: long-desc\ndescription: {'字' * 800}\n---\n# Test\n")
+    assert len(meta["description"]) == 800
+    with pytest.raises(SkillImportError) as exc:
+        _metadata(f"---\nname: long-desc\ndescription: {'字' * 801}\n---\n# Test\n")
+    assert "800" in str(exc.value)
 
 
 def test_parse_url_variants():

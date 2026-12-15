@@ -27,7 +27,7 @@ Experiment 是配置聚合根；EvalSuite 是场景聚合根。Run、Message、T
 |---|---|
 | `id` | UUID 字符串主键 |
 | `owner_key` | `user:<id>`，一期游客不能创建 |
-| `name` / `description` | 80 / 500 字以内 |
+| `name` / `description` | 80 / 800 字以内 |
 | `version` | 同一逻辑 Suite 从 1 递增 |
 | `status` | `draft` / `published` / `archived` |
 | `fingerprint` | 发布时对规范化场景计算 SHA-256 |

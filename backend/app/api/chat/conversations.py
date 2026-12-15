@@ -10,6 +10,7 @@ from app.db import SessionLocal
 from app.models import Conversation
 from app.services.history import (
     conversation_owned_by,
+    delete_conversation,
     list_conversations,
     load_conversation_messages,
 )
@@ -56,6 +57,23 @@ def conversation_messages(
         raise HTTPException(404, "会话不存在")
     limit = max(1, min(limit, 5000))
     return load_conversation_messages(conversation_id, limit=limit)
+
+@router.delete("/conversations/{conversation_id}")
+def conversation_delete(
+    conversation_id: str,
+    principal: Principal = Depends(current_principal),
+):
+    """删除会话及其消息、快照、附件、临时文档和工作区文件。"""
+    try:
+        deleted = delete_conversation(principal.owner_key, conversation_id)
+    except RuntimeError as exc:
+        if str(exc) == "running":
+            raise HTTPException(409, "会话正在运行中，请先停止当前轮次后再删除") from exc
+        raise
+    if not deleted:
+        raise HTTPException(404, "会话不存在")
+    return {"ok": True, "conversation_id": conversation_id}
+
 
 class SkillSelectionIn(BaseModel):
     skill_ids: list[str]

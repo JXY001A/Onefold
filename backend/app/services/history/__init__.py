@@ -25,6 +25,7 @@ from ..runs.conversation_store import (
     get_or_create_conversation,
     list_conversations,
 )
+from .conversation_delete import delete_conversation
 from .history_compaction import maybe_compact_history
 from .history_context import SUMMARY_KEEP, load_history
 from .history_summary import estimate_tokens
@@ -35,6 +36,7 @@ __all__ = [
     "SUMMARY_KEEP",
     "TITLE_MAX",
     "conversation_owned_by",
+    "delete_conversation",
     "create_run",
     "estimate_tokens",
     "finish_run",
