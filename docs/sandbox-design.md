@@ -372,7 +372,7 @@ python -m app.sandbox_runner
 3. 更新模型/Skill 能力提示（`GUARD_RULES`、`run_code`/`run_skill_script` description、`skill_store.render_header_items`、`docs/skill-system-design.md`）。
 4. 提交后 CI 会推送同 commit sha 的 `onefold-sandbox:<sha>` 与 `latest`，部署脚本按同 tag 自动使用。
 5. 若改动了安全参数或工具语义，补充 `backend/tests/test_sandbox_runner.py` / `test_sandbox_tools.py` 回归测试。
-6. 若需要临时回退到旧镜像，可在服务器 `.env` 显式设置 `SANDBOX_PYTHON_IMAGE=python:3.12-slim`（或指定旧的 ACR sandbox tag），部署脚本会尊重显式覆盖。
+6. 若需要临时回退到旧镜像，可通过 shell 环境变量显式传入 `SANDBOX_PYTHON_IMAGE`，或在服务器 `.env` 填写带仓库地址的镜像；`.env` 中残留的本地 tag（如 `onefold-sandbox:py312` / `python:3.12-slim`）会被忽略并自动使用 ACR 同 tag 的 sandbox 镜像。
 
 ## 9. 本地开发与排障
 

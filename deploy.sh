@@ -50,10 +50,17 @@ export ONEFOLD_IMAGE=${ONEFOLD_IMAGE:-$(grep -E '^ONEFOLD_IMAGE=' .env 2>/dev/nu
 # 沙箱子容器镜像不归 compose 管理：默认使用 ACR 中同 tag 的 onefold-sandbox
 RAW_SANDBOX_IMAGE_OVERRIDE=${SANDBOX_PYTHON_IMAGE:-}
 SANDBOX_IMAGE_OVERRIDE=${RAW_SANDBOX_IMAGE_OVERRIDE:-$(env_value SANDBOX_PYTHON_IMAGE)}
-# 兼容旧模板：.env 里残留的 python:3.12-slim 视为未覆盖，升级到统一 sandbox 镜像
-if [ "${SANDBOX_IMAGE_OVERRIDE:-}" = "python:3.12-slim" ] && [ -z "${RAW_SANDBOX_IMAGE_OVERRIDE:-}" ]; then
-  echo "==> ignore legacy SANDBOX_PYTHON_IMAGE=python:3.12-slim; use onefold-sandbox"
-  SANDBOX_IMAGE_OVERRIDE=""
+# 兼容旧模板：.env 里残留的本地镜像名（如 python:3.12-slim / onefold-sandbox:py312）
+# 不含仓库地址，无法在生产拉取，视为未覆盖并自动使用 ACR 同 tag 的 onefold-sandbox；
+# 只有通过 shell 环境变量显式传入，或填写完整镜像仓库地址时才视为自定义覆盖。
+if [ -n "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -z "${RAW_SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then
+  case "$SANDBOX_IMAGE_OVERRIDE" in
+    */*) ;;
+    *)
+      echo "==> ignore local SANDBOX_PYTHON_IMAGE=${SANDBOX_IMAGE_OVERRIDE}; use onefold-sandbox"
+      SANDBOX_IMAGE_OVERRIDE=""
+      ;;
+  esac
 fi
 if [ -n "${SANDBOX_IMAGE_OVERRIDE:-}" ]; then
   export SANDBOX_PYTHON_IMAGE="$SANDBOX_IMAGE_OVERRIDE"
