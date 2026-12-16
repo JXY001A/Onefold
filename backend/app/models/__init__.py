@@ -15,6 +15,21 @@ from .context import ContextSnapshot
 from .common import Base, as_utc, now
 from .document import Artifact, Attachment, Chunk, Document, DocumentJob, KnowledgeBase, Skill
 from .inbox import InboxMessage
+from .knowledge import (
+    ConversationKnowledgeRef,
+    KnowledgeAction,
+    KnowledgeBundle,
+    KnowledgeBundleFile,
+    KnowledgeCategory,
+    KnowledgeCollection,
+    KnowledgeCollectionPage,
+    KnowledgeImportBatch,
+    KnowledgePage,
+    KnowledgePageSource,
+    KnowledgePageTag,
+    KnowledgePageVersion,
+    KnowledgeTag,
+)
 from .memory import MemoryEvent, MemoryItem, MemoryJob, MemorySetting, MemoryUpdate
 from .trace import Trace
 
@@ -26,13 +41,26 @@ __all__ = [
     "Chunk",
     "ContextSnapshot",
     "Conversation",
+    "ConversationKnowledgeRef",
     "ConversationSkill",
     "ConversationSkillChange",
     "ConversationSummary",
     "Document",
     "DocumentJob",
     "EmailCode",
+    "KnowledgeAction",
     "KnowledgeBase",
+    "KnowledgeBundle",
+    "KnowledgeBundleFile",
+    "KnowledgeCategory",
+    "KnowledgeCollection",
+    "KnowledgeCollectionPage",
+    "KnowledgeImportBatch",
+    "KnowledgePage",
+    "KnowledgePageSource",
+    "KnowledgePageTag",
+    "KnowledgePageVersion",
+    "KnowledgeTag",
     "GuestSession",
     "MemoryEvent",
     "MemoryItem",

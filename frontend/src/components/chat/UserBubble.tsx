@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import type { FileRef } from "../../lib/files";
 import MessageFileCard from "./MessageFileCard";
 import Button from "../ui/button";
@@ -10,10 +11,11 @@ const COLLAPSED_MAX_HEIGHT = 162;
 type Props = {
   content: string;
   files?: FileRef[];
+  knowledge?: { page_id: string; title: string }[];
 };
 
 /** 用户提问气泡：主题淡色胶囊；超长内容默认折叠，可包含交互式文件组件。 */
-export default function UserBubble({ content, files = [] }: Props) {
+export default function UserBubble({ content, files = [], knowledge = [] }: Props) {
   const textRef = useRef<HTMLParagraphElement>(null);
   const textId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -50,6 +52,20 @@ export default function UserBubble({ content, files = [] }: Props) {
             // 底部渐隐：用气泡底色向上过渡，暗示仍有未展示内容
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-gutter-xl bg-gradient-to-t from-light-primary-container to-transparent dark:from-dark-primary-container" />
           )}
+        </div>
+      )}
+      {knowledge.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {knowledge.map((item) => (
+            <Link
+              key={item.page_id}
+              to={`/knowledge/pages/${item.page_id}`}
+              className="inline-flex max-w-[240px] items-center gap-1 rounded-sm bg-light-primary/15 px-1.5 py-0.5 font-label text-label-xs text-light-on-primary-container hover:underline dark:bg-dark-primary/20 dark:text-dark-on-primary-container"
+            >
+              <Icon name="auto_stories" size={12} />
+              <span className="truncate">{item.title}</span>
+            </Link>
+          ))}
         </div>
       )}
       {files.length > 0 && (

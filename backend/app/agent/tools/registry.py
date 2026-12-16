@@ -14,7 +14,7 @@ from typing import Awaitable, Callable
 from app.config import settings
 from app.services import tools as web
 from app.services.infra.tool_audit import save_tool_call
-from .tool_context import ToolContext, ToolResult, ToolScope
+from .tool_context import ToolContext, ToolResult, ToolScope, json_safe
 from .todo_tool import TODO_SPEC
 from .attachment_tool import (
     ANALYZE_IMAGE,
@@ -37,6 +37,22 @@ from .filesystem_tool import (
 )
 from .history_tool import HISTORY_SPEC, HISTORY_TOOL, run_read_history
 from .knowledge_tool import KNOWLEDGE_SPEC, KNOWLEDGE_TOOL, run_search_knowledge
+from .knowledge_page_tool import (
+    LIST_KNOWLEDGE_PAGES,
+    READ_KNOWLEDGE_PAGE,
+    SAVE_KNOWLEDGE_PAGE_DRAFT,
+    SPECS as KNOWLEDGE_PAGE_SPECS,
+    UPDATE_KNOWLEDGE_PAGE_META,
+    run_list_knowledge_pages,
+    run_read_knowledge_page,
+    run_save_knowledge_page_draft,
+    run_update_knowledge_page_meta,
+)
+from .knowledge_taxonomy_tool import (
+    MANAGE_KNOWLEDGE_TAXONOMY,
+    SPECS as KNOWLEDGE_TAXONOMY_SPECS,
+    run_manage_knowledge_taxonomy,
+)
 from .memory_tool import MEMORY_SPEC, MEMORY_TOOL, run_search_memory
 from .skill_install_tool import (
     INSTALL_SKILL,
@@ -214,6 +230,36 @@ TOOL_DESCRIPTORS: tuple[ToolDescriptor, ...] = (
         target=_target_from("query"),
     ),
     ToolDescriptor(
+        name=LIST_KNOWLEDGE_PAGES, spec=KNOWLEDGE_PAGE_SPECS[0],
+        runner=_scope_runner("run_list_knowledge_pages"),
+        label="列出知识页", kind="knowledge_page_search", group="knowledge_pages",
+        target=_target_from("query", "category_id", "tag"),
+    ),
+    ToolDescriptor(
+        name=READ_KNOWLEDGE_PAGE, spec=KNOWLEDGE_PAGE_SPECS[1],
+        runner=_scope_runner("run_read_knowledge_page"),
+        label="读取知识页", kind="knowledge_page_read", group="knowledge_pages",
+        target=_target_from("page_id", "title"),
+    ),
+    ToolDescriptor(
+        name=SAVE_KNOWLEDGE_PAGE_DRAFT, spec=KNOWLEDGE_PAGE_SPECS[2],
+        runner=_scope_runner("run_save_knowledge_page_draft"),
+        label="保存知识页草稿", kind="knowledge_page_draft", group="knowledge_pages",
+        target=_target_from("title", "page_id"),
+    ),
+    ToolDescriptor(
+        name=UPDATE_KNOWLEDGE_PAGE_META, spec=KNOWLEDGE_PAGE_SPECS[3],
+        runner=_scope_runner("run_update_knowledge_page_meta"),
+        label="更新知识页信息", kind="knowledge_page_meta_updated", group="knowledge_pages",
+        target=_target_from("page_id", "title"),
+    ),
+    ToolDescriptor(
+        name=MANAGE_KNOWLEDGE_TAXONOMY, spec=KNOWLEDGE_TAXONOMY_SPECS[0],
+        runner=_scope_runner("run_manage_knowledge_taxonomy"),
+        label="管理知识库结构", kind="knowledge_taxonomy", group="knowledge_pages",
+        target=_target_from("action", "name", "category_id", "page_id"),
+    ),
+    ToolDescriptor(
         name=HISTORY_TOOL, spec=HISTORY_SPEC, runner=_scope_runner("run_read_history"),
         label="回查历史", kind="history", group="history",
         target=_target_history,
@@ -308,6 +354,8 @@ def specs_for(
             include = files
         elif item.group == "write":
             include = files and not guest
+        elif item.group == "knowledge_pages":
+            include = not guest
         elif item.group == "attachments":
             include = files and not guest
         elif item.group == "code":
@@ -348,7 +396,7 @@ async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> T
         text = f"{name} 执行失败：{error}。可以换个方式再试，或直接告知用户。"
         summary = error
 
-    base = dict(data) if isinstance(data, dict) else {}
+    base = json_safe(dict(data)) if isinstance(data, dict) else {}
     display = (
         descriptor.display(args, base)
         if descriptor is not None

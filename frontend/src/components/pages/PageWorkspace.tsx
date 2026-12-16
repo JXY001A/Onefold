@@ -5,7 +5,7 @@ type Props = {
   children: ReactNode;
   /** 右侧详情检查器；无数据时可不传，主内容占满 */
   aside?: ReactNode;
-  width?: "default" | "wide";
+  width?: "default" | "wide" | "full";
 };
 
 /**
@@ -13,7 +13,7 @@ type Props = {
  * 名称暂按 2.0 规格实现，窄屏为纵向堆叠，不使用浮层。
  */
 export default function PageWorkspace({ children, aside, width = "default" }: Props) {
-  const max = width === "wide" ? "max-w-[1100px]" : "max-w-[820px]";
+  const max = width === "full" ? "max-w-[1560px]" : width === "wide" ? "max-w-[1100px]" : "max-w-[820px]";
   return (
     <div className="flex min-w-0 flex-col lg:h-full lg:flex-row lg:overflow-hidden">
       <div className="min-w-0 flex-1 lg:overflow-y-auto">

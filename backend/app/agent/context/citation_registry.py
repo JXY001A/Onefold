@@ -18,12 +18,21 @@ class CitationRegistry:
             "id": cid,
             "chunk_id": chunk.chunk_id,
             "document_id": chunk.document_id,
-            "kind": "document",
+            "kind": "knowledge_page" if chunk.page_id else "document",
             "filename": chunk.filename,
             "page": chunk.page,
             "heading_path": chunk.heading_path,
             "scope": chunk.scope,
             "text": chunk.text,
+            "page_id": chunk.page_id,
+            "version_id": chunk.version_id,
+            "section_anchor": chunk.section_anchor,
+            "url": (
+                f"/knowledge/pages/{chunk.page_id}?version={chunk.version_id or ''}"
+                + (f"#{chunk.section_anchor}" if chunk.section_anchor else "")
+                if chunk.page_id
+                else ""
+            ),
         }
         if chunk.chunk_id:
             self._by_chunk[chunk.chunk_id] = cid

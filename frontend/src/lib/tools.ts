@@ -24,7 +24,16 @@ export type ToolDisplay = {
 
 /** 工具的结构化结果（后端 tool_calls.data_json / SSE detail） */
 export type ToolData = {
-  kind?: "search" | "fetch" | "plan";
+  kind?:
+    | "search"
+    | "fetch"
+    | "plan"
+    | "knowledge_page_search"
+    | "knowledge_page_read"
+    | "knowledge_page_draft"
+    | "knowledge_page_meta_updated"
+    | "knowledge_taxonomy"
+    | "knowledge_confirmation";
   source?: string;
   query?: string;
   url?: string;
@@ -42,6 +51,21 @@ export type ToolData = {
   plan?: RunPlan;
   artifacts?: FileRef[];
   files?: FileRef[];
+  page_id?: string;
+  version_id?: string;
+  version_no?: number;
+  version_status?: string;
+  action?: "create" | "update" | string;
+  change_summary?: string;
+  preview_url?: string;
+  summary?: string;
+  action_id?: string;
+  action_type?: string;
+  details?: string[];
+  status?: string;
+  result?: Record<string, unknown>;
+  error?: string | null;
+  confirm_label?: string;
   display?: ToolDisplay;
 };
 
@@ -59,6 +83,11 @@ export const TOOL_LABEL: Record<string, string> = {
   run_code: "执行代码",
   run_skill_script: "执行技能脚本",
   install_github_skill: "安装 Skill",
+  list_knowledge_pages: "列出知识页",
+  read_knowledge_page: "读取知识页",
+  save_knowledge_page_draft: "保存知识页草稿",
+  update_knowledge_page_meta: "更新知识页信息",
+  manage_knowledge_taxonomy: "管理知识库结构",
   todo_write: "更新计划",
 };
 
@@ -76,6 +105,11 @@ const NAME_KIND: Record<string, string> = {
   run_code: "code",
   run_skill_script: "skill_script",
   install_github_skill: "skill_install",
+  list_knowledge_pages: "knowledge_page_search",
+  read_knowledge_page: "knowledge_page_read",
+  save_knowledge_page_draft: "knowledge_page_draft",
+  update_knowledge_page_meta: "knowledge_page_meta_updated",
+  manage_knowledge_taxonomy: "knowledge_taxonomy",
   todo_write: "plan",
 };
 
@@ -93,6 +127,10 @@ export function toolKind(name: string, data?: ToolData): string {
       : "web_search";
   }
   if (data?.kind === "plan" || name === "todo_write") return "plan";
+  if (data?.kind === "knowledge_page_draft") return "knowledge_page_draft";
+  if (data?.kind === "knowledge_confirmation") return "knowledge_confirmation";
+  if (data?.kind === "knowledge_page_meta_updated") return "knowledge_page_meta_updated";
+  if (data?.kind === "knowledge_taxonomy") return "knowledge_taxonomy";
   return NAME_KIND[name] ?? name;
 }
 

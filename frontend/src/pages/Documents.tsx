@@ -53,8 +53,8 @@ export default function Documents() {
     <PageWorkspace aside={<DocInspector doc={selected} />}>
       <div className="flex flex-col gap-gutter-lg">
         <PageHeader
-          title="知识库"
-          desc="公共知识库默认只读（管理员发布）；个人文档支持上传后自动解析与向量化。"
+          title="资料文档"
+          desc="上传 PDF / Markdown / DOCX / TXT 作为 RAG 资料文档；公共资料默认只读（管理员发布），个人文档支持自动解析与向量化。"
           actions={canUpload ? <UploadButton onFile={onFile} disabled={busy} primary /> : undefined}
         />
 

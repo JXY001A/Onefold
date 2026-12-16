@@ -19,9 +19,12 @@ export type ToolRun = {
 
 export type Citation = {
   id: string;
-  kind: "document" | "web" | "memory";
+  kind: "document" | "web" | "memory" | "knowledge_page";
   document_id?: string;
   chunk_id?: string;
+  page_id?: string | null;
+  version_id?: string | null;
+  section_anchor?: string | null;
   filename?: string;
   page?: number | null;
   heading_path?: string;
@@ -40,6 +43,8 @@ export type ChatMessage = {
   parts?: MessagePart[];
   tools?: ToolRun[]; // 本轮的工具痕迹（仅界面上用，不下发给模型）
   citations?: Citation[]; // 最终回答的引用快照
+  /** 本轮 @ 引用的个人知识页（仅界面展示，历史回放可缺省） */
+  knowledge?: { page_id: string; title: string }[];
   /** 所属运行 ID 与轮次号：供轮次锚点和时间线联动定位 */
   runId?: string;
   turnNo?: number;

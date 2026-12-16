@@ -2,10 +2,10 @@ import type { RunActivity as RunActivityState } from "../../lib/activity";
 import type { PendingAttachment } from "../../lib/attachments";
 import { MAX_MESSAGE_CHARS } from "../../lib/chat";
 import { attachmentProgress, composerPlaceholder, composerSendTitle } from "../../lib/composerState";
+import type { KnowledgeCategory, KnowledgePageSummary } from "../../lib/knowledge";
 import type { Skill } from "../../lib/skills";
 import { useChatComposer } from "../../hooks/useChatComposer";
-import SkillMentionMenu from "../skills/SkillMentionMenu";
-import SkillSlots from "../skills/SkillSlots";
+import KnowledgeMentionMenu from "../knowledge/KnowledgeMentionMenu";
 import { Textarea } from "../ui/form";
 import ComposerContextArea from "./ComposerContextArea";
 import ComposerHint from "./ComposerHint";
@@ -28,6 +28,11 @@ type Props = {
   onRemoveAttachment: (localId: string) => void;
   activity?: RunActivityState | null;
   canAttach: boolean;
+  knowledgePages?: KnowledgePageSummary[];
+  knowledgeCategories?: KnowledgeCategory[];
+  selectedKnowledge?: KnowledgePageSummary[];
+  onPickKnowledge?: (page: KnowledgePageSummary) => void;
+  onRemoveKnowledge?: (pageId: string) => void;
 };
 
 /** 研究输入区：上下文区 + 正文 + 工具栏 + 提示行；支持附件拖拽/粘贴、@ Skill 与统一运行状态。 */
@@ -48,12 +53,17 @@ export default function ChatInput({
   onRemoveAttachment,
   activity = null,
   canAttach,
+  knowledgePages = [],
+  knowledgeCategories = [],
+  selectedKnowledge = [],
+  onPickKnowledge,
+  onRemoveKnowledge,
 }: Props) {
   const inline = variant !== "main";
   const width = variant === "focus" ? "max-w-[820px]" : variant === "expanded" ? "max-w-[740px]" : "max-w-[800px]";
   const locked = running || disabled;
   const { uploadingCount, failedCount, readyCount, blocked } = attachmentProgress(attachments);
-  const canSend = !locked && !blocked && (Boolean(value.trim()) || readyCount > 0);
+  const canSend = !locked && !blocked && (Boolean(value.trim()) || readyCount > 0 || selectedKnowledge.length > 0);
   const sendTitle = composerSendTitle(locked, failedCount, uploadingCount, canSend);
 
   const composer = useChatComposer({
@@ -67,6 +77,10 @@ export default function ChatInput({
     locked,
     canAttach,
     maxChars: MAX_MESSAGE_CHARS,
+    knowledgePages,
+    knowledgeCategories,
+    selectedKnowledgeIds: selectedKnowledge.map((page) => page.id),
+    onPickKnowledge,
   });
 
   const placeholder = composerPlaceholder(locked, running, disabledReason);
@@ -92,6 +106,8 @@ export default function ChatInput({
             skills={skills}
             selectedSkillIds={selectedSkillIds}
             onToggleSkill={onToggleSkill}
+            knowledge={selectedKnowledge}
+            onRemoveKnowledge={onRemoveKnowledge ?? (() => undefined)}
             attachments={attachments}
             onRemoveAttachment={onRemoveAttachment}
             dragging={composer.dragging}
@@ -113,12 +129,13 @@ export default function ChatInput({
           />
 
           {composer.mention && (
-            <SkillMentionMenu
-              skills={composer.candidates}
-              selectedIds={selectedSkillIds}
+            <KnowledgeMentionMenu
+              rows={composer.rows}
+              selectedSkillIds={selectedSkillIds}
+              selectedKnowledgeIds={selectedKnowledge.map((page) => page.id)}
               query={composer.mention.query}
               activeIndex={composer.mentionIndex}
-              onPick={composer.pickMention}
+              onPick={composer.pickRow}
             />
           )}
 
@@ -134,6 +151,7 @@ export default function ChatInput({
             selectedSkillIds={selectedSkillIds}
             onToggleSkill={onToggleSkill}
             onAddFiles={onAddFiles}
+            onOpenKnowledge={composer.openMention}
             onSend={() => {
               composer.closeMention();
               onSend();

@@ -54,6 +54,8 @@ class Document(Base):
         # 游客日限：按 owner / 来源 IP + 创建时间计数
         Index("ix_documents_owner_created", "owner_key", "created_at"),
         Index("ix_documents_source_created", "source_ip", "created_at"),
+        # 知识页发布后作为内部 RAG 来源：按页面/版本反查影子文档
+        Index("ix_documents_source_page", "source_page_id", "source_version_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -77,6 +79,13 @@ class Document(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     # 上传来源 IP：游客日限兜底，不作为归属依据
     source_ip: Mapped[str | None] = mapped_column(String(64))
+    # RAG 来源类型：upload（用户上传）/ knowledge_page（知识页派生影子文档）
+    source_kind: Mapped[str] = mapped_column(
+        String(32), default="upload", server_default=sql_text("'upload'")
+    )
+    source_page_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    source_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    index_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class Chunk(Base):
@@ -88,6 +97,7 @@ class Chunk(Base):
         Index("ix_chunks_document_index", "document_id", "chunk_index"),
         # 同一文档内相同内容只存一次，避免重复上传产生重复召回
         Index("uq_chunks_document_hash", "document_id", "kind", "content_hash", unique=True),
+        Index("ix_chunks_page_version", "page_id", "version_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -108,6 +118,10 @@ class Chunk(Base):
     embedding: Mapped[list[float] | None] = mapped_column(HALFVEC(1024))
     embed_model: Mapped[str | None] = mapped_column(String(64))
     embed_status: Mapped[str] = mapped_column(String(16), default="pending")
+    # 知识页版本的 chunk 定位（普通上传文档为 NULL）
+    page_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    section_anchor: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

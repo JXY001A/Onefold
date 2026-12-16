@@ -24,6 +24,9 @@ class Candidate:
     kb_id: str
     scope: str
     score: float = 0.0
+    page_id: str | None = None
+    version_id: str | None = None
+    section_anchor: str | None = None
 
 
 def scope_filter(owner_key: str, conversation_id: str | None):
@@ -49,13 +52,17 @@ def lexical_candidates(
     limit: int,
     document_ids: list[str] | None = None,
     kb_ids: list[str] | None = None,
+    source_kind: str | None = None,
+    any_terms: bool = False,
+    query_tokens: list[str] | None = None,
 ) -> list[Candidate]:
     """tsvector 召回 child；中文由 jieba 分词后写入 search_text。"""
-    # 分词
-    terms = tokenize(query)
+    # 分词：调用方可传入已过滤停用词的词项
+    terms = query_tokens if query_tokens is not None else tokenize(query)
     if not terms:
         return []
-    ts_query = " ".join(terms)
+    # 默认 AND（聊天 RAG 精确召回）；搜索框使用 any_terms 做 OR 召回，再由 rerank/过滤挑高置信度结果
+    ts_query = " or ".join(terms) if any_terms else " ".join(terms)
     # 文本入库时已由 jieba 切好（空格分隔）；用 simple 配置：只切词、转小写，
     # 不做词干化与停用词过滤，检索词原样匹配；且必须与下方 tsquery 配置一致才能算 rank。
     
@@ -76,6 +83,8 @@ def lexical_candidates(
         filters.append(Document.id.in_(document_ids))
     if kb_ids:
         filters.append(KnowledgeBase.id.in_(kb_ids))
+    if source_kind:
+        filters.append(Document.source_kind == source_kind)
 
     stmt = (
         select(
@@ -86,6 +95,9 @@ def lexical_candidates(
             Chunk.page,
             Chunk.heading_path,
             Document.filename,
+            Chunk.page_id,
+            Chunk.version_id,
+            Chunk.section_anchor,
             # doc_kind: 文档类型
             Document.kind.label("doc_kind"),
             # kb_kind: 知识库类型
@@ -117,6 +129,9 @@ def lexical_candidates(
                 "temp" if row.doc_kind == "temp" else "personal"
             ),
             score=float(row.rank or 0),
+            page_id=row.page_id,
+            version_id=row.version_id,
+            section_anchor=row.section_anchor,
         )
         for row in db.execute(stmt)
     ]
@@ -131,6 +146,7 @@ def vector_candidates(
     max_distance: float | None = None,
     document_ids: list[str] | None = None,
     kb_ids: list[str] | None = None,
+    source_kind: str | None = None,
 ) -> list[Candidate]:
     """pgvector 余弦距离召回 child；超过 max_distance 的明显不相关块直接丢弃。"""
 
@@ -147,6 +163,8 @@ def vector_candidates(
         filters.append(Document.id.in_(document_ids))
     if kb_ids:
         filters.append(KnowledgeBase.id.in_(kb_ids))
+    if source_kind:
+        filters.append(Document.source_kind == source_kind)
     if max_distance is not None:
         filters.append(distance <= max_distance)
     stmt = (
@@ -158,6 +176,9 @@ def vector_candidates(
             Chunk.page,
             Chunk.heading_path,
             Document.filename,
+            Chunk.page_id,
+            Chunk.version_id,
+            Chunk.section_anchor,
             Document.kind.label("doc_kind"),
             KnowledgeBase.id.label("kb_id"),
             KnowledgeBase.kind.label("kb_kind"),
@@ -183,6 +204,9 @@ def vector_candidates(
                 "temp" if row.doc_kind == "temp" else "personal"
             ),
             score=max(0.0, 1.0 - float(row.distance or 1.0)),
+            page_id=row.page_id,
+            version_id=row.version_id,
+            section_anchor=row.section_anchor,
         )
         for row in db.execute(stmt)
     ]

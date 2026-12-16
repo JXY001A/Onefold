@@ -3,7 +3,6 @@ import AttachFileButton from "./AttachFileButton";
 import SkillPickerMenu from "../skills/SkillPickerMenu";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
-import Soon from "../ui/Soon";
 
 type Props = {
   locked: boolean;
@@ -17,6 +16,7 @@ type Props = {
   selectedSkillIds: string[];
   onToggleSkill: (skill: Skill) => void;
   onAddFiles: (files: File[]) => void;
+  onOpenKnowledge: () => void;
   onSend: () => void;
   onStop: () => void;
 };
@@ -37,6 +37,7 @@ export default function ComposerToolbar({
   selectedSkillIds,
   onToggleSkill,
   onAddFiles,
+  onOpenKnowledge,
   onSend,
   onStop,
 }: Props) {
@@ -50,12 +51,17 @@ export default function ComposerToolbar({
           onToggle={onToggleSkill}
           disabled={locked}
         />
-        <Soon tip="知识库引用随后开放" className="px-1">
-          <span className={GHOST_ACTION}>
-            <Icon name="alternate_email" size={15} />
-            知识库
-          </span>
-        </Soon>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onOpenKnowledge}
+          disabled={locked}
+          className={`!h-auto !px-1 !py-1 ${GHOST_ACTION}`}
+          title="@ 引用个人知识页"
+        >
+          <Icon name="alternate_email" size={15} />
+          知识页
+        </Button>
       </div>
 
       <div className="flex shrink-0 items-center gap-gutter-sm">
