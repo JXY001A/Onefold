@@ -1,4 +1,4 @@
-"""附件解析：文本/文档复用解析器，图片走本地 RapidOCR，低置信度再走视觉模型。"""
+"""附件解析：文本/文档复用解析器，图片走本地 RapidOCR，低置信度 DeepSeek OCR 兜底，必要时走视觉模型。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,11 @@ from pathlib import Path
 from ...config import settings
 from ...rag.parse import UnsupportedDocument, parse_document
 from ..files.refs import preview_kind
+from .deepseek_ocr import (
+    DeepSeekOcrError,
+    deepseek_ocr_enabled,
+    recognize_with_deepseek_ocr,
+)
 
 logger = logging.getLogger("onefold.attachments")
 
@@ -168,6 +173,32 @@ def analyze_with_vision(path: Path, question: str | None = None) -> str:
     raise AttachmentParseError("视觉模型未返回正文（可能达到输出上限）")
 
 
+def _try_deepseek_ocr(
+    path: Path, filename: str, mime: str | None, meta: dict
+) -> str | None:
+    """本地 OCR 有文字但置信度低时，尝试 DeepSeek OCR 兜底；失败返回 None 继续后续链路。"""
+    if not deepseek_ocr_enabled():
+        return None
+    started = time.monotonic()
+    try:
+        result = recognize_with_deepseek_ocr(path, filename=filename, mime=mime)
+    except DeepSeekOcrError as exc:
+        meta["deepseek_ocr_ms"] = int((time.monotonic() - started) * 1000)
+        meta["deepseek_ocr_error"] = str(exc)[:300]
+        logger.warning("deepseek OCR failed for %s: %s", filename, exc)
+        return None
+    text = str(result.get("text") or "").strip()
+    meta["deepseek_ocr_ms"] = int(result.get("duration_ms") or (time.monotonic() - started) * 1000)
+    meta["deepseek_ocr_pages"] = result.get("page_count")
+    if result.get("usage"):
+        meta["deepseek_ocr_usage"] = result["usage"]
+    if not text:
+        meta["deepseek_ocr_error"] = "未识别到文字"
+        return None
+    meta["deepseek_ocr_used"] = True
+    return text
+
+
 def _document_text(path: Path, filename: str) -> str:
     blocks = parse_document(str(path), filename)
     lines: list[str] = []
@@ -205,7 +236,19 @@ def parse_attachment_file(path: Path, filename: str, mime: str | None = None) ->
             meta["ocr_ms"] = ocr_ms
         if ocr_error:
             meta["ocr_error"] = ocr_error[:300]
-        need_vision = (not ocr_text.strip()) or (confidence < settings.ocr_min_confidence)
+        local_text = ocr_text.strip()
+        meta["local_ocr_text_chars"] = len(local_text)
+        # 本地 OCR 返回 0 个文本块时直接走视觉模型，避免无文字图片调用 DeepSeek OCR 产生幻觉
+        if local_text and confidence < settings.ocr_min_confidence:
+            deepseek_text = _try_deepseek_ocr(path, filename, mime, meta)
+            if deepseek_text:
+                return {
+                    "parse_source": "deepseek_ocr",
+                    "extracted_text": deepseek_text,
+                    "vision_summary": None,
+                    "meta_json": meta,
+                }
+        need_vision = (not local_text) or (confidence < settings.ocr_min_confidence)
         if need_vision and vision_enabled():
             vision_started = time.monotonic()
             try:
@@ -215,7 +258,7 @@ def parse_attachment_file(path: Path, filename: str, mime: str | None = None) ->
                 meta["vision_ms"] = int((time.monotonic() - vision_started) * 1000)
                 return {
                     "parse_source": "qwen_vision",
-                    "extracted_text": ocr_text.strip() or summary,
+                    "extracted_text": local_text or summary,
                     "vision_summary": summary,
                     "meta_json": meta,
                 }
@@ -223,10 +266,10 @@ def parse_attachment_file(path: Path, filename: str, mime: str | None = None) ->
                 meta["vision_ms"] = int((time.monotonic() - vision_started) * 1000)
                 meta["vision_error"] = str(exc)[:300]
                 logger.warning("vision analyze failed: %s", exc)
-        if ocr_text.strip():
+        if local_text:
             return {
                 "parse_source": "rapidocr",
-                "extracted_text": ocr_text,
+                "extracted_text": local_text,
                 "vision_summary": None,
                 "meta_json": meta,
             }
@@ -258,7 +301,7 @@ def parse_attachment_file(path: Path, filename: str, mime: str | None = None) ->
 
 
 def analyze_image_for_tool(path: Path, question: str | None = None) -> str:
-    """模型工具 analyze_image：优先复用本地 OCR，精确问题走视觉模型。"""
+    """模型工具 analyze_image：本地 OCR 优先，低置信度 DeepSeek OCR 兜底，精确问题走视觉模型。"""
     ocr_text, confidence, blocks = "", 0.0, []
     if settings.ocr_enabled:
         try:
@@ -266,7 +309,12 @@ def analyze_image_for_tool(path: Path, question: str | None = None) -> str:
             ocr_text, confidence, blocks = ocr["text"], ocr["confidence"], ocr["blocks"]
         except Exception as exc:  # noqa: BLE001
             logger.warning("local OCR failed during analyze_image: %s", exc)
-    # 有明确问题或 OCR 置信度低时，优先视觉模型；否则本地 OCR 足够
+    # 有明确问题直接走视觉模型；无问题时本地低置信度文本先尝试 DeepSeek OCR 兜底
+    if not question and ocr_text.strip() and confidence < settings.ocr_min_confidence:
+        deepseek_text = _try_deepseek_ocr(path, path.name, None, {})
+        if deepseek_text:
+            return deepseek_text
+    # 本地无文字、低置信度兜底失败或存在具体问题时，按需走视觉模型
     if question or not ocr_text.strip() or confidence < settings.ocr_min_confidence:
         if vision_enabled():
             return analyze_with_vision(path, question)
@@ -274,4 +322,5 @@ def analyze_image_for_tool(path: Path, question: str | None = None) -> str:
         return ocr_text
     if vision_enabled():
         return analyze_with_vision(path, question)
+    raise AttachmentParseError("图片解析失败：本地 OCR 未识别到文字，且视觉模型不可用")
     raise AttachmentParseError("图片解析失败：本地 OCR 未识别到文字，且视觉模型不可用")

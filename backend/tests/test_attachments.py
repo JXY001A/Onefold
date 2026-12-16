@@ -406,6 +406,7 @@ def test_parse_image_falls_back_to_vision_on_low_confidence(monkeypatch):
     tmp.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", (40, 20), "white").save(tmp)
     monkeypatch.setattr(settings, "ocr_enabled", True)
+    monkeypatch.setattr(settings, "deepseek_ocr_enabled", False)
     monkeypatch.setattr(settings, "vision_enabled", True)
     monkeypatch.setattr(settings, "vision_api_key", "test-key")
     monkeypatch.setattr(settings, "ocr_min_confidence", 0.82)
@@ -429,6 +430,179 @@ def test_parse_image_falls_back_to_vision_on_low_confidence(monkeypatch):
     result = analyzer.parse_attachment_file(tmp, "sample.png", "image/png")
     assert result["parse_source"] == "rapidocr"
     assert result["extracted_text"] == "清晰文字"
+
+
+def test_parse_image_uses_deepseek_ocr_fallback_on_low_confidence(monkeypatch):
+    from PIL import Image
+
+    from app.services.attachments import analyzer
+
+    tmp = Path(settings.data_dir) / "ds-fallback.png"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (40, 20), "white").save(tmp)
+    monkeypatch.setattr(settings, "ocr_enabled", True)
+    monkeypatch.setattr(settings, "ocr_min_confidence", 0.82)
+    monkeypatch.setattr(
+        analyzer, "_local_ocr", lambda _path: {"text": "模糊", "confidence": 0.4, "blocks": []}
+    )
+    monkeypatch.setattr(analyzer, "deepseek_ocr_enabled", lambda: True)
+    monkeypatch.setattr(
+        analyzer,
+        "recognize_with_deepseek_ocr",
+        lambda *_a, **_k: {
+            "text": "清晰文字",
+            "page_count": 1,
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+            "duration_ms": 123,
+        },
+    )
+
+    def fail_vision(*_a, **_k):
+        raise AssertionError("DeepSeek OCR 成功后不应再调用视觉模型")
+
+    monkeypatch.setattr(analyzer, "analyze_with_vision", fail_vision)
+    result = analyzer.parse_attachment_file(tmp, "ds-fallback.png", "image/png")
+    assert result["parse_source"] == "deepseek_ocr"
+    assert result["extracted_text"] == "清晰文字"
+    assert result["vision_summary"] is None
+    meta = result["meta_json"]
+    assert meta["deepseek_ocr_used"] is True
+    assert meta["deepseek_ocr_ms"] == 123
+    assert meta["deepseek_ocr_pages"] == 1
+    assert meta["deepseek_ocr_usage"]["input_tokens"] == 10
+
+
+def test_parse_image_skips_deepseek_ocr_when_local_has_no_text(monkeypatch):
+    from PIL import Image
+
+    from app.services.attachments import analyzer
+
+    tmp = Path(settings.data_dir) / "sprite.png"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (40, 20), "white").save(tmp)
+    monkeypatch.setattr(settings, "ocr_enabled", True)
+    monkeypatch.setattr(settings, "vision_enabled", True)
+    monkeypatch.setattr(settings, "vision_api_key", "test-key")
+    monkeypatch.setattr(
+        analyzer, "_local_ocr", lambda _path: {"text": "", "confidence": 0.0, "blocks": []}
+    )
+    monkeypatch.setattr(analyzer, "deepseek_ocr_enabled", lambda: True)
+
+    def fail_deepseek(*_a, **_k):
+        raise AssertionError("本地无文字时不应调用 DeepSeek OCR")
+
+    monkeypatch.setattr(analyzer, "recognize_with_deepseek_ocr", fail_deepseek)
+    monkeypatch.setattr(analyzer, "analyze_with_vision", lambda _path, _q=None: "视觉摘要")
+    result = analyzer.parse_attachment_file(tmp, "sprite.png", "image/png")
+    assert result["parse_source"] == "qwen_vision"
+    assert result["vision_summary"] == "视觉摘要"
+    assert "deepseek_ocr_error" not in result["meta_json"]
+
+
+def test_deepseek_ocr_failure_falls_back_to_vision(monkeypatch):
+    from PIL import Image
+
+    from app.services.attachments import analyzer
+
+    tmp = Path(settings.data_dir) / "ds-fail.png"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (40, 20), "white").save(tmp)
+    monkeypatch.setattr(settings, "ocr_enabled", True)
+    monkeypatch.setattr(settings, "vision_enabled", True)
+    monkeypatch.setattr(settings, "vision_api_key", "test-key")
+    monkeypatch.setattr(settings, "ocr_min_confidence", 0.82)
+    monkeypatch.setattr(
+        analyzer, "_local_ocr", lambda _path: {"text": "模糊", "confidence": 0.4, "blocks": []}
+    )
+    monkeypatch.setattr(analyzer, "deepseek_ocr_enabled", lambda: True)
+
+    def fail_deepseek(*_a, **_k):
+        raise analyzer.DeepSeekOcrError("请求超时")
+
+    monkeypatch.setattr(analyzer, "recognize_with_deepseek_ocr", fail_deepseek)
+    monkeypatch.setattr(analyzer, "analyze_with_vision", lambda _path, _q=None: "视觉摘要")
+    result = analyzer.parse_attachment_file(tmp, "ds-fail.png", "image/png")
+    assert result["parse_source"] == "qwen_vision"
+    assert result["vision_summary"] == "视觉摘要"
+    assert "请求超时" in result["meta_json"]["deepseek_ocr_error"]
+
+
+def test_analyze_image_tool_uses_deepseek_ocr_for_low_confidence_text(monkeypatch, tmp_path):
+    from app.services.attachments import analyzer
+
+    tmp = tmp_path / "tool.png"
+    tmp.write_bytes(b"png")
+    monkeypatch.setattr(settings, "ocr_enabled", True)
+    monkeypatch.setattr(settings, "ocr_min_confidence", 0.82)
+    monkeypatch.setattr(
+        analyzer, "_local_ocr", lambda _path: {"text": "模糊", "confidence": 0.4, "blocks": []}
+    )
+    monkeypatch.setattr(analyzer, "deepseek_ocr_enabled", lambda: True)
+    monkeypatch.setattr(
+        analyzer,
+        "recognize_with_deepseek_ocr",
+        lambda *_a, **_k: {"text": "清晰文字", "page_count": 1, "usage": {}, "duration_ms": 5},
+    )
+
+    def fail_vision(*_a, **_k):
+        raise AssertionError("DeepSeek OCR 成功后不应再调用视觉模型")
+
+    monkeypatch.setattr(analyzer, "analyze_with_vision", fail_vision)
+    assert analyzer.analyze_image_for_tool(tmp) == "清晰文字"
+
+
+def test_deepseek_ocr_client_cleans_layout_markers(monkeypatch, tmp_path):
+    from app.services.attachments import deepseek_ocr
+
+    img = tmp_path / "pic.png"
+    img.write_bytes(b"png")
+    monkeypatch.setattr(settings, "deepseek_ocr_enabled", True)
+    monkeypatch.setattr(settings, "api_key", "test-key")
+    monkeypatch.setattr(settings, "base_url", "https://api.deepseek.com")
+    monkeypatch.setattr(settings, "deepseek_ocr_timeout_s", 30.0)
+    seen = {}
+
+    class FakeResponse:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {
+                "object": "ocr.result",
+                "page_count": 1,
+                "pages": [{
+                    "index": 0,
+                    "text": "<｜ref｜>标题<｜/ref｜><｜box｜>[[52,40,948,96]]<｜/box｜>\n正文",
+                    "finish_reason": "stop",
+                }],
+                "usage": {"input_tokens": 10, "output_tokens": 5},
+            }
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            seen["timeout"] = kwargs.get("timeout")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def post(self, url, **kwargs):
+            seen["url"] = url
+            seen["data"] = kwargs.get("data")
+            seen["files"] = kwargs.get("files")
+            return FakeResponse()
+
+    monkeypatch.setattr(deepseek_ocr.httpx, "Client", FakeClient)
+    result = deepseek_ocr.recognize_with_deepseek_ocr(img, filename="pic.png", mime="image/png")
+    assert result["text"] == "标题\n正文"
+    assert result["page_count"] == 1
+    assert result["usage"]["input_tokens"] == 10
+    assert seen["url"] == "https://api.deepseek.com/v1/tools/ocr"
+    assert seen["data"] == {"purpose": "text_recognition"}
+    assert seen["timeout"] == 30.0
+    assert seen["files"]["file"][0] == "pic.png"
 
 
 def test_vision_empty_content_raises_instead_of_silent_blank(monkeypatch):

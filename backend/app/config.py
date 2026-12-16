@@ -233,6 +233,8 @@ class Settings(BaseSettings):
     attachment_max_attempts: int = 2
     ocr_enabled: bool = True
     ocr_min_confidence: float = 0.82
+    deepseek_ocr_enabled: bool = True  # 本地 OCR 有文字但低置信度时，调用 DeepSeek OCR 兜底
+    deepseek_ocr_timeout_s: float = 30.0
     vision_enabled: bool = True
     vision_base_url: str = "https://openrouter.ai/api/v1"
     vision_model: str = "qwen/qwen3.7-flash"
