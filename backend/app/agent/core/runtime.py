@@ -24,6 +24,7 @@ from ..context.context import build_messages
 from ..context.context_notes import strip_internal
 from .plan import PlanState
 from ..context.rag_context import collect_rag_chunks
+from ..policy import build_access_context
 from .spec import RunSpec
 from ..context.status_bar import build_status_bar
 from .tool_calls import openai_call
@@ -75,13 +76,20 @@ class AgentRuntime:
             if spec.history_enabled
             else []
         )
-        # 一次 Run 共用一套引用编号：自动检索与 search_knowledge 都登记到同一注册表
+        # 一次 Run 共用一套引用编号与访问上下文：自动检索与全部工具共用同一份权限
+        access = build_access_context(
+            owner_key or "",
+            role,
+            conversation_id=conversation_id,
+            run_id=run_id,
+        )
         scope = tool_registry.ToolScope(
             owner_key or "",
             conversation_id,
             skill_ids=frozenset(skill_ids or []),
             role=role,
             run_id=run_id,
+            access=access,
         )
         chunks = collect_rag_chunks(
             query,
@@ -90,6 +98,7 @@ class AgentRuntime:
             spec.retrieval_top_k,
             spec.retrieval_enabled,
             registry=scope.citations,
+            allow_public=access.can_read_public,
         )
         # 聊天层优先传会话快照；直接调用 Runtime 的旧路径才回退到实时读取
         if not spec.memory_enabled:
@@ -115,7 +124,8 @@ class AgentRuntime:
         tools = tool_registry.specs_for(
             spec.tools,
             *spec.tool_flags,
-            guest=(owner_key or "").startswith("guest:"),
+            guest=access.is_guest,
+            access=access,
         )
         self.messages = messages
         self.transcript = [{"role": "user", "content": query}]

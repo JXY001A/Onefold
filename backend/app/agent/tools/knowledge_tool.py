@@ -6,6 +6,7 @@ from typing import Protocol
 
 from app.rag.retrieve import RetrievedChunk, retrieve
 from ..context.citation_registry import CitationRegistry
+from ..policy import Action, DataScope, ResourceRef, access_from_scope, authorize
 
 KNOWLEDGE_TOOL = "search_knowledge"
 MAX_TOP_K = 6
@@ -122,6 +123,14 @@ async def run_search_knowledge(
     if not query:
         return "检索词不能为空。", "检索词为空", False, "knowledge_query_empty", None
 
+    access = access_from_scope(scope)
+    decision = authorize(
+        access,
+        Action.KNOWLEDGE_SEARCH,
+        ResourceRef(scope=DataScope.PUBLIC if access.can_read_public else DataScope.PERSONAL, owner_key=access.owner_key),
+    )
+    if not decision.allowed:
+        return "当前身份不能检索知识库。", "无权检索", False, "knowledge_forbidden", None
     try:
         chunks = await asyncio.to_thread(
             retrieve,
@@ -131,6 +140,7 @@ async def run_search_knowledge(
             top_k=_top_k(args.get("top_k")),
             document_ids=_ids(args.get("document_ids")) or None,
             kb_ids=_ids(args.get("kb_ids")) or None,
+            allow_public=access.can_read_public,
         )
     except Exception:
         return "知识库检索失败，请基于已有信息作答。", "知识库检索失败", False, "knowledge_failed", None

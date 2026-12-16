@@ -10,6 +10,7 @@ from ...knowledge_status import (
     VersionStatus,
 )
 from ...models import KnowledgePageVersion, now
+from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 from . import preview, store
 from .serializers import serialize_page, serialize_version
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
@@ -26,6 +27,8 @@ def publish_version(
     defer_index: bool = False,
 ) -> dict:
     page = store.get_page(db, owner_key, page_id)
+    if page.owner_key == PUBLIC_OWNER_KEY:
+        raise KnowledgeConflict("公共知识页为只读快照，请使用管理员公共发布流程")
     if page.status == PageStatus.ARCHIVED.value:
         raise KnowledgeConflict("已归档的知识页需要先恢复")
     version = store.get_version(db, owner_key, page_id, version_id)
@@ -81,6 +84,8 @@ def discard_pending(db: Session, owner_key: str, page_id: str, version_id: str) 
 
 def archive_page(db: Session, owner_key: str, page_id: str) -> dict:
     page = store.get_page(db, owner_key, page_id)
+    if page.owner_key == PUBLIC_OWNER_KEY:
+        raise KnowledgeConflict("公共知识页请使用管理员下架接口")
     if page.status == PageStatus.ARCHIVED.value:
         return serialize_page(db, page)
     timestamp = now()
@@ -95,6 +100,8 @@ def archive_page(db: Session, owner_key: str, page_id: str) -> dict:
 
 def restore_page(db: Session, owner_key: str, page_id: str) -> dict:
     page = store.get_page(db, owner_key, page_id)
+    if page.owner_key == PUBLIC_OWNER_KEY:
+        raise KnowledgeConflict("公共知识页已下架，请由管理员重新发布")
     if page.status != PageStatus.ARCHIVED.value:
         return serialize_page(db, page)
     page.status = (

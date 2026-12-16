@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
+from app.capabilities import Capability
 from app.config import settings
 from app.services import tools as web
 from app.services.infra.tool_audit import save_tool_call
@@ -53,6 +54,22 @@ from .knowledge_taxonomy_tool import (
     SPECS as KNOWLEDGE_TAXONOMY_SPECS,
     run_manage_knowledge_taxonomy,
 )
+from .knowledge_public_tool import (
+    LIST_PUBLIC_KNOWLEDGE_PAGES,
+    MANAGE_PUBLIC_KNOWLEDGE_TAXONOMY,
+    PUBLISH_PUBLIC_KNOWLEDGE_PAGE,
+    READ_PUBLIC_KNOWLEDGE_PAGE,
+    SPECS as KNOWLEDGE_PUBLIC_SPECS,
+    UNPUBLISH_PUBLIC_KNOWLEDGE_PAGE,
+    UPDATE_PUBLIC_KNOWLEDGE_PAGE_META,
+    run_list_public_knowledge_pages,
+    run_manage_public_knowledge_taxonomy,
+    run_publish_public_knowledge_page,
+    run_read_public_knowledge_page,
+    run_unpublish_public_knowledge_page,
+    run_update_public_knowledge_page_meta,
+)
+from ..policy import AgentAccessContext, access_from_scope
 from .memory_tool import MEMORY_SPEC, MEMORY_TOOL, run_search_memory
 from .skill_install_tool import (
     INSTALL_SKILL,
@@ -202,6 +219,8 @@ class ToolDescriptor:
     target: Callable[[dict, dict | None], str] | None = None
     timeout_setting: str = "agent_tool_timeout_s"
     audit_args: Callable[[str, dict], str] | None = None
+    # 需要的能力（capabilities.py）；无权限时既不下发给模型，也会在执行层拒绝
+    required_capability: str | None = None
 
     def display(self, args: dict, data: dict | None) -> dict:
         target = ""
@@ -258,6 +277,42 @@ TOOL_DESCRIPTORS: tuple[ToolDescriptor, ...] = (
         runner=_scope_runner("run_manage_knowledge_taxonomy"),
         label="管理知识库结构", kind="knowledge_taxonomy", group="knowledge_pages",
         target=_target_from("action", "name", "category_id", "page_id"),
+    ),
+    ToolDescriptor(
+        name=LIST_PUBLIC_KNOWLEDGE_PAGES, spec=KNOWLEDGE_PUBLIC_SPECS[0],
+        runner=_scope_runner("run_list_public_knowledge_pages"),
+        label="列出公共知识页", kind="public_knowledge_page_search", group="knowledge_public",
+        target=_target_from("query"), required_capability=Capability.KNOWLEDGE_PUBLIC_MANAGE.value,
+    ),
+    ToolDescriptor(
+        name=READ_PUBLIC_KNOWLEDGE_PAGE, spec=KNOWLEDGE_PUBLIC_SPECS[1],
+        runner=_scope_runner("run_read_public_knowledge_page"),
+        label="读取公共知识页", kind="public_knowledge_page_read", group="knowledge_public",
+        target=_target_from("page_id"), required_capability=Capability.KNOWLEDGE_PUBLIC_MANAGE.value,
+    ),
+    ToolDescriptor(
+        name=PUBLISH_PUBLIC_KNOWLEDGE_PAGE, spec=KNOWLEDGE_PUBLIC_SPECS[2],
+        runner=_scope_runner("run_publish_public_knowledge_page"),
+        label="发布公共知识页", kind="public_knowledge_page_publish", group="knowledge_public",
+        target=_target_from("source_page_id"), required_capability=Capability.KNOWLEDGE_PUBLIC_MANAGE.value,
+    ),
+    ToolDescriptor(
+        name=UNPUBLISH_PUBLIC_KNOWLEDGE_PAGE, spec=KNOWLEDGE_PUBLIC_SPECS[3],
+        runner=_scope_runner("run_unpublish_public_knowledge_page"),
+        label="下架公共知识页", kind="public_knowledge_page_unpublish", group="knowledge_public",
+        target=_target_from("public_page_id"), required_capability=Capability.KNOWLEDGE_PUBLIC_MANAGE.value,
+    ),
+    ToolDescriptor(
+        name=UPDATE_PUBLIC_KNOWLEDGE_PAGE_META, spec=KNOWLEDGE_PUBLIC_SPECS[4],
+        runner=_scope_runner("run_update_public_knowledge_page_meta"),
+        label="更新公共知识页信息", kind="public_knowledge_page_meta", group="knowledge_public",
+        target=_target_from("public_page_id"), required_capability=Capability.KNOWLEDGE_PUBLIC_MANAGE.value,
+    ),
+    ToolDescriptor(
+        name=MANAGE_PUBLIC_KNOWLEDGE_TAXONOMY, spec=KNOWLEDGE_PUBLIC_SPECS[5],
+        runner=_scope_runner("run_manage_public_knowledge_taxonomy"),
+        label="管理公共知识库结构", kind="public_knowledge_taxonomy", group="knowledge_public",
+        target=_target_from("action", "name", "category_id"), required_capability=Capability.KNOWLEDGE_PUBLIC_MANAGE.value,
     ),
     ToolDescriptor(
         name=HISTORY_TOOL, spec=HISTORY_SPEC, runner=_scope_runner("run_read_history"),
@@ -336,11 +391,16 @@ def specs_for(
     *,
     files: bool = True,
     guest: bool = False,
+    access: AgentAccessContext | None = None,
 ) -> list[dict]:
-    """按 RunSpec 过滤工具；是否可用由描述符的 group 决定。"""
+    """按 RunSpec + 访问上下文过滤工具；能力不足的管理员工具不会下发给模型。"""
     wanted = set(names)
     specs: list[dict] = []
+    effective_guest = access.is_guest if access is not None else guest
+    capabilities = access.capabilities if access is not None else frozenset()
     for item in TOOL_DESCRIPTORS:
+        if item.required_capability and item.required_capability not in capabilities:
+            continue
         include = False
         if item.group == "web":
             include = settings.search_enabled and item.name in wanted
@@ -353,15 +413,17 @@ def specs_for(
         elif item.group == "files":
             include = files
         elif item.group == "write":
-            include = files and not guest
+            include = files and not effective_guest
         elif item.group == "knowledge_pages":
-            include = not guest
+            include = not effective_guest
+        elif item.group == "knowledge_public":
+            include = not effective_guest and bool(item.required_capability)
         elif item.group == "attachments":
-            include = files and not guest
+            include = files and not effective_guest
         elif item.group == "code":
-            include = not guest
+            include = not effective_guest
         elif item.group == "guest_skill":
-            include = guest
+            include = effective_guest
         else:
             include = True
         if include:
@@ -382,6 +444,10 @@ async def execute(name: str, raw_args: str, ctx: ToolContext, call_id: str) -> T
             raise ValueError("参数必须是 JSON 对象")
         if descriptor is None:
             raise ValueError(f"未知工具 {name}")
+        if descriptor.required_capability:
+            access = access_from_scope(ctx.scope)
+            if not access.has_capability(descriptor.required_capability):
+                raise PermissionError("权限不足")
         # 超出指定时间会取消请求
         timeout_s = getattr(settings, descriptor.timeout_setting)
         async with asyncio.timeout(timeout_s):

@@ -17,6 +17,7 @@ from app.services.knowledge import actions as action_service
 from app.services.knowledge import taxonomy
 from app.services.knowledge.errors import KnowledgeError, KnowledgeNotFound
 from app.services.knowledge.serializers import serialize_category
+from ..policy import access_from_scope, ensure_personal_manage
 from .tool_context import ToolScope
 
 MANAGE_KNOWLEDGE_TAXONOMY = "manage_knowledge_taxonomy"
@@ -109,11 +110,9 @@ SPECS = (_SPEC,)
 
 
 def _require_user(scope: ToolScope | None) -> str:
-    if scope is None or not scope.owner_key:
-        raise PermissionError("知识库工具需要登录身份")
-    if scope.owner_key.startswith("guest:"):
-        raise PermissionError("游客不能使用个人知识库管理工具")
-    return scope.owner_key
+    """统一走权限策略：仅允许当前身份管理自己的个人知识库。"""
+    access = access_from_scope(scope)
+    return ensure_personal_manage(access)
 
 
 def _overview_sync(owner: str) -> dict:

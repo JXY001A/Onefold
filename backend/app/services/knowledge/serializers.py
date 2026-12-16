@@ -18,6 +18,7 @@ from ...models import (
     KnowledgePageVersion,
     KnowledgeTag,
 )
+from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 
 
 def normalize_name(value: str) -> str:
@@ -206,12 +207,33 @@ def index_status_map(db: Session, page_ids: list[str]) -> dict[str, str | None]:
     return result
 
 
+def publication_map(db: Session, page_ids: list[str]) -> dict[str, KnowledgePage]:
+    """批量查询个人页对应的活跃公共副本（owner_key='public'）。"""
+    if not page_ids:
+        return {}
+    rows = db.execute(
+        select(KnowledgePage)
+        .where(
+            KnowledgePage.owner_key == PUBLIC_OWNER_KEY,
+            KnowledgePage.source_page_id.in_(page_ids),
+            KnowledgePage.status != PageStatus.ARCHIVED.value,
+        )
+        .order_by(KnowledgePage.published_at.desc())
+    ).scalars().all()
+    result: dict[str, KnowledgePage] = {}
+    for row in rows:
+        if row.source_page_id and row.source_page_id not in result:
+            result[row.source_page_id] = row
+    return result
+
+
 def serialize_page(
     db: Session,
     page: KnowledgePage,
     *,
     current_version: KnowledgePageVersion | None = None,
     index_status: str | None | object = _UNSET,
+    publications: dict[str, KnowledgePage] | object = _UNSET,
 ) -> dict:
     cats = category_map(db, page.owner_key)
     cat = cats.get(page.category_id) if page.category_id else None
@@ -222,6 +244,25 @@ def serialize_page(
     version_no = version.version_no if version else (pending.version_no if pending else 0)
     if index_status is _UNSET:
         index_status = page_index_status(db, page.id)
+    is_public_copy = page.owner_key == PUBLIC_OWNER_KEY
+    publication = None
+    if not is_public_copy:
+        if publications is _UNSET:
+            pub = publication_map(db, [page.id]).get(page.id)
+        else:
+            pub = (publications or {}).get(page.id)
+        if pub is not None:
+            publication = {
+                "page_id": pub.id,
+                "version_id": pub.current_published_version_id,
+                "source_version_id": pub.source_version_id,
+                "outdated": bool(
+                    page.current_published_version_id
+                    and pub.source_version_id != page.current_published_version_id
+                ),
+                "published_by": pub.published_by,
+                "updated_at": pub.updated_at,
+            }
     return {
         "id": page.id,
         "title": page.title,
@@ -245,4 +286,11 @@ def serialize_page(
         "published_at": page.published_at,
         "archived_at": page.archived_at,
         "index_status": index_status,
+        "scope": "public" if is_public_copy else "personal",
+        "is_public_copy": is_public_copy,
+        "source_page_id": page.source_page_id,
+        "source_version_id": page.source_version_id,
+        "published_by": page.published_by,
+        "publication": publication,
+        "readonly": is_public_copy,
     }

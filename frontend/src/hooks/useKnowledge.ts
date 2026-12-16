@@ -10,11 +10,12 @@ import {
   type KnowledgeCategory,
   type KnowledgeCollection,
   type KnowledgePageSummary,
+  type KnowledgeScope,
   type KnowledgeTag,
   type PageQuery,
 } from "../lib/knowledge";
 
-export function useKnowledgeHome(query: PageQuery) {
+export function useKnowledgeHome(query: PageQuery, scope: KnowledgeScope = "personal") {
   const toast = useToast();
   const [items, setItems] = useState<KnowledgePageSummary[]>([]);
   const [allPages, setAllPages] = useState<KnowledgePageSummary[]>([]);
@@ -29,11 +30,11 @@ export function useKnowledgeHome(query: PageQuery) {
     try {
       setError(null);
       const [pages, cats, colls, tagRows, all] = await Promise.all([
-        fetchKnowledgePages(query),
-        fetchCategories(true),
-        fetchCollections(),
-        fetchTags(),
-        fetchKnowledgePages({ limit: 200 }),
+        fetchKnowledgePages(query, scope),
+        fetchCategories(true, scope),
+        fetchCollections(scope),
+        fetchTags(scope),
+        fetchKnowledgePages({ limit: 200 }, scope),
       ]);
       setItems(pages.items);
       setAllPages(all.items);
@@ -48,7 +49,7 @@ export function useKnowledgeHome(query: PageQuery) {
     } finally {
       setLoading(false);
     }
-  }, [query, toast]);
+  }, [query, scope, toast]);
 
   useEffect(() => {
     void reload();
@@ -57,8 +58,8 @@ export function useKnowledgeHome(query: PageQuery) {
   const refreshPages = useCallback(async () => {
     try {
       const [pages, all] = await Promise.all([
-        fetchKnowledgePages(query),
-        fetchKnowledgePages({ limit: 200 }),
+        fetchKnowledgePages(query, scope),
+        fetchKnowledgePages({ limit: 200 }, scope),
       ]);
       setItems(pages.items);
       setAllPages(all.items);
@@ -66,7 +67,7 @@ export function useKnowledgeHome(query: PageQuery) {
     } catch {
       // 后台索引轮询失败时静默跳过，下一次轮询或手动刷新重试
     }
-  }, [query]);
+  }, [query, scope]);
 
   const hasPendingIndex = [...items, ...allPages].some((page) => page.index_status === "pending");
   useEffect(() => {

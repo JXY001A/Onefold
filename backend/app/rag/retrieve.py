@@ -96,6 +96,7 @@ def retrieve(
     db: Session | None = None,
     document_ids: list[str] | None = None,
     kb_ids: list[str] | None = None,
+    allow_public: bool | None = None,
 ) -> list[RetrievedChunk]:
     """检索文档片段；任何外部依赖失败都退化为可用的部分结果。"""
     if not settings.rag_enabled or not query.strip() or not owner_key:
@@ -113,6 +114,7 @@ def retrieve(
             settings.rag_lexical_candidates,
             document_ids=document_ids,
             kb_ids=kb_ids,
+            allow_public=allow_public,
         )
         vector: list[Candidate] = []
         try:
@@ -126,6 +128,7 @@ def retrieve(
                 settings.rag_vector_max_distance,
                 document_ids=document_ids,
                 kb_ids=kb_ids,
+                allow_public=allow_public,
             )
         except Exception:
             # 查询 embedding 失败时只用词法，不让聊天整体失败
@@ -184,6 +187,7 @@ def retrieve_chunks(
     top_k: int | None = None,
     db: Session | None = None,
     source_kind: str | None = None,
+    allow_public: bool | None = None,
     any_terms: bool = False,
     require_terms: list[str] | None = None,
     prefer_lexical: bool = False,
@@ -247,6 +251,7 @@ def retrieve_chunks(
             source_kind=source_kind,
             any_terms=any_terms,
             query_tokens=query_tokens,
+            allow_public=allow_public,
         )
         lexical = [candidate for candidate in lexical if matches_required(candidate)]
         if timings is not None:
@@ -278,6 +283,7 @@ def retrieve_chunks(
                         settings.rag_vector_top,
                         settings.rag_vector_max_distance,
                         source_kind=source_kind,
+                        allow_public=allow_public,
                     )
                     # 语义兜底（词法 0 命中）允许同义词命中，不强制包含查询原词
                     if not (semantic_fallback and not lexical):

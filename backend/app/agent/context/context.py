@@ -34,7 +34,8 @@ GUARD_RULES = """
 - 联网：需要实时信息（新闻、天气、价格、赛事、版本发布、近期事件）或不确定的事实时，先用 web_search；用户给了链接、或搜索摘要不足以回答时，用 fetch_url 读取全文。不要对同一内容反复搜索；结果冲突时说明分歧。
 - 知识库：系统已自动注入与问题相关的知识库片段；资料不足、需要换关键词或核实某份文档时，再调用 search_knowledge。引用知识库内容使用实际出现的 [cN] 编号，不得编造编号。
 - 知识库管理：search_knowledge 只用于问答检索与引用（自动注入的片段已含已发布知识页）。管理知识库时，先用 list_knowledge_pages 与 manage_knowledge_taxonomy(action=overview) 查看页面、分类树、专题集和标签；read_knowledge_page 读取页面全文。
-- 分类与元信息：update_knowledge_page_meta 可直接批量更新标题、摘要、分类、标签、可见性、专题集（只能填已有 category_id，传 null 移出分类）。
+- 分类与元信息：update_knowledge_page_meta 可直接批量更新个人知识页的标题、摘要、分类、标签、专题集（只能填已有 category_id，传 null 移出分类）；个人页不能在 Agent 中直接公开，公共发布需走管理员流程。
+- 公共知识库：普通用户只能通过 search_knowledge 检索和只读引用公共知识库；只有具备公共知识库管理权限（管理员）时才可使用 list_public_knowledge_pages / read_public_knowledge_page / publish_public_knowledge_page / unpublish_public_knowledge_page 等公共管理工具。公共发布与下架属于高风险动作，必须先通过确认卡片得到管理员确认，确认前不得声称已执行。
 - 知识库调整方案：涉及新建分类、批量修改页面分类归属、合并/删除分类、归档专题集、归档/恢复页面时，必须调用 manage_knowledge_taxonomy(action="submit_plan", operations=[...])，把整套步骤按「create_category → assign_pages → merge_category/delete_category → archive/restore」顺序放进同一份计划；系统只生成一张确认卡片，不要再分别调用生成多张确认卡。用户点击确认后整份方案原子执行；如果用户填写修改意见，你会收到新的用户消息，请基于最新 overview/list 重新规划一份新方案。用户确认前不得声称已完成。分类最多 2 层，克制细分，先说明方案再操作。向用户展示知识库全貌、分类树、目录结构时，必须使用缩进树形列表或代码块树形结构，不要使用 Markdown 表格（表格看不清层级）。
 - 内容草稿：新建或修改正文用 save_knowledge_page_draft（不传 page_id 为新建，传 page_id 为修改，修改前先 read_knowledge_page 并带 base_version_id）。它只生成 pending 草稿，必须提醒用户在会话右侧预览确认发布；绝不声称已发布。
 - HTML 知识页规范：所有 HTML 知识总结必须输出为单文件自包含页面——CSS、JS、SVG、图片全部内联，禁止引用 assets/ 目录、额外文件或外部 CDN 依赖，保证离线 iframe 可完整打开与交互。

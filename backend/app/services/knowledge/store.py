@@ -22,12 +22,14 @@ from ...models import (
     KnowledgePageVersion,
     now,
 )
+from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
 from .serializers import (
     category_map,
     index_status_map,
     normalize_name,
     page_tag_names,
+    publication_map,
     serialize_page,
     serialize_version,
     set_page_tags,
@@ -102,6 +104,8 @@ def create_page(
     source_id: str | None = None,
     status: str = PageStatus.INBOX.value,
 ) -> tuple[KnowledgePage, KnowledgePageVersion]:
+    if owner_key == PUBLIC_OWNER_KEY:
+        raise KnowledgeError("公共知识页只能由管理员通过公共发布接口创建")
     title = (title or "").strip()[:255]
     if not title:
         raise KnowledgeError("知识页标题不能为空")
@@ -248,9 +252,17 @@ def list_pages(
     rows = db.execute(
         query.order_by(KnowledgePage.updated_at.desc()).limit(max(1, min(limit, 200))).offset(max(0, offset))
     ).scalars().all()
-    statuses = index_status_map(db, [row.id for row in rows])
+    page_ids = [row.id for row in rows]
+    statuses = index_status_map(db, page_ids)
+    publications = publication_map(db, page_ids)
     return [
-        serialize_page(db, row, index_status=statuses.get(row.id)) for row in rows
+        serialize_page(
+            db,
+            row,
+            index_status=statuses.get(row.id),
+            publications=publications,
+        )
+        for row in rows
     ], int(total or 0)
 
 
@@ -287,6 +299,8 @@ def update_page_meta(
     tags=_UNSET,
 ) -> KnowledgePage:
     page = _check_page(db, owner_key, page_id)
+    if page.owner_key == PUBLIC_OWNER_KEY:
+        raise KnowledgeConflict("公共知识页为只读快照，不能通过普通接口修改")
     old_title = page.title
     old_visibility = page.visibility
     if title is not _UNSET and title is not None:
@@ -302,7 +316,9 @@ def update_page_meta(
     if visibility is not _UNSET and visibility is not None:
         if visibility not in {v.value for v in Visibility}:
             raise KnowledgeError("可见范围只支持 private / public")
-        page.visibility = visibility
+        if visibility == Visibility.PUBLIC.value:
+            raise KnowledgeError("公开到公共知识库需由管理员发布，个人页仅支持 private")
+        page.visibility = Visibility.PRIVATE.value
     if tags is not _UNSET and tags is not None:
         set_page_tags(db, page_id, owner_key, [str(t) for t in tags])
     page.updated_at = now()
@@ -336,6 +352,8 @@ def delete_page(db: Session, owner_key: str, page_id: str) -> None:
     )
 
     page = _check_page(db, owner_key, page_id)
+    if page.owner_key == PUBLIC_OWNER_KEY:
+        raise KnowledgeConflict("公共知识页不能删除，请由管理员执行下架")
     versions = db.execute(
         select(KnowledgePageVersion).where(KnowledgePageVersion.page_id == page.id)
     ).scalars().all()

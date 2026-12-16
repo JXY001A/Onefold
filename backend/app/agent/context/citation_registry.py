@@ -28,8 +28,13 @@ class CitationRegistry:
             "version_id": chunk.version_id,
             "section_anchor": chunk.section_anchor,
             "url": (
-                f"/knowledge/pages/{chunk.page_id}?version={chunk.version_id or ''}"
-                + (f"#{chunk.section_anchor}" if chunk.section_anchor else "")
+                (
+                    f"/knowledge?scope=public&page={chunk.page_id}"
+                    + (f"&anchor={chunk.section_anchor}" if chunk.section_anchor else "")
+                    if chunk.scope == "public"
+                    else f"/knowledge/pages/{chunk.page_id}?version={chunk.version_id or ''}"
+                    + (f"#{chunk.section_anchor}" if chunk.section_anchor else "")
+                )
                 if chunk.page_id
                 else ""
             ),

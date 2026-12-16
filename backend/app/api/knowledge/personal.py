@@ -2,10 +2,11 @@
 
 from fastapi import APIRouter
 
-from . import actions, imports, personal_pages, personal_taxonomy
+from . import actions, imports, personal_pages, personal_taxonomy, public_pages
 
 router = APIRouter()
 router.include_router(personal_pages.router)
 router.include_router(personal_taxonomy.router)
 router.include_router(imports.router)
 router.include_router(actions.router)
+router.include_router(public_pages.router)

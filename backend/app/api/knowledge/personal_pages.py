@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.knowledge_status import CreatorType, PageFormat
 from app.services.knowledge import publish as publish_service
+from app.services.documents.knowledge_access import public_read_allowed
 from app.services.knowledge import preview, search as search_service, store
 from app.services.knowledge.bundles import bundle_text, find_bundle_file, render_html_with_inlined_assets, save_bundle
 from app.services.knowledge.errors import KnowledgeError, KnowledgeNotFound
@@ -86,12 +87,15 @@ def _html_bundle(db: Session, owner_key: str, html_content: str | None, files: d
 def search_knowledge_pages(
     q: str = Query(..., min_length=1, max_length=200),
     status: str | None = None,
+    scope: str = "personal",
     limit: int = Query(12, ge=1, le=30),
     principal: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
+    if scope in ("public", "all") and not public_read_allowed(principal):
+        raise HTTPException(403, "当前身份不能读取公共知识库")
     return search_service.search_knowledge(
-        db, principal.owner_key, q, status=status or None, limit=limit
+        db, principal.owner_key, q, status=status or None, limit=limit, scope=scope
     )
 
 

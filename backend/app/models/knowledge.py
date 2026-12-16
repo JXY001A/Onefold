@@ -117,6 +117,16 @@ class KnowledgePage(Base):
         Index("ix_knowledge_pages_owner_status_updated", "owner_key", "status", "updated_at"),
         Index("ix_knowledge_pages_owner_category", "owner_key", "category_id"),
         Index("ix_knowledge_pages_owner_updated", "owner_key", "updated_at"),
+        # 公共副本反查来源页；同一来源页只允许存在一个活跃公共副本
+        Index("ix_knowledge_pages_source_page", "source_page_id"),
+        Index(
+            "uq_knowledge_pages_public_source_active",
+            "source_page_id",
+            unique=True,
+            postgresql_where=sql_text(
+                "owner_key = 'public' AND source_page_id IS NOT NULL AND status <> 'archived'"
+            ),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -130,6 +140,10 @@ class KnowledgePage(Base):
     current_published_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     pending_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     cover_asset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # 公共副本来源：仅 owner_key='public' 的副本使用；个人页保持 NULL
+    source_page_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    source_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    published_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

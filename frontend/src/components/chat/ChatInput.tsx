@@ -30,6 +30,8 @@ type Props = {
   canAttach: boolean;
   knowledgePages?: KnowledgePageSummary[];
   knowledgeCategories?: KnowledgeCategory[];
+  publicKnowledgePages?: KnowledgePageSummary[];
+  publicKnowledgeCategories?: KnowledgeCategory[];
   selectedKnowledge?: KnowledgePageSummary[];
   onPickKnowledge?: (page: KnowledgePageSummary) => void;
   onRemoveKnowledge?: (pageId: string) => void;
@@ -55,6 +57,8 @@ export default function ChatInput({
   canAttach,
   knowledgePages = [],
   knowledgeCategories = [],
+  publicKnowledgePages = [],
+  publicKnowledgeCategories = [],
   selectedKnowledge = [],
   onPickKnowledge,
   onRemoveKnowledge,
@@ -79,6 +83,8 @@ export default function ChatInput({
     maxChars: MAX_MESSAGE_CHARS,
     knowledgePages,
     knowledgeCategories,
+    publicKnowledgePages,
+    publicKnowledgeCategories,
     selectedKnowledgeIds: selectedKnowledge.map((page) => page.id),
     onPickKnowledge,
   });
