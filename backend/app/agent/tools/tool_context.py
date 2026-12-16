@@ -6,6 +6,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from ..context.citation_registry import CitationRegistry
+from ..policy import AgentAccessContext
 
 
 @dataclass
@@ -16,6 +17,7 @@ class ToolScope:
     skill_ids: frozenset[str] = frozenset()
     role: str = "guest"
     run_id: str | None = None
+    access: AgentAccessContext | None = None
 
 
 @dataclass

@@ -17,6 +17,7 @@ import { useKnowledgeHome } from "../hooks/useKnowledge";
 import { useKnowledgeSearch } from "../hooks/useKnowledgeSearch";
 import {
   batchDeleteKnowledgePages,
+  type KnowledgeScope,
   type KnowledgeSearchHit,
   type KnowledgeStatus,
   type PageQuery,
@@ -34,6 +35,8 @@ export default function Knowledge() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedPageId = searchParams.get("page");
+  const scope: KnowledgeScope = searchParams.get("scope") === "public" ? "public" : "personal";
+  const isPublic = scope === "public";
   const previewRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<KnowledgeStatus | "">("");
   const [collectionId, setCollectionId] = useState("");
@@ -58,29 +61,49 @@ export default function Knowledge() {
     setCheckedIds(new Set());
   }, [status, collectionId, tag, query]);
 
+  useEffect(() => {
+    setStatus("");
+    setCollectionId("");
+    setTag("");
+    setSearchInput("");
+    setQuery("");
+    setSelectMode(false);
+    setCheckedIds(new Set());
+  }, [scope]);
+
   const queryParams = useMemo<PageQuery>(
     () => ({
-      status,
+      status: isPublic ? undefined : status,
       collection_id: collectionId || undefined,
       tag: tag || undefined,
       limit: 200,
     }),
-    [status, collectionId, tag],
+    [status, collectionId, tag, isPublic],
   );
   const { items, allPages, categories, collections, tags, loading, error, reload } =
-    useKnowledgeHome(queryParams);
+    useKnowledgeHome(queryParams, scope);
   const activeCategories = categories.filter((c) => c.status === "active");
   const hasTreeFilter = Boolean(status || collectionId || tag);
   const hasFilter = Boolean(status || collectionId || tag || query);
   const visiblePages = hasTreeFilter ? items : allPages;
   const focusAnchor = searchParams.get("anchor");
   const searchText = query.trim();
-  const search = useKnowledgeSearch(query, status || undefined);
+  const search = useKnowledgeSearch(query, isPublic ? undefined : status || undefined, scope);
   const searchLoading = search.loading || (Boolean(searchInput.trim()) && searchInput.trim() !== query);
 
   const clearSearch = () => {
     setSearchInput("");
     setQuery("");
+  };
+
+  const changeScope = (next: KnowledgeScope) => {
+    if (next === scope) return;
+    const params = new URLSearchParams(searchParams);
+    if (next === "public") params.set("scope", "public");
+    else params.delete("scope");
+    params.delete("page");
+    params.delete("anchor");
+    setSearchParams(params, { replace: true });
   };
 
   const selectPage = (pageId: string | null, anchor?: string) => {
@@ -157,6 +180,7 @@ export default function Knowledge() {
   const detailPanel = selectedPageId ? (
     <KnowledgeDetailPanel
       pageId={selectedPageId}
+      scope={scope}
       focusAnchor={focusAnchor}
       onClose={() => selectPage(null)}
       onChanged={() => void reload()}
@@ -185,24 +209,38 @@ export default function Knowledge() {
   ) : allPages.length === 0 ? (
     <>
       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-light-surface-container-high text-light-on-surface-variant dark:bg-dark-surface-container-high dark:text-dark-on-surface-variant">
-        <Icon name="auto_stories" size={22} />
+        <Icon name={isPublic ? "public" : "auto_stories"} size={22} />
       </span>
-      <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">知识库还是空的</p>
-      <EmptyText>新建一篇 Markdown 知识页，导入已有 Markdown / HTML，或在主会话中让 Agent 帮你沉淀知识。</EmptyText>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>新建页面</Button>
-        <Link to="/knowledge/import" className="inline-flex items-center rounded-sm border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high">
-          导入内容
-        </Link>
-      </div>
+      <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+        {isPublic ? "公共知识库还没有内容" : "知识库还是空的"}
+      </p>
+      <EmptyText>
+        {isPublic
+          ? "管理员发布已发布知识页后会出现在这里，支持只读浏览、检索与引用。"
+          : "新建一篇 Markdown 知识页，导入已有 Markdown / HTML，或在主会话中让 Agent 帮你沉淀知识。"}
+      </EmptyText>
+      {!isPublic && (
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button variant="primary" size="md" onClick={() => setCreateOpen(true)}>新建页面</Button>
+          <Link to="/knowledge/import" className="inline-flex items-center rounded-sm border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high">
+            导入内容
+          </Link>
+        </div>
+      )}
     </>
   ) : (
     <>
       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-light-surface-container-high text-light-on-surface-variant dark:bg-dark-surface-container-high dark:text-dark-on-surface-variant">
-        <Icon name="auto_stories" size={22} />
+        <Icon name={isPublic ? "public" : "auto_stories"} size={22} />
       </span>
-      <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">选择知识页开始预览</p>
-      <EmptyText>在左侧分类目录中点击文档，直接在这里阅读、编辑 Markdown 或让 Agent 修改 HTML。</EmptyText>
+      <p className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+        {isPublic ? "选择公共知识页开始阅读" : "选择知识页开始预览"}
+      </p>
+      <EmptyText>
+        {isPublic
+          ? "在左侧目录中点击公共知识页，直接在这里只读阅读；公共内容为管理员发布的版本快照。"
+          : "在左侧分类目录中点击文档，直接在这里阅读、编辑 Markdown 或让 Agent 修改 HTML。"}
+      </EmptyText>
     </>
   );
 
@@ -211,18 +249,43 @@ export default function Knowledge() {
       <div className="mx-auto flex w-full min-w-0 max-w-none flex-1 flex-col gap-gutter-sm lg:min-h-0">
         <PageHeader
           title="知识库"
+          desc={isPublic ? "管理员发布的公共知识页，所有人可只读检索与引用。" : undefined}
           actions={
             <>
-              <Button variant="secondary" size="sm" onClick={() => setManageOpen(true)} className="!h-7 !rounded-sm !px-2 !py-0 !text-label-sm">
-                <span className="flex items-center gap-1.5"><Icon name="account_tree" size={14} />管理分类</span>
-              </Button>
-              <Link to="/knowledge/import" className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-light-outline-variant bg-light-surface px-2 font-label text-label-sm text-light-on-surface transition-colors hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high">
-                <Icon name="upload_file" size={14} />
-                导入
-              </Link>
-              <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)} className="!h-7 !rounded-sm !px-2 !py-0 !text-label-sm">
-                <span className="flex items-center gap-1.5"><Icon name="add" size={15} />新建页面</span>
-              </Button>
+              <div className="inline-flex items-center rounded-sm border border-light-outline-variant bg-light-surface-container-low p-0.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+                <Button
+                  variant={scope === "personal" ? "primary" : "ghost"}
+                  size="xs"
+                  aria-pressed={scope === "personal"}
+                  onClick={() => changeScope("personal")}
+                  className="!h-6 !rounded-sm !px-2 !py-0 !text-label-xs"
+                >
+                  我的知识库
+                </Button>
+                <Button
+                  variant={scope === "public" ? "primary" : "ghost"}
+                  size="xs"
+                  aria-pressed={scope === "public"}
+                  onClick={() => changeScope("public")}
+                  className="!h-6 !rounded-sm !px-2 !py-0 !text-label-xs"
+                >
+                  公共知识库
+                </Button>
+              </div>
+              {!isPublic && (
+                <>
+                  <Button variant="secondary" size="sm" onClick={() => setManageOpen(true)} className="!h-7 !rounded-sm !px-2 !py-0 !text-label-sm">
+                    <span className="flex items-center gap-1.5"><Icon name="account_tree" size={14} />管理分类</span>
+                  </Button>
+                  <Link to="/knowledge/import" className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-light-outline-variant bg-light-surface px-2 font-label text-label-sm text-light-on-surface transition-colors hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high">
+                    <Icon name="upload_file" size={14} />
+                    导入
+                  </Link>
+                  <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)} className="!h-7 !rounded-sm !px-2 !py-0 !text-label-sm">
+                    <span className="flex items-center gap-1.5"><Icon name="add" size={15} />新建页面</span>
+                  </Button>
+                </>
+              )}
             </>
           }
         />
@@ -258,14 +321,16 @@ export default function Knowledge() {
               </button>
             )}
           </div>
-          <SelectField
-            label="状态筛选"
-            icon="filter_list"
-            value={status || "all"}
-            options={STATUS_OPTIONS}
-            onChange={(value) => setStatus(value === "all" ? "" : (value as KnowledgeStatus))}
-            className="!h-7 min-w-[96px] shrink-0 justify-between !rounded-sm !py-0 !pl-2 !pr-1.5 !text-label-sm"
-          />
+          {!isPublic && (
+            <SelectField
+              label="状态筛选"
+              icon="filter_list"
+              value={status || "all"}
+              options={STATUS_OPTIONS}
+              onChange={(value) => setStatus(value === "all" ? "" : (value as KnowledgeStatus))}
+              className="!h-7 min-w-[96px] shrink-0 justify-between !rounded-sm !py-0 !pl-2 !pr-1.5 !text-label-sm"
+            />
+          )}
           {collections.length > 0 && (
             <SelectField
               label="专题集筛选"
@@ -282,15 +347,17 @@ export default function Knowledge() {
               清除筛选
             </Button>
           )}
-          <Button variant={selectMode ? "primary" : "secondary"} size="sm" onClick={toggleSelectMode} aria-pressed={selectMode} className="!h-7 shrink-0 !rounded-sm !px-2 !py-0 !text-label-sm">
-            <span className="flex items-center gap-1.5">
-              <Icon name={selectMode ? "close" : "checklist"} size={13} />
-              {selectMode ? "退出批量" : "批量删除"}
-            </span>
-          </Button>
+          {!isPublic && (
+            <Button variant={selectMode ? "primary" : "secondary"} size="sm" onClick={toggleSelectMode} aria-pressed={selectMode} className="!h-7 shrink-0 !rounded-sm !px-2 !py-0 !text-label-sm">
+              <span className="flex items-center gap-1.5">
+                <Icon name={selectMode ? "close" : "checklist"} size={13} />
+                {selectMode ? "退出批量" : "批量删除"}
+              </span>
+            </Button>
+          )}
         </div>
 
-        {selectMode && (
+        {!isPublic && selectMode && (
           <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-light-outline-variant bg-light-surface-container-low px-3 py-2 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
             <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
               已选 {checkedIds.size} 篇
@@ -315,11 +382,11 @@ export default function Knowledge() {
                   categories={activeCategories}
                   pages={visiblePages}
                   selectedPageId={selectedPageId}
-                  selectMode={selectMode}
+                  selectMode={!isPublic && selectMode}
                   checkedIds={checkedIds}
                   filtering={hasTreeFilter}
                   onSelectPage={(page) => selectPage(page.id)}
-                  onToggleCheck={toggleCheck}
+                  onToggleCheck={isPublic ? undefined : toggleCheck}
                   onCollapse={() => setSidebarCollapsed(true)}
                 />
               </Card>

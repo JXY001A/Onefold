@@ -29,9 +29,14 @@ class Candidate:
     section_anchor: str | None = None
 
 
-def scope_filter(owner_key: str, conversation_id: str | None):
+def scope_filter(
+    owner_key: str,
+    conversation_id: str | None,
+    allow_public: bool | None = None,
+):
     """public 全量可读；personal 按 owner；temp 再按会话过滤。"""
-    allow_public = settings.public_kb_guest_read or not owner_key.startswith("guest:")
+    if allow_public is None:
+        allow_public = settings.public_kb_guest_read or not owner_key.startswith("guest:")
     return and_(
         Document.status == "ready",
         Document.kb_id.is_not(None),
@@ -55,6 +60,7 @@ def lexical_candidates(
     source_kind: str | None = None,
     any_terms: bool = False,
     query_tokens: list[str] | None = None,
+    allow_public: bool | None = None,
 ) -> list[Candidate]:
     """tsvector 召回 child；中文由 jieba 分词后写入 search_text。"""
     # 分词：调用方可传入已过滤停用词的词项
@@ -78,7 +84,7 @@ def lexical_candidates(
     
     rank = func.ts_rank_cd(tsv, tsq).label("rank")
     # 模型/用户给的 id 只能缩小范围，可见性仍由 scope_filter 兜底
-    filters = [scope_filter(owner_key, conversation_id), Chunk.kind == "child"]
+    filters = [scope_filter(owner_key, conversation_id, allow_public), Chunk.kind == "child"]
     if document_ids:
         filters.append(Document.id.in_(document_ids))
     if kb_ids:
@@ -147,13 +153,14 @@ def vector_candidates(
     document_ids: list[str] | None = None,
     kb_ids: list[str] | None = None,
     source_kind: str | None = None,
+    allow_public: bool | None = None,
 ) -> list[Candidate]:
     """pgvector 余弦距离召回 child；超过 max_distance 的明显不相关块直接丢弃。"""
 
     # 向量距离；先粗筛，最终是否采用由 rerank 决定
     distance = Chunk.embedding.cosine_distance(vector)
     filters = [
-        scope_filter(owner_key, conversation_id),
+        scope_filter(owner_key, conversation_id, allow_public),
         Chunk.kind == "child",
         Chunk.embed_status == "ready",
         Chunk.embedding.is_not(None),

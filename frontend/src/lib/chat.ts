@@ -25,6 +25,7 @@ export type Citation = {
   page_id?: string | null;
   version_id?: string | null;
   section_anchor?: string | null;
+  scope?: string;
   filename?: string;
   page?: number | null;
   heading_path?: string;

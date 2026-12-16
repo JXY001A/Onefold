@@ -3,6 +3,8 @@
 import { apiRequest as request } from "./http";
 
 export type KnowledgeFormat = "markdown" | "html";
+export type KnowledgeScope = "personal" | "public";
+export type KnowledgeSearchScope = KnowledgeScope | "all";
 export type KnowledgeStatus = "inbox" | "draft" | "published" | "archived";
 export type KnowledgeVersionStatus = "pending" | "published" | "superseded" | "discarded";
 
@@ -55,6 +57,20 @@ export type KnowledgePageSummary = {
   published_at: string | null;
   archived_at: string | null;
   index_status: "ready" | "pending" | "failed" | null;
+  scope: KnowledgeScope;
+  is_public_copy: boolean;
+  source_page_id: string | null;
+  source_version_id: string | null;
+  published_by: string | null;
+  readonly: boolean;
+  publication: {
+    page_id: string;
+    version_id: string | null;
+    source_version_id: string | null;
+    outdated: boolean;
+    published_by: string | null;
+    updated_at: string;
+  } | null;
 };
 
 export type KnowledgeVersion = {
@@ -191,8 +207,12 @@ function queryString(params: Record<string, string | number | undefined>): strin
   return qs ? `?${qs}` : "";
 }
 
-export function fetchKnowledgePages(params: PageQuery = {}): Promise<{ items: KnowledgePageSummary[]; total: number; limit: number; offset: number }> {
-  return request(`/api/knowledge/pages${queryString(params as Record<string, string | number | undefined>)}`);
+export function fetchKnowledgePages(
+  params: PageQuery = {},
+  scope: KnowledgeScope = "personal",
+): Promise<{ items: KnowledgePageSummary[]; total: number; limit: number; offset: number }> {
+  const base = scope === "public" ? "/api/knowledge/public/pages" : "/api/knowledge/pages";
+  return request(`${base}${queryString(params as Record<string, string | number | undefined>)}`);
 }
 
 export type KnowledgeSearchHit = {
@@ -216,6 +236,8 @@ export type KnowledgeSearchHit = {
   reranked: boolean;
   updated_at: string;
   unpublished: boolean;
+  scope: KnowledgeScope;
+  readonly: boolean;
 };
 
 export type KnowledgeSearchTraceStep = {
@@ -237,7 +259,7 @@ export type KnowledgeSearchStats = {
 };
 
 export type KnowledgeSearchTrace = {
-  path: "keyword" | "semantic" | "metadata" | "empty";
+  path: "keyword" | "semantic" | "metadata" | "empty" | "all";
   total_ms: number;
   steps: KnowledgeSearchTraceStep[];
   stats: KnowledgeSearchStats;
@@ -249,18 +271,30 @@ export type KnowledgeSearchResponse = {
   total: number;
   mode: "empty" | "hybrid" | "metadata";
   reranked: boolean;
+  scope?: KnowledgeSearchScope;
   trace: KnowledgeSearchTrace;
 };
 
 export function searchKnowledge(
   q: string,
-  opts: { status?: KnowledgeStatus | ""; limit?: number } = {},
+  opts: { status?: KnowledgeStatus | ""; limit?: number; scope?: KnowledgeSearchScope } = {},
 ): Promise<KnowledgeSearchResponse> {
-  return request(`/api/knowledge/search${queryString({ q, status: opts.status || undefined, limit: opts.limit ?? 12 })}`);
+  return request(
+    `/api/knowledge/search${queryString({
+      q,
+      status: opts.status || undefined,
+      scope: opts.scope && opts.scope !== "personal" ? opts.scope : undefined,
+      limit: opts.limit ?? 12,
+    })}`,
+  );
 }
 
-export function fetchKnowledgePage(pageId: string): Promise<KnowledgePageDetail> {
-  return request(`/api/knowledge/pages/${pageId}`);
+export function fetchKnowledgePage(
+  pageId: string,
+  scope: KnowledgeScope = "personal",
+): Promise<KnowledgePageDetail> {
+  const base = scope === "public" ? "/api/knowledge/public/pages" : "/api/knowledge/pages";
+  return request(`${base}/${pageId}`);
 }
 
 export function createKnowledgePage(body: Record<string, unknown>): Promise<{ page: KnowledgePageSummary; version: KnowledgeVersion }> {
@@ -327,7 +361,11 @@ export function fetchKnowledgePreview(versionId: string): Promise<KnowledgePrevi
   return request(`/api/knowledge/preview/${versionId}`);
 }
 
-export function fetchCategories(includeArchived = false): Promise<KnowledgeCategory[]> {
+export function fetchCategories(
+  includeArchived = false,
+  scope: KnowledgeScope = "personal",
+): Promise<KnowledgeCategory[]> {
+  if (scope === "public") return request("/api/knowledge/public/categories");
   return request(`/api/knowledge/categories${includeArchived ? "?include_archived=true" : ""}`);
 }
 
@@ -367,8 +405,8 @@ export function fetchCategorySuggestion(body: { title: string; summary?: string;
   });
 }
 
-export function fetchCollections(): Promise<KnowledgeCollection[]> {
-  return request("/api/knowledge/collections");
+export function fetchCollections(scope: KnowledgeScope = "personal"): Promise<KnowledgeCollection[]> {
+  return request(scope === "public" ? "/api/knowledge/public/collections" : "/api/knowledge/collections");
 }
 
 export function createCollection(body: { title: string; description?: string }): Promise<KnowledgeCollection> {
@@ -403,8 +441,8 @@ export function removePageFromCollection(collectionId: string, pageId: string): 
   return request(`/api/knowledge/collections/${collectionId}/pages/${pageId}`, { method: "DELETE" });
 }
 
-export function fetchTags(): Promise<KnowledgeTag[]> {
-  return request("/api/knowledge/tags");
+export function fetchTags(scope: KnowledgeScope = "personal"): Promise<KnowledgeTag[]> {
+  return request(scope === "public" ? "/api/knowledge/public/tags" : "/api/knowledge/tags");
 }
 
 export async function uploadKnowledgeImport(file: File): Promise<KnowledgeImportBatch> {
@@ -470,9 +508,40 @@ export function previewAssetUrl(versionId: string, entryPath = "index.html"): st
   return `/api/knowledge/preview/${versionId}/assets/${encoded}`;
 }
 
-export function pageAssetUrl(pageId: string, entryPath = "index.html"): string {
+export function pageAssetUrl(
+  pageId: string,
+  entryPath = "index.html",
+  scope: KnowledgeScope = "personal",
+): string {
   const encoded = entryPath.split("/").map(encodeURIComponent).join("/");
-  return `/api/knowledge/pages/${pageId}/assets/${encoded}`;
+  const base = scope === "public" ? "/api/knowledge/public/pages" : "/api/knowledge/pages";
+  return `${base}/${pageId}/assets/${encoded}`;
+}
+
+export type PublicPublishResult = {
+  page: KnowledgePageSummary;
+  version: KnowledgeVersion;
+  sync_status: string;
+  updated: boolean;
+};
+
+export function publishPublicKnowledgePage(
+  sourcePageId: string,
+  versionId?: string | null,
+): Promise<PublicPublishResult> {
+  return request("/api/knowledge/admin/public-pages/publish", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source_page_id: sourcePageId, version_id: versionId || undefined }),
+  });
+}
+
+export function syncPublicKnowledgePage(publicPageId: string): Promise<PublicPublishResult> {
+  return request(`/api/knowledge/admin/public-pages/${publicPageId}/sync`, { method: "POST" });
+}
+
+export function unpublishPublicKnowledgePage(publicPageId: string): Promise<{ page: KnowledgePageSummary }> {
+  return request(`/api/knowledge/admin/public-pages/${publicPageId}/unpublish`, { method: "POST" });
 }
 
 export const STATUS_LABEL: Record<string, string> = {

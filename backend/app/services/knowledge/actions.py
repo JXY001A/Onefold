@@ -17,7 +17,9 @@ from ...models import (
     ToolCall,
     now,
 )
+from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 from . import plan as plan_service
+from . import publication
 from . import publish as publish_service
 from . import taxonomy
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
@@ -31,6 +33,8 @@ CONFIRM_ACTIONS = {
     "archive_collection",
     "archive_page",
     "restore_page",
+    "publish_public_page",
+    "unpublish_public_page",
 }
 
 
@@ -129,6 +133,22 @@ def _validate_request(db: Session, owner_key: str, action_type: str, payload: di
         page = _get_page(db, owner_key, str(payload.get("page_id") or ""))
         if page.status != PageStatus.ARCHIVED.value:
             raise KnowledgeError("知识页未归档")
+    elif action_type == "publish_public_page":
+        source_id = str(payload.get("source_page_id") or "")
+        source = db.get(KnowledgePage, source_id)
+        if source is None:
+            raise KnowledgeNotFound("来源知识页不存在")
+        if source.owner_key == PUBLIC_OWNER_KEY:
+            raise KnowledgeError("该页面已经是公共知识页")
+        if source.status != PageStatus.PUBLISHED.value or not source.current_published_version_id:
+            raise KnowledgeError("只能发布已发布状态的知识页")
+    elif action_type == "unpublish_public_page":
+        public_id = str(payload.get("public_page_id") or "")
+        public_page = db.get(KnowledgePage, public_id)
+        if public_page is None or public_page.owner_key != PUBLIC_OWNER_KEY:
+            raise KnowledgeNotFound("公共知识页不存在")
+        if public_page.status == PageStatus.ARCHIVED.value:
+            raise KnowledgeError("公共知识页已下架")
     else:
         raise KnowledgeError(f"不支持的知识库操作：{action_type}")
 
@@ -286,6 +306,33 @@ def _execute(db: Session, owner_key: str, action: KnowledgeAction) -> dict:
         page = _get_page(db, owner_key, str(payload.get("page_id") or ""))
         publish_service.restore_page(db, owner_key, page.id)
         return {"summary": f"已恢复知识页「{page.title}」", "page_id": page.id}
+    if kind == "publish_public_page":
+        admin_id = owner_key.split(":", 1)[-1]
+        result = publication.publish_public_page(
+            db,
+            admin_id,
+            str(payload.get("source_page_id") or ""),
+            version_id=payload.get("version_id") or None,
+        )
+        public_page = result["page"]
+        version = result["version"]
+        title = public_page.get("title") or "公共知识页"
+        version_no = version["version_no"] if version else public_page.get("version_no", 1)
+        return {
+            "summary": f"已发布「{title}」到公共知识库 v{version_no}",
+            "page_id": public_page["id"],
+            "source_page_id": payload.get("source_page_id"),
+            "sync_status": result.get("sync_status"),
+        }
+    if kind == "unpublish_public_page":
+        admin_id = owner_key.split(":", 1)[-1]
+        page = publication.unpublish_public_page(
+            db, admin_id, str(payload.get("public_page_id") or "")
+        )
+        return {
+            "summary": f"已从公共知识库下架「{page.get('title') or '公共知识页'}」",
+            "page_id": page.get("id"),
+        }
     raise KnowledgeError(f"不支持的知识库操作：{kind}")
 
 

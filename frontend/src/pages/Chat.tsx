@@ -24,6 +24,8 @@ export default function Chat() {
   const [turnJump, setTurnJump] = useState<TurnJumpTarget | null>(null);
   const [knowledgePages, setKnowledgePages] = useState<KnowledgePageSummary[]>([]);
   const [knowledgeCategories, setKnowledgeCategories] = useState<KnowledgeCategory[]>([]);
+  const [publicKnowledgePages, setPublicKnowledgePages] = useState<KnowledgePageSummary[]>([]);
+  const [publicKnowledgeCategories, setPublicKnowledgeCategories] = useState<KnowledgeCategory[]>([]);
   const [selectedKnowledge, setSelectedKnowledge] = useState<KnowledgePageSummary[]>([]);
   const { me, refresh: refreshMe } = useAuth();
   const toast = useToast();
@@ -87,16 +89,26 @@ export default function Chat() {
     if (me?.kind !== "user") {
       setKnowledgePages([]);
       setKnowledgeCategories([]);
+      setPublicKnowledgePages([]);
+      setPublicKnowledgeCategories([]);
       setSelectedKnowledge([]);
       return;
     }
     let cancelled = false;
-    void Promise.all([fetchKnowledgePages({ limit: 200 }), fetchCategories()])
-      .then(([result, cats]) => {
+    void Promise.all([
+      fetchKnowledgePages({ limit: 200 }),
+      fetchCategories(),
+      fetchKnowledgePages({ limit: 200 }, "public"),
+      fetchCategories(false, "public"),
+    ])
+      .then(([result, cats, publicResult, publicCats]) => {
         if (cancelled) return;
         setKnowledgePages(result.items);
         setKnowledgeCategories(cats.filter((cat) => cat.status === "active"));
-        setSelectedKnowledge((prev) => prev.filter((item) => result.items.some((page) => page.id === item.id)));
+        setPublicKnowledgePages(publicResult.items);
+        setPublicKnowledgeCategories(publicCats.filter((cat) => cat.status === "active"));
+        const available = [...result.items, ...publicResult.items];
+        setSelectedKnowledge((prev) => prev.filter((item) => available.some((page) => page.id === item.id)));
       })
       .catch(() => undefined);
     return () => {
@@ -191,6 +203,8 @@ export default function Chat() {
           canAttach={me?.kind === "user"}
           knowledgePages={knowledgePages}
           knowledgeCategories={knowledgeCategories}
+          publicKnowledgePages={publicKnowledgePages}
+          publicKnowledgeCategories={publicKnowledgeCategories}
           selectedKnowledge={selectedKnowledge}
           onPickKnowledge={pickKnowledge}
           onRemoveKnowledge={removeKnowledge}

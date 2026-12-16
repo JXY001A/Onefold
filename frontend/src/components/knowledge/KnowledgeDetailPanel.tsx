@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { useTheme } from "../../context/ThemeContext";
 import {
@@ -9,10 +10,15 @@ import {
   deleteKnowledgePage,
   fetchKnowledgePage,
   pageAssetUrl,
+  publishPublicKnowledgePage,
   restoreKnowledgePage,
+  syncPublicKnowledgePage,
+  unpublishPublicKnowledgePage,
   type KnowledgePageDetail,
+  type KnowledgeScope,
   type KnowledgeVersion,
 } from "../../lib/knowledge";
+import { canUseAdmin } from "../../lib/roles";
 import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
@@ -26,14 +32,17 @@ import { FormatBadge, IndexStatusBadge, StatusBadge } from "./KnowledgeBits";
 
 type Props = {
   pageId: string;
+  scope?: KnowledgeScope;
   focusAnchor?: string | null;
   onClose?: () => void;
   onChanged?: () => void;
   onDeleted?: (pageId: string) => void;
 };
 
-/** 知识库内嵌预览面板：阅读、元信息编辑、Markdown 编辑、Agent 修改入口、归档与删除。 */
-export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onChanged, onDeleted }: Props) {
+/** 知识库内嵌预览面板：个人页可编辑管理，公共页只读预览。 */
+export default function KnowledgeDetailPanel({ pageId, scope = "personal", focusAnchor, onClose, onChanged, onDeleted }: Props) {
+  const { me } = useAuth();
+  const isAdmin = canUseAdmin(me?.role);
   const toast = useToast();
   const { theme } = useTheme();
   const navigate = useNavigate();
@@ -48,6 +57,8 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
   const [saving, setSaving] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmPublicPublish, setConfirmPublicPublish] = useState(false);
+  const [confirmPublicUnpublish, setConfirmPublicUnpublish] = useState(false);
   const [busy, setBusy] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -96,13 +107,13 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
   const load = useCallback(async () => {
     try {
       setError(null);
-      setPage(await fetchKnowledgePage(pageId));
+      setPage(await fetchKnowledgePage(pageId, scope));
     } catch (exc) {
       setError((exc as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [pageId]);
+  }, [pageId, scope]);
 
   const pendingIndex = page?.index_status === "pending";
 
@@ -122,6 +133,8 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
     setEditOpen(false);
     setConfirmArchive(false);
     setConfirmDelete(false);
+    setConfirmPublicPublish(false);
+    setConfirmPublicUnpublish(false);
     void load();
   }, [load]);
 
@@ -144,6 +157,8 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
   const version: KnowledgeVersion | undefined = page.content ?? page.pending;
   const pending = page.pending;
   const isArchived = page.status === "archived";
+  const readOnly = scope === "public" || page.readonly;
+  const publication = page.publication;
 
   const openEditMarkdown = () => {
     const source = page.content ?? pending;
@@ -211,6 +226,44 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
     }
   };
 
+  const doPublishPublic = async () => {
+    setConfirmPublicPublish(false);
+    setBusy(true);
+    try {
+      const result = publication
+        ? await syncPublicKnowledgePage(publication.page_id)
+        : await publishPublicKnowledgePage(page.id);
+      toast.push(
+        "success",
+        result.updated
+          ? `已发布到公共知识库 v${result.version.version_no}`
+          : "公共版本已是最新",
+      );
+      await load();
+      onChanged?.();
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doUnpublishPublic = async () => {
+    setConfirmPublicUnpublish(false);
+    if (!publication) return;
+    setBusy(true);
+    try {
+      await unpublishPublicKnowledgePage(publication.page_id);
+      toast.push("success", "已从公共知识库下架，个人页面不受影响");
+      await load();
+      onChanged?.();
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const doDelete = async () => {
     setConfirmDelete(false);
     setBusy(true);
@@ -257,30 +310,72 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
             <FormatBadge format={page.format} />
             <StatusBadge status={page.status} />
             <IndexStatusBadge status={page.index_status} />
+            {readOnly && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-light-brand-purple/35 bg-light-brand-purple/10 px-1.5 py-0.5 font-label text-label-xs font-medium text-light-brand-purple dark:border-dark-context-1/45 dark:bg-dark-context-1/15 dark:text-dark-context-1">
+                <Icon name="public" size={12} />
+                公共知识库 · 只读
+              </span>
+            )}
+            {!readOnly && publication && (
+              <span className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-label text-label-xs font-medium ${
+                publication.outdated
+                  ? "bg-light-warning-container text-light-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container"
+                  : "bg-light-primary-container text-light-on-primary-container dark:bg-dark-primary-container dark:text-dark-on-primary-container"
+              }`}>
+                <Icon name="public" size={12} />
+                {publication.outdated ? "已公开 · 公共版本待更新" : "已公开"}
+              </span>
+            )}
             <span className="hidden min-w-0 truncate font-label text-label-sm text-light-outline sm:inline dark:text-dark-outline">
               {page.category_path || "未分类"} · v{version?.version_no ?? page.version_no}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            {page.format === "markdown" && !isArchived && (
+            {isAdmin && !readOnly && page.status === "published" && (
+              <Button
+                variant={publication?.outdated ? "primary" : "secondary"}
+                size="xs"
+                onClick={() => setConfirmPublicPublish(true)}
+                disabled={busy}
+                title={
+                  publication
+                    ? publication.outdated
+                      ? "个人页已有更新版本，同步到公共知识库"
+                      : "更新公共知识库中的公共版本"
+                    : "把当前已发布版本发布到公共知识库"
+                }
+                className="!h-7 mr-1 shrink-0 !rounded-sm !px-2 !py-0 !text-label-sm"
+              >
+                <span className="flex items-center gap-1">
+                  <Icon name="public" size={14} />
+                  {publication ? "更新公共版本" : "发布到公共知识库"}
+                </span>
+              </Button>
+            )}
+            {page.format === "markdown" && !isArchived && !readOnly && (
               <Button variant="ghost" size="icon" onClick={openEditMarkdown} disabled={busy} title="编辑 Markdown" aria-label="编辑 Markdown" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 <Icon name="edit" size={16} />
               </Button>
             )}
-            {page.format === "html" && !isArchived && (
+            {page.format === "html" && !isArchived && !readOnly && (
               <Button variant="ghost" size="icon" onClick={askAgentToEdit} disabled={busy} title="让 Agent 修改" aria-label="让 Agent 修改" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 <Icon name="auto_fix_high" size={16} />
               </Button>
             )}
-            <Button variant="ghost" size="icon" onClick={() => setMetaOpen(true)} disabled={isArchived || busy} title="编辑信息" aria-label="编辑信息" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <Icon name="tune" size={16} />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={() => setVersionsOpen(true)} disabled={busy} title="版本历史" aria-label="版本历史" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <Icon name="history" size={16} />
-            </Button>
+            {!readOnly && (
+              <Button variant="ghost" size="icon" onClick={() => setMetaOpen(true)} disabled={isArchived || busy} title="编辑信息" aria-label="编辑信息" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <Icon name="tune" size={16} />
+              </Button>
+            )}
+            {!readOnly && (
+              <Button variant="ghost" size="icon" onClick={() => setVersionsOpen(true)} disabled={busy} title="版本历史" aria-label="版本历史" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <Icon name="history" size={16} />
+              </Button>
+            )}
             <Button variant="ghost" size="icon" onClick={() => void toggleFullscreen()} title="全屏预览" aria-label="全屏预览" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <Icon name="fullscreen" size={16} />
             </Button>
+            {!readOnly && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <Button variant="ghost" size="icon" title="更多操作" aria-label="更多操作" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -302,6 +397,44 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
                       在新页面打开
                     </Link>
                   </DropdownMenu.Item>
+                  {isAdmin && !publication && page.status === "published" && (
+                    <DropdownMenu.Item
+                      onSelect={() => setConfirmPublicPublish(true)}
+                      className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-on-surface outline-none hover:bg-light-surface-container-high data-[highlighted]:bg-light-surface-container-high dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high dark:data-[highlighted]:bg-dark-surface-container-high"
+                    >
+                      <Icon name="public" size={14} />
+                      发布到公共知识库
+                    </DropdownMenu.Item>
+                  )}
+                  {isAdmin && publication && (
+                    <>
+                      <DropdownMenu.Item asChild>
+                        <Link
+                          to={`/knowledge?scope=public&page=${publication.page_id}`}
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-on-surface outline-none hover:bg-light-surface-container-high data-[highlighted]:bg-light-surface-container-high dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high dark:data-[highlighted]:bg-dark-surface-container-high"
+                        >
+                          <Icon name="visibility" size={14} />
+                          查看公共页面
+                        </Link>
+                      </DropdownMenu.Item>
+                      {page.status === "published" && (
+                        <DropdownMenu.Item
+                          onSelect={() => setConfirmPublicPublish(true)}
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-on-surface outline-none hover:bg-light-surface-container-high data-[highlighted]:bg-light-surface-container-high dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high dark:data-[highlighted]:bg-dark-surface-container-high"
+                        >
+                          <Icon name="sync" size={14} />
+                          {publication.outdated ? "更新公共版本（有新版本）" : "更新公共版本"}
+                        </DropdownMenu.Item>
+                      )}
+                      <DropdownMenu.Item
+                        onSelect={() => setConfirmPublicUnpublish(true)}
+                        className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-error outline-none hover:bg-light-error/10 data-[highlighted]:bg-light-error/10 dark:text-dark-error dark:hover:bg-dark-error/10 dark:data-[highlighted]:bg-dark-error/10"
+                      >
+                        <Icon name="public_off" size={14} />
+                        从公共知识库下架
+                      </DropdownMenu.Item>
+                    </>
+                  )}
                   {!isArchived ? (
                     <>
                       <DropdownMenu.Item
@@ -331,6 +464,7 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
+            )}
             {onClose && (
               <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭预览" title="关闭预览" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 <Icon name="close" size={16} />
@@ -372,7 +506,7 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
                 ref={iframeRef}
                 key={`${version.id}-${theme}`}
                 title={page.title}
-                src={`${pageAssetUrl(page.id, version.html_entry_path)}?v=${version.id}&theme=${theme}`}
+                src={`${pageAssetUrl(page.id, version.html_entry_path, scope)}?v=${version.id}&theme=${theme}`}
                 sandbox="allow-scripts allow-forms allow-modals allow-downloads"
                 onLoad={() => {
                   if (focusAnchor) {
@@ -397,14 +531,16 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
       </div>
 
       <MetaEditDialog open={metaOpen} page={page} onOpenChange={setMetaOpen} onSaved={() => { void load(); onChanged?.(); }} />
-      <VersionHistoryDialog
-        open={versionsOpen}
-        pageId={page.id}
-        currentPublishedVersionId={page.current_published_version_id}
-        pendingVersionId={page.pending_version_id}
-        onOpenChange={setVersionsOpen}
-        onChanged={() => { void load(); onChanged?.(); }}
-      />
+      {!readOnly && (
+        <VersionHistoryDialog
+          open={versionsOpen}
+          pageId={page.id}
+          currentPublishedVersionId={page.current_published_version_id}
+          pendingVersionId={page.pending_version_id}
+          onOpenChange={setVersionsOpen}
+          onChanged={() => { void load(); onChanged?.(); }}
+        />
+      )}
       <KnowledgeDialog
         open={editOpen}
         onOpenChange={setEditOpen}
@@ -438,6 +574,28 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
         confirmText="确认删除"
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => void doDelete()}
+      />
+      <ConfirmDialog
+        open={confirmPublicPublish}
+        title={publication ? "更新公共版本" : "发布到公共知识库"}
+        desc={
+          publication
+            ? `将把《${page.title}》当前已发布版本同步为新的公共知识页版本，普通用户只读；个人页面保持不变。`
+            : `将把《${page.title}》当前已发布版本复制为公共知识库只读快照，所有登录用户可检索阅读；个人页面保持不变。`
+        }
+        confirmText={publication ? "确认更新" : "确认发布"}
+        danger={false}
+        onCancel={() => setConfirmPublicPublish(false)}
+        onConfirm={() => void doPublishPublic()}
+      />
+      <ConfirmDialog
+        open={confirmPublicUnpublish}
+        title="从公共知识库下架"
+        desc={`下架后《${page.title}》的公共副本会立即退出公共列表与搜索，个人知识页不受影响，可再次发布。`}
+        confirmText="确认下架"
+        danger
+        onCancel={() => setConfirmPublicUnpublish(false)}
+        onConfirm={() => void doUnpublishPublic()}
       />
     </div>
   );

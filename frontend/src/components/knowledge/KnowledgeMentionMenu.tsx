@@ -17,7 +17,11 @@ function FolderIcon({ row }: { row: Extract<MentionRow, { kind: "folder" }> }) {
     <Icon
       name={row.expanded ? "folder_open" : "folder"}
       size={16}
-      className={row.folderType === "knowledge" ? "shrink-0 text-light-primary/80 dark:text-dark-primary/80" : "shrink-0 text-light-outline dark:text-dark-outline"}
+      className={
+        row.folderType === "knowledge" || row.folderType === "public_knowledge"
+          ? "shrink-0 text-light-primary/80 dark:text-dark-primary/80"
+          : "shrink-0 text-light-outline dark:text-dark-outline"
+      }
     />
   );
 }

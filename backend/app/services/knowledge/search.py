@@ -12,10 +12,12 @@ from ...config import settings
 from ...knowledge_status import PageStatus
 from ...models import KnowledgePage, KnowledgePageVersion
 from ...rag.retrieve import retrieve_chunks
+from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 from . import store
 from .errors import KnowledgeError
 
 VALID_STATUSES = {"inbox", "draft", "published", "archived"}
+VALID_SCOPES = {"personal", "public", "all"}
 # 中文单字虚词/常用动词：不参与词法召回与关键词校验，避免“都/算/与/度”把无关片段拉进来
 _STOP_SINGLE = set("的了和与及或在是都也就还又很太更最不没有为以于而但卻算把被让给对从到向跟同之其这那哪吗呢吧啊哦嗯一个些点着过地得度")
 _STOP_WORDS = {
@@ -206,6 +208,73 @@ def _build_trace(
     }
 
 
+def _merge_scope_results(personal: dict, public: dict, limit: int) -> dict:
+    items: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for item in [*personal["items"], *public["items"]]:
+        key = (str(item.get("kind")), str(item.get("chunk_id") or item["page_id"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(item)
+        if len(items) >= limit:
+            break
+    step_map: dict[str, dict] = {}
+    for source in (personal["trace"], public["trace"]):
+        for step in source["steps"]:
+            current = step_map.setdefault(
+                step["key"],
+                {
+                    "key": step["key"],
+                    "label": step["label"],
+                    "ms": 0.0,
+                    "skipped": True,
+                },
+            )
+            current["ms"] = round(current["ms"] + float(step.get("ms") or 0.0), 2)
+            current["skipped"] = current["skipped"] and bool(step.get("skipped"))
+    stats = {
+        "query_terms": max(
+            personal["trace"]["stats"]["query_terms"],
+            public["trace"]["stats"]["query_terms"],
+        ),
+        "lexical_candidates": max(
+            personal["trace"]["stats"]["lexical_candidates"],
+            public["trace"]["stats"]["lexical_candidates"],
+        ),
+        "vector_candidates": max(
+            personal["trace"]["stats"]["vector_candidates"],
+            public["trace"]["stats"]["vector_candidates"],
+        ),
+        "fused_candidates": max(
+            personal["trace"]["stats"]["fused_candidates"],
+            public["trace"]["stats"]["fused_candidates"],
+        ),
+        "chunk_hits": sum(1 for item in items if item["kind"] == "chunk"),
+        "metadata_hits": sum(1 for item in items if item["kind"] == "metadata"),
+        "matched_documents": len({item["page_id"] for item in items}),
+        "text_chars": sum(len(item.get("snippet") or "") for item in items),
+    }
+    trace = {
+        "path": "all",
+        "total_ms": round(
+            float(personal["trace"]["total_ms"]) + float(public["trace"]["total_ms"]),
+            2,
+        ),
+        "steps": list(step_map.values()),
+        "stats": stats,
+    }
+    return {
+        "query": personal["query"],
+        "items": items,
+        "total": len(items),
+        "mode": "hybrid" if any(item["kind"] == "chunk" for item in items) else "metadata",
+        "reranked": bool(personal["reranked"] or public["reranked"]),
+        "scope": "all",
+        "trace": trace,
+    }
+
+
 def search_knowledge(
     db: Session,
     owner_key: str,
@@ -213,7 +282,21 @@ def search_knowledge(
     *,
     status: str | None = None,
     limit: int = 12,
+    scope: str = "personal",
 ) -> dict:
+    if scope not in VALID_SCOPES:
+        raise KnowledgeError("非法搜索范围")
+    if scope == "all":
+        personal = search_knowledge(
+            db, owner_key, query, status=status, limit=limit, scope="personal"
+        )
+        public = search_knowledge(
+            db, owner_key, query, status=status, limit=limit, scope="public"
+        )
+        return _merge_scope_results(personal, public, max(1, min(limit, 30)))
+
+    target_owner = PUBLIC_OWNER_KEY if scope == "public" else owner_key
+    allow_public = scope == "public"
     total_start = time.perf_counter()
     q = (query or "").strip()[:200]
     if not q:
@@ -223,6 +306,7 @@ def search_knowledge(
             "total": 0,
             "mode": "empty",
             "reranked": False,
+            "scope": scope,
             "trace": {
                 "path": "empty",
                 "total_ms": 0.0,
@@ -262,6 +346,7 @@ def search_knowledge(
             "top_k": min(limit * 2, 30),
             "db": db,
             "source_kind": "knowledge_page",
+            "allow_public": allow_public,
             "any_terms": True,
             "query_tokens": terms,
         }
@@ -270,7 +355,7 @@ def search_knowledge(
         keyword_stats: dict = {}
         chunks, reranked = retrieve_chunks(
             q,
-            owner_key,
+            target_owner,
             require_terms=terms,
             prefer_lexical=True,
             lexical_only=True,
@@ -289,7 +374,7 @@ def search_knowledge(
             semantic_stats: dict = {}
             chunks, reranked = retrieve_chunks(
                 q,
-                owner_key,
+                target_owner,
                 require_terms=None,
                 prefer_lexical=False,
                 use_rerank=True,
@@ -309,7 +394,7 @@ def search_knowledge(
         page_ids = {chunk.page_id for chunk in chunks if chunk.page_id}
         page_rows = (
             db.query(KnowledgePage)
-            .filter(KnowledgePage.owner_key == owner_key, KnowledgePage.id.in_(page_ids))
+            .filter(KnowledgePage.owner_key == target_owner, KnowledgePage.id.in_(page_ids))
             .all()
             if page_ids
             else []
@@ -350,6 +435,8 @@ def search_knowledge(
                     "reranked": reranked,
                     "updated_at": page.updated_at.isoformat() if page.updated_at else "",
                     "unpublished": False,
+                    "scope": scope,
+                    "readonly": scope == "public",
                 }
             )
             chunk_text_chars += len(chunk.text or "")
@@ -359,13 +446,13 @@ def search_knowledge(
     # 元数据兜底：未发布页面只按标题/摘要/正文匹配；已发布页面若只有标题命中且没有 RAG 命中也会补一条
     metadata_start = time.perf_counter()
     meta_items, _ = store.list_pages(
-        db, owner_key, status=status or None, q=q, limit=min(limit * 2, 40), offset=0
+        db, target_owner, status=status or None, q=q, limit=min(limit * 2, 40), offset=0
     )
     for meta in meta_items:
         if len(items) >= limit:
             break
         page = db.get(KnowledgePage, meta["id"])
-        if page is None or page.owner_key != owner_key:
+        if page is None or page.owner_key != target_owner:
             continue
         if page.status == PageStatus.PUBLISHED.value and page.id in represented_pages:
             continue
@@ -391,6 +478,8 @@ def search_knowledge(
                 "reranked": False,
                 "updated_at": page.updated_at.isoformat() if page.updated_at else "",
                 "unpublished": page.status != PageStatus.PUBLISHED.value,
+                "scope": scope,
+                "readonly": scope == "public",
             }
         )
         metadata_text_chars += len(snippet or "")
@@ -423,6 +512,7 @@ def search_knowledge(
         "total": len(final_items),
         "mode": mode,
         "reranked": reranked,
+        "scope": scope,
         "trace": _build_trace(
             path=path,
             total_ms=total_ms,

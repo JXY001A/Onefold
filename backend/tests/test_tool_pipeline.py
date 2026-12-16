@@ -6,6 +6,7 @@ import pytest
 
 from app.agent.context.snapshot import build_context_snapshot
 from app.agent.core.plan import PlanState
+from app.agent.policy import build_access_context
 from app.agent.tools import registry as tool_registry
 from app.agent.tools.registry import TOOL_BY_NAME, ToolContext, ToolScope, execute, specs_for
 from app.config import settings
@@ -24,10 +25,21 @@ def test_every_registered_tool_has_descriptor_and_display_metadata(monkeypatch):
         spec["function"]["name"]
         for spec in specs_for(args, guest=True, **flags)
     }
-    names = user_names | guest_names
+    admin_names = {
+        spec["function"]["name"]
+        for spec in specs_for(
+            args,
+            guest=False,
+            access=build_access_context("user:a1", "admin"),
+            **flags,
+        )
+    }
+    names = user_names | guest_names | admin_names
     assert names == set(TOOL_BY_NAME)
     assert "run_code" in user_names and "run_skill_script" not in user_names
     assert "run_skill_script" in guest_names and "run_code" not in guest_names
+    assert "list_public_knowledge_pages" in admin_names
+    assert "list_public_knowledge_pages" not in user_names
     for name in names:
         descriptor = TOOL_BY_NAME[name]
         assert descriptor.label
@@ -143,6 +155,12 @@ async def test_every_descriptor_dispatches_through_execute(monkeypatch):
         "run_save_knowledge_page_draft",
         "run_update_knowledge_page_meta",
         "run_manage_knowledge_taxonomy",
+        "run_list_public_knowledge_pages",
+        "run_read_public_knowledge_page",
+        "run_publish_public_knowledge_page",
+        "run_unpublish_public_knowledge_page",
+        "run_update_public_knowledge_page_meta",
+        "run_manage_public_knowledge_taxonomy",
     ):
         monkeypatch.setattr(tool_registry, name, fake_scope_tool)
     monkeypatch.setattr(tool_registry.web, "search", fake_web)
@@ -155,7 +173,12 @@ async def test_every_descriptor_dispatches_through_execute(monkeypatch):
             query="q",
             step=1,
             plan=plan,
-            scope=ToolScope("user:u1", "conv-1"),
+            scope=ToolScope(
+                "user:u1",
+                "conv-1",
+                role="admin",
+                access=build_access_context("user:u1", "admin", conversation_id="conv-1"),
+            ),
         )
         args = '{"goal":"目标","items":[{"title":"步骤","status":"in_progress"}]}' if descriptor.name == "todo_write" else "{}"
         result = await execute(descriptor.name, args, ctx, f"call-{descriptor.name}")

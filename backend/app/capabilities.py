@@ -18,19 +18,26 @@ class Capability(str, Enum):
     LAB_VIEW_ALL = "lab_view_all"
     SPEC_EDIT = "spec_edit"
     SKILL_PUBLIC_MANAGE = "skill_public_manage"
+    KNOWLEDGE_PUBLIC_MANAGE = "knowledge_public_manage"
 
 
 # 角色 → 能力；新增能力时只改这张表，不在路由里散写角色判断
 _ROLE_CAPS: dict[str, frozenset[Capability]] = {
     Role.GUEST.value: frozenset(),
     Role.MEMBER.value: frozenset({Capability.LAB_VIEW_OWN}),
-    Role.ADMIN.value: frozenset({Capability.ADMIN_ACCESS, Capability.LAB_VIEW_OWN, Capability.SKILL_PUBLIC_MANAGE}),
+    Role.ADMIN.value: frozenset({
+        Capability.ADMIN_ACCESS,
+        Capability.LAB_VIEW_OWN,
+        Capability.SKILL_PUBLIC_MANAGE,
+        Capability.KNOWLEDGE_PUBLIC_MANAGE,
+    }),
     Role.SUPERADMIN.value: frozenset({
         Capability.ADMIN_ACCESS,
         Capability.LAB_VIEW_OWN,
         Capability.LAB_VIEW_ALL,
         Capability.SPEC_EDIT,
         Capability.SKILL_PUBLIC_MANAGE,
+        Capability.KNOWLEDGE_PUBLIC_MANAGE,
     }),
 }
 

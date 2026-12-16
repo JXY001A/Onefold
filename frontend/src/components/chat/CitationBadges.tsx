@@ -22,10 +22,13 @@ export default function CitationBadges({ citations }: Props) {
             : "border-light-error/40 text-light-error dark:border-dark-error/40 dark:text-dark-error"
         }`;
         if (citation.valid && citation.kind === "knowledge_page" && citation.page_id) {
+          const target = citation.scope === "public"
+            ? `/knowledge?scope=public&page=${citation.page_id}${citation.section_anchor ? `&anchor=${encodeURIComponent(citation.section_anchor)}` : ""}`
+            : `/knowledge?page=${citation.page_id}`;
           return (
             <Link
               key={citation.id}
-              to={`/knowledge?page=${citation.page_id}`}
+              to={target}
               title={citation.section_anchor ? `知识页 · ${citation.section_anchor}` : "打开引用的知识页"}
               className={`${tone} hover:underline`}
             >

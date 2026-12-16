@@ -37,6 +37,7 @@ export default function UserMenu({ rail = false, compact = false }: Props) {
         <Button
           variant="ghost"
           aria-label="打开用户菜单"
+          title={rail ? "打开用户菜单" : undefined}
           className={rail
             ? "!h-9 !w-9 !p-0 rounded-full"
             : "!h-auto w-full !justify-start gap-gutter-sm !px-1 py-1"}

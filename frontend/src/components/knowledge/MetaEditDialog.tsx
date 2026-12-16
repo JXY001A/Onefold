@@ -28,7 +28,6 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
   const [title, setTitle] = useState(page.title);
   const [summary, setSummary] = useState(page.summary);
   const [categoryId, setCategoryId] = useState(page.category_id ?? "");
-  const [visibility, setVisibility] = useState(page.visibility);
   const [tagsText, setTagsText] = useState(page.tags.join(", "));
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [collections, setCollections] = useState<KnowledgeCollection[]>([]);
@@ -40,7 +39,6 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
     setTitle(page.title);
     setSummary(page.summary);
     setCategoryId(page.category_id ?? "");
-    setVisibility(page.visibility);
     setTagsText(page.tags.join(", "));
     setSelectedCollections(page.collections.map((c) => c.id));
     void Promise.all([fetchCategories(), fetchCollections()])
@@ -67,7 +65,6 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
         title: title.trim(),
         summary: summary.trim(),
         category_id: categoryId || null,
-        visibility,
         tags,
       });
       const before = new Set(page.collections.map((c) => c.id));
@@ -90,17 +87,13 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
     { value: "", label: "未分类" },
     ...categories.map((cat) => ({ value: cat.id, label: categoryLabelPath(categories, cat.id) })),
   ];
-  const visibilityOptions = [
-    { value: "private", label: "仅自己可见" },
-    { value: "public", label: "公开到公共知识库" },
-  ];
 
   return (
     <KnowledgeDialog
       open={open}
       onOpenChange={onOpenChange}
       title="编辑页面信息"
-      desc="修改标题、摘要、分类、标签与可见范围；不会改变正文版本。"
+      desc="修改标题、摘要、分类与标签；不会改变正文版本。公开到公共知识库请使用管理员发布。"
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={saving}>取消</Button>
@@ -111,15 +104,9 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
       <div className="flex flex-col gap-gutter-md">
         <Field label="标题"><TextInput value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} /></Field>
         <Field label="一句话摘要"><Textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} maxLength={500} /></Field>
-        <div className="grid gap-gutter-md sm:grid-cols-2">
-          <div className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">分类</span>
-            <SelectField label="分类" value={categoryId} options={categoryOptions} onChange={setCategoryId} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">可见范围</span>
-            <SelectField label="可见范围" value={visibility} options={visibilityOptions} onChange={(value) => setVisibility(value as "private" | "public")} />
-          </div>
+        <div className="flex flex-col gap-1">
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">分类</span>
+          <SelectField label="分类" value={categoryId} options={categoryOptions} onChange={setCategoryId} />
         </div>
         <Field label="标签（逗号分隔）"><TextInput value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="如：检索, 数学" /></Field>
         {collections.length > 0 && (

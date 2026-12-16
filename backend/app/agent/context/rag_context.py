@@ -14,6 +14,7 @@ def collect_rag_chunks(
     top_k: int,
     enabled: bool,
     registry: CitationRegistry | None = None,
+    allow_public: bool | None = None,
 ) -> list[dict]:
     if not enabled:
         return []
@@ -24,6 +25,7 @@ def collect_rag_chunks(
         owner_key=owner_key,
         conversation_id=conversation_id,
         top_k=top_k,
+        allow_public=allow_public,
     ):
         out.append(
             {

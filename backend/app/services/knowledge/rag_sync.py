@@ -107,7 +107,8 @@ def _build_chunk_rows(doc: Document, version: KnowledgePageVersion, specs, vecto
 
 
 def _shadow_doc(db: Session, page: KnowledgePage, version: KnowledgePageVersion) -> Document:
-    is_public = page.visibility == "public"
+    # 公共归属只认 owner_key=public 的副本，杜绝个人页误写入公共知识库作用域
+    is_public = page.owner_key == PUBLIC_OWNER_KEY
     if is_public:
         kb = ensure_public_kb(db)
         owner_key = PUBLIC_OWNER_KEY

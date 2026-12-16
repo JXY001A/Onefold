@@ -35,6 +35,7 @@ class CreatorType(str, Enum):
     USER = "user"
     AGENT = "agent"
     IMPORT = "import"
+    ADMIN = "admin"
 
 
 class ImportStatus(str, Enum):

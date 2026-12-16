@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.capabilities import Capability, has_capability
 from app.db import get_db
 from app.services.knowledge import actions as action_service
 from ..core.deps import Principal, current_principal
 
 router = APIRouter()
+PUBLIC_ACTION_TYPES = {"publish_public_page", "unpublish_public_page"}
 
 
 class ReviseIn(BaseModel):
@@ -33,6 +35,11 @@ def confirm_action(
     principal: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
+    action = action_service.get_action(db, principal.owner_key, action_id)
+    if action.action_type in PUBLIC_ACTION_TYPES and not has_capability(
+        principal, Capability.KNOWLEDGE_PUBLIC_MANAGE
+    ):
+        raise HTTPException(403, "公共知识库操作仅允许管理员确认")
     action = action_service.confirm_action(db, principal.owner_key, action_id)
     return action_service.serialize_action(action)
 

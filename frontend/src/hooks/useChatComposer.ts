@@ -8,6 +8,7 @@ import {
 import type { KnowledgeCategory, KnowledgePageSummary } from "../lib/knowledge";
 import {
   MENTION_ROOT_KNOWLEDGE,
+  MENTION_ROOT_PUBLIC_KNOWLEDGE,
   MENTION_ROOT_SKILLS,
   buildMentionRows,
   type MentionRow,
@@ -27,13 +28,16 @@ type Options = {
   maxChars: number;
   knowledgePages?: KnowledgePageSummary[];
   knowledgeCategories?: KnowledgeCategory[];
+  publicKnowledgePages?: KnowledgePageSummary[];
+  publicKnowledgeCategories?: KnowledgeCategory[];
   selectedKnowledgeIds?: string[];
   onPickKnowledge?: (page: KnowledgePageSummary) => void;
 };
 
 export type MentionState = { start: number; query: string };
 
-const defaultExpanded = () => new Set<string>([MENTION_ROOT_SKILLS, MENTION_ROOT_KNOWLEDGE]);
+const defaultExpanded = () =>
+  new Set<string>([MENTION_ROOT_SKILLS, MENTION_ROOT_KNOWLEDGE, MENTION_ROOT_PUBLIC_KNOWLEDGE]);
 
 /** 输入区交互控制：@ 级联树菜单、中文输入法保护、粘贴与拖拽附件。 */
 export function useChatComposer({
@@ -49,6 +53,8 @@ export function useChatComposer({
   maxChars,
   knowledgePages = [],
   knowledgeCategories = [],
+  publicKnowledgePages = [],
+  publicKnowledgeCategories = [],
   onPickKnowledge,
 }: Options) {
   const [mention, setMention] = useState<MentionState | null>(null);
@@ -63,11 +69,13 @@ export function useChatComposer({
             skills,
             pages: knowledgePages,
             categories: knowledgeCategories,
+            publicPages: publicKnowledgePages,
+            publicCategories: publicKnowledgeCategories,
             query: mention.query,
             expanded,
           })
         : [],
-    [mention, skills, knowledgePages, knowledgeCategories, expanded],
+    [mention, skills, knowledgePages, knowledgeCategories, publicKnowledgePages, publicKnowledgeCategories, expanded],
   );
   const activeIndex = Math.min(mentionIndex, Math.max(0, rows.length - 1));
 

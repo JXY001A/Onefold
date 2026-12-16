@@ -4,9 +4,11 @@ import { skillBrief } from "./skills";
 
 export const MENTION_ROOT_SKILLS = "__mention_skills__";
 export const MENTION_ROOT_KNOWLEDGE = "__mention_knowledge__";
+export const MENTION_ROOT_PUBLIC_KNOWLEDGE = "__mention_public_knowledge__";
 export const MENTION_UNCATEGORIZED = "__mention_uncategorized__";
+export const MENTION_PUBLIC_UNCATEGORIZED = "__mention_public_uncategorized__";
 
-export type MentionFolderType = "skills" | "knowledge" | "category" | "uncategorized";
+export type MentionFolderType = "skills" | "knowledge" | "public_knowledge" | "category" | "uncategorized";
 
 export type MentionRow =
   | {
@@ -39,6 +41,8 @@ type BuildOptions = {
   skills: Skill[];
   pages: KnowledgePageSummary[];
   categories: KnowledgeCategory[];
+  publicPages?: KnowledgePageSummary[];
+  publicCategories?: KnowledgeCategory[];
   query: string;
   expanded: Set<string>;
 };
@@ -48,18 +52,29 @@ function matchesPage(page: KnowledgePageSummary, q: string): boolean {
   return `${page.title} ${page.summary} ${page.category_path} ${page.tags.join(" ")}`.toLowerCase().includes(q);
 }
 
-/** 构建 @ 选择器级联树：技能 / 知识库 -> 分类 -> 文档。 */
-export function buildMentionRows({ skills, pages, categories, query, expanded }: BuildOptions): MentionRow[] {
-  const q = query.trim().toLowerCase();
-  const forceExpand = q.length > 0;
-  const isExpanded = (id: string) => forceExpand || expanded.has(id);
-
-  const matchedSkills = skills
-    .filter((skill) => !q || `${skill.name} ${skill.description}`.toLowerCase().includes(q))
-    .slice(0, 30);
-  const matchedPages = pages.filter(
-    (page) => page.status !== "archived" && matchesPage(page, q),
-  );
+function buildKnowledgeSection({
+  pages,
+  categories,
+  q,
+  isExpanded,
+  rootId,
+  rootLabel,
+  folderType,
+  uncategorizedId,
+  readonlyLabel,
+}: {
+  pages: KnowledgePageSummary[];
+  categories: KnowledgeCategory[];
+  q: string;
+  isExpanded: (id: string) => boolean;
+  rootId: string;
+  rootLabel: string;
+  folderType: "knowledge" | "public_knowledge";
+  uncategorizedId: string;
+  readonlyLabel: boolean;
+}): MentionRow[] {
+  const matchedPages = pages.filter((page) => page.status !== "archived" && matchesPage(page, q));
+  if (matchedPages.length === 0) return [];
 
   const activeCategories = categories.filter((c) => c.status === "active");
   const categoryIds = new Set(activeCategories.map((c) => c.id));
@@ -82,7 +97,7 @@ export function buildMentionRows({ skills, pages, categories, query, expanded }:
     id: `page:${page.id}`,
     page,
     label: page.title,
-    description: `${page.category_path || "未分类"} · v${page.version_no}`,
+    description: `${readonlyLabel ? "公共只读" : page.category_path || "未分类"} · v${page.version_no}`,
     depth,
   });
 
@@ -113,6 +128,68 @@ export function buildMentionRows({ skills, pages, categories, query, expanded }:
     return { flow, count };
   };
 
+  const roots = activeCategories
+    .filter((c) => !c.parent_id)
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "zh-CN"));
+  const categoryFlows: MentionRow[] = [];
+  let knowledgeCount = uncategorized.length;
+  roots.forEach((root) => {
+    const built = buildCategory(root, 1);
+    if (built) {
+      categoryFlows.push(...built.flow);
+      knowledgeCount += built.count;
+    }
+  });
+  if (knowledgeCount === 0) return [];
+  const rows: MentionRow[] = [
+    {
+      kind: "folder",
+      id: rootId,
+      folderType,
+      label: rootLabel,
+      depth: 0,
+      expanded: isExpanded(rootId),
+      count: knowledgeCount,
+    },
+  ];
+  if (!isExpanded(rootId)) return rows;
+  rows.push(...categoryFlows);
+  if (uncategorized.length > 0) {
+    const open = isExpanded(uncategorizedId);
+    rows.push({
+      kind: "folder",
+      id: uncategorizedId,
+      folderType: "uncategorized",
+      label: "未分类",
+      depth: 1,
+      expanded: open,
+      count: uncategorized.length,
+    });
+    if (open) {
+      uncategorized.forEach((page) => rows.push(pageRow(page, 2)));
+    }
+  }
+  return rows;
+}
+
+/** 构建 @ 选择器级联树：技能 / 我的知识库 / 公共知识库 -> 分类 -> 文档。 */
+export function buildMentionRows({
+  skills,
+  pages,
+  categories,
+  publicPages = [],
+  publicCategories = [],
+  query,
+  expanded,
+}: BuildOptions): MentionRow[] {
+  const q = query.trim().toLowerCase();
+  const forceExpand = q.length > 0;
+  const isExpanded = (id: string) => forceExpand || expanded.has(id);
+
+  const matchedSkills = skills
+    .filter((skill) => !q || `${skill.name} ${skill.description}`.toLowerCase().includes(q))
+    .slice(0, 30);
+
   const rows: MentionRow[] = [];
   if (matchedSkills.length > 0) {
     const open = isExpanded(MENTION_ROOT_SKILLS);
@@ -139,47 +216,31 @@ export function buildMentionRows({ skills, pages, categories, query, expanded }:
     }
   }
 
-  const roots = activeCategories
-    .filter((c) => !c.parent_id)
-    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "zh-CN"));
-  const categoryFlows: MentionRow[] = [];
-  let knowledgeCount = uncategorized.length;
-  roots.forEach((root) => {
-    const built = buildCategory(root, 1);
-    if (built) {
-      categoryFlows.push(...built.flow);
-      knowledgeCount += built.count;
-    }
-  });
-  if (knowledgeCount > 0) {
-    const open = isExpanded(MENTION_ROOT_KNOWLEDGE);
-    rows.push({
-      kind: "folder",
-      id: MENTION_ROOT_KNOWLEDGE,
+  rows.push(
+    ...buildKnowledgeSection({
+      pages,
+      categories,
+      q,
+      isExpanded,
+      rootId: MENTION_ROOT_KNOWLEDGE,
+      rootLabel: "我的知识库",
       folderType: "knowledge",
-      label: "知识库",
-      depth: 0,
-      expanded: open,
-      count: knowledgeCount,
-    });
-    if (open) {
-      rows.push(...categoryFlows);
-      if (uncategorized.length > 0) {
-        const uncategorizedOpen = isExpanded(MENTION_UNCATEGORIZED);
-        rows.push({
-          kind: "folder",
-          id: MENTION_UNCATEGORIZED,
-          folderType: "uncategorized",
-          label: "未分类",
-          depth: 1,
-          expanded: uncategorizedOpen,
-          count: uncategorized.length,
-        });
-        if (uncategorizedOpen) {
-          uncategorized.forEach((page) => rows.push(pageRow(page, 2)));
-        }
-      }
-    }
-  }
+      uncategorizedId: MENTION_UNCATEGORIZED,
+      readonlyLabel: false,
+    }),
+  );
+  rows.push(
+    ...buildKnowledgeSection({
+      pages: publicPages,
+      categories: publicCategories,
+      q,
+      isExpanded,
+      rootId: MENTION_ROOT_PUBLIC_KNOWLEDGE,
+      rootLabel: "公共知识库",
+      folderType: "public_knowledge",
+      uncategorizedId: MENTION_PUBLIC_UNCATEGORIZED,
+      readonlyLabel: true,
+    }),
+  );
   return rows;
 }

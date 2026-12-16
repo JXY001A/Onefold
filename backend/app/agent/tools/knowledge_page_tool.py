@@ -15,6 +15,7 @@ from app.models import KnowledgeCategory, KnowledgeCollection, KnowledgePage, Kn
 from app.services.knowledge import extract, store, taxonomy
 from app.services.knowledge.bundles import bundle_text, save_bundle
 from app.services.knowledge.errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
+from ..policy import access_from_scope, ensure_personal_manage
 from .tool_context import ToolScope
 
 LIST_KNOWLEDGE_PAGES = "list_knowledge_pages"
@@ -92,7 +93,7 @@ _META_SPEC = {
     "type": "function",
     "function": {
         "name": UPDATE_KNOWLEDGE_PAGE_META,
-        "description": "直接更新一页或多页知识页元信息（不需要预览确认）：标题、摘要、分类、标签、可见范围、专题集。"
+        "description": "直接更新一页或多页个人知识页元信息（不需要预览确认）：标题、摘要、分类、标签、专题集。"
         "分类只能填已有 category_id（传 null 表示移出分类）；需要新分类时先用 manage_knowledge_taxonomy 创建并等用户确认。"
         "批量整理分类/标签优先用这个工具一次提交多页。",
         "parameters": {
@@ -111,7 +112,11 @@ _META_SPEC = {
                             "summary": {"type": "string"},
                             "category_id": {"type": ["string", "null"], "description": "已有分类 ID；null 表示移出分类"},
                             "tags": {"type": "array", "items": {"type": "string"}, "description": "替换页面标签"},
-                            "visibility": {"type": "string", "enum": ["private", "public"]},
+                            "visibility": {
+                                "type": "string",
+                                "enum": ["private"],
+                                "description": "个人页固定 private；公开到公共知识库需由管理员发布，工具不能公开",
+                            },
                             "collection_ids": {"type": "array", "items": {"type": "string"}, "description": "替换专题集成员关系"},
                             "add_collection_ids": {"type": "array", "items": {"type": "string"}},
                             "remove_collection_ids": {"type": "array", "items": {"type": "string"}},
@@ -129,11 +134,9 @@ SPECS = (_LIST_SPEC, _READ_SPEC, _SAVE_SPEC, _META_SPEC)
 
 
 def _require_user(scope: ToolScope | None) -> str:
-    if scope is None or not scope.owner_key:
-        raise PermissionError("知识库工具需要登录身份")
-    if scope.owner_key.startswith("guest:"):
-        raise PermissionError("游客不能使用个人知识库管理工具")
-    return scope.owner_key
+    """统一走权限策略：仅允许当前身份管理自己的个人知识库。"""
+    access = access_from_scope(scope)
+    return ensure_personal_manage(access)
 
 
 def _list_sync(scope: ToolScope, args: dict):
@@ -387,6 +390,8 @@ def _meta_sync(scope: ToolScope, args: dict) -> list[dict]:
                     raise KnowledgeError(f"分类不存在或已归档：{raw.get('category_id')}")
             if raw.get("visibility") is not None and raw["visibility"] not in {v.value for v in Visibility}:
                 raise KnowledgeError("可见范围只支持 private / public")
+            if raw.get("visibility") == Visibility.PUBLIC.value:
+                raise KnowledgeError("个人知识页不能直接公开，需由管理员发布到公共知识库")
             if "title" in raw and raw["title"] is not None and not str(raw["title"]).strip():
                 raise KnowledgeError("知识页标题不能为空")
             collection_ids = []
