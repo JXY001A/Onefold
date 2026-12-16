@@ -54,5 +54,28 @@ export function useKnowledgeHome(query: PageQuery) {
     void reload();
   }, [reload]);
 
+  const refreshPages = useCallback(async () => {
+    try {
+      const [pages, all] = await Promise.all([
+        fetchKnowledgePages(query),
+        fetchKnowledgePages({ limit: 200 }),
+      ]);
+      setItems(pages.items);
+      setAllPages(all.items);
+      setTotal(pages.total);
+    } catch {
+      // 后台索引轮询失败时静默跳过，下一次轮询或手动刷新重试
+    }
+  }, [query]);
+
+  const hasPendingIndex = [...items, ...allPages].some((page) => page.index_status === "pending");
+  useEffect(() => {
+    if (!hasPendingIndex) return;
+    const timer = window.setInterval(() => {
+      void refreshPages();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [hasPendingIndex, refreshPages]);
+
   return { items, allPages, total, categories, collections, tags, loading, error, reload };
 }

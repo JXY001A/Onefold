@@ -13,6 +13,7 @@ from app.models import (
     Chunk,
     ConversationKnowledgeRef,
     Document,
+    DocumentJob,
     KnowledgeAction,
     KnowledgeBundle,
     KnowledgeBundleFile,
@@ -37,6 +38,7 @@ def _cleanup(owner_key: str) -> None:
         page_ids = select(KnowledgePage.id).where(KnowledgePage.owner_key == owner_key)
         doc_ids = select(Document.id).where(Document.source_page_id.in_(page_ids))
         db.execute(delete(Chunk).where(Chunk.document_id.in_(doc_ids)))
+        db.execute(delete(DocumentJob).where(DocumentJob.document_id.in_(doc_ids)))
         db.execute(delete(Document).where(Document.id.in_(doc_ids)))
         db.execute(delete(KnowledgePageVersion).where(KnowledgePageVersion.page_id.in_(page_ids)))
         db.execute(delete(KnowledgePageTag).where(KnowledgePageTag.page_id.in_(page_ids)))

@@ -334,6 +334,7 @@ export default function Knowledge() {
                   loading={searchLoading}
                   error={search.error}
                   data={search.data}
+                  clientMs={search.clientMs}
                   onSelect={openSearchHit}
                   onClear={clearSearch}
                   onRetry={search.retry}

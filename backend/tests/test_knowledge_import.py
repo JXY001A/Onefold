@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.config import settings
 from app.knowledge_status import VersionStatus
-from app.models import KnowledgeCategory, KnowledgePage
+from app.models import Chunk, Document, DocumentJob, KnowledgeCategory, KnowledgePage
 from app.services.knowledge import imports as import_service
 from app.services.knowledge import store
 from app.services.knowledge.errors import KnowledgeError
@@ -27,6 +27,67 @@ def _zip(files: dict[str, bytes]) -> bytes:
 
 def _fake_embed(monkeypatch):
     monkeypatch.setattr("app.services.knowledge.rag_sync.embed_texts", lambda texts: [[0.01] * settings.embed_dim for _ in texts])
+
+
+def test_import_commit_defers_rag_embedding_to_background_jobs(monkeypatch):
+    owner = "user:kb-import-async"
+    _cleanup(owner)
+    calls: list[list[str]] = []
+
+    def fail_if_called(texts):
+        calls.append(texts)
+        raise AssertionError("导入提交不应在请求内同步 embedding")
+
+    monkeypatch.setattr("app.services.knowledge.rag_sync.embed_texts", fail_if_called)
+    try:
+        with SessionLocal() as db:
+            payload = _zip(
+                {
+                    "a.html": b"<h1>\xe7\x9f\xa5\xe8\xaf\x86\xe7\x82\xb9\xe4\xb8\x80</h1><p>\xe7\xac\xac\xe4\xb8\x80\xe7\xaf\x87\xe5\x86\x85\xe5\xae\xb9</p>",
+                    "b.html": b"<h1>\xe7\x9f\xa5\xe8\xaf\x86\xe7\x82\xb9\xe4\xba\x8c</h1><p>\xe7\xac\xac\xe4\xba\x8c\xe7\xaf\x87\xe5\x86\x85\xe5\xae\xb9</p>",
+                }
+            )
+            batch = import_service.parse_import(db, owner, filename="async.zip", data=payload)
+            result = import_service.commit_import(db, owner, batch.id)
+            assert calls == []
+            assert all(page["status"] == "published" for page in result["pages"])
+            assert all(page["index_status"] == "pending" for page in result["pages"])
+            page_ids = [page["id"] for page in result["pages"]]
+            docs = db.execute(
+                select(Document).where(Document.source_page_id.in_(page_ids))
+            ).scalars().all()
+            assert len(docs) == 2
+            assert all(doc.status == "processing" for doc in docs)
+            assert all(doc.index_status == "pending" for doc in docs)
+            jobs = db.execute(
+                select(DocumentJob).where(DocumentJob.document_id.in_([doc.id for doc in docs]))
+            ).scalars().all()
+            assert len(jobs) == 2
+            assert all(job.status == "pending" for job in jobs)
+            assert all(job.stage == "knowledge" for job in jobs)
+            # 后台 worker 建索引后版本 chunk 立即可检索
+            from app.rag.indexer import index_document
+
+            monkeypatch.setattr(
+                "app.services.knowledge.rag_sync.embed_texts",
+                lambda texts: [[0.01] * settings.embed_dim for _ in texts],
+            )
+            for doc in docs:
+                index_document(doc.id, doc.owner_key)
+            db.expire_all()
+            docs = db.execute(
+                select(Document).where(Document.source_page_id.in_(page_ids))
+            ).scalars().all()
+            assert all(doc.status == "ready" for doc in docs)
+            assert all(doc.index_status == "ready" for doc in docs)
+            for page_id in page_ids:
+                assert store.get_page_detail(db, owner, page_id)["index_status"] == "ready"
+            chunks = db.execute(
+                select(Chunk).where(Chunk.document_id.in_([doc.id for doc in docs]))
+            ).scalars().all()
+            assert chunks
+    finally:
+        _cleanup(owner)
 
 
 def test_import_markdown_and_html_single(monkeypatch):

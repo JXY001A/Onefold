@@ -25,6 +25,7 @@ from ...models import (
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
 from .serializers import (
     category_map,
+    index_status_map,
     normalize_name,
     page_tag_names,
     serialize_page,
@@ -247,7 +248,10 @@ def list_pages(
     rows = db.execute(
         query.order_by(KnowledgePage.updated_at.desc()).limit(max(1, min(limit, 200))).offset(max(0, offset))
     ).scalars().all()
-    return [serialize_page(db, row) for row in rows], int(total or 0)
+    statuses = index_status_map(db, [row.id for row in rows])
+    return [
+        serialize_page(db, row, index_status=statuses.get(row.id)) for row in rows
+    ], int(total or 0)
 
 
 def get_page(db: Session, owner_key: str, page_id: str) -> KnowledgePage:
@@ -344,7 +348,10 @@ def delete_page(db: Session, owner_key: str, page_id: str) -> None:
         )
     ).scalars().all()
     if doc_ids:
+        from ...models import DocumentJob
+
         db.execute(delete(Chunk).where(Chunk.document_id.in_(doc_ids)))
+        db.execute(delete(DocumentJob).where(DocumentJob.document_id.in_(doc_ids)))
         db.execute(delete(Document).where(Document.id.in_(doc_ids)))
     db.execute(delete(KnowledgePageTag).where(KnowledgePageTag.page_id == page.id))
     db.execute(delete(KnowledgeCollectionPage).where(KnowledgeCollectionPage.page_id == page.id))

@@ -6,6 +6,7 @@ export function useKnowledgeSearch(query: string, status?: KnowledgeStatus | "")
   const [data, setData] = useState<KnowledgeSearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [clientMs, setClientMs] = useState<number | null>(null);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -14,14 +15,20 @@ export function useKnowledgeSearch(query: string, status?: KnowledgeStatus | "")
       setData(null);
       setLoading(false);
       setError(null);
+      setClientMs(null);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setClientMs(null);
+    const startedAt = performance.now();
     void searchKnowledge(text, { status, limit: 12 })
       .then((result) => {
-        if (!cancelled) setData(result);
+        if (!cancelled) {
+          setData(result);
+          setClientMs(Math.round(performance.now() - startedAt));
+        }
       })
       .catch((exc: Error) => {
         if (!cancelled) {
@@ -37,5 +44,5 @@ export function useKnowledgeSearch(query: string, status?: KnowledgeStatus | "")
     };
   }, [query, status, nonce]);
 
-  return { data, loading, error, retry: () => setNonce((value) => value + 1) };
+  return { data, loading, error, clientMs, retry: () => setNonce((value) => value + 1) };
 }

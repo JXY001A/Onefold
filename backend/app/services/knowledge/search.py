@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+import time
 
 import jieba
 from sqlalchemy.orm import Session
 
+from ...config import settings
 from ...knowledge_status import PageStatus
 from ...models import KnowledgePage, KnowledgePageVersion
 from ...rag.retrieve import retrieve_chunks
@@ -89,6 +91,121 @@ def _metadata_snippet(db: Session, page: KnowledgePage, query: str, terms: list[
     return _snippet(page.summary or "", query, terms)
 
 
+def _chunk_retrieval_meta(chunk) -> tuple[str, float | None, str | None, float | None]:
+    """返回 (检索方式, 0-100 展示分, 分数类型, 原始分)。"""
+    if chunk.matched_keyword and chunk.matched_vector:
+        retrieval = "hybrid"
+    elif chunk.matched_vector:
+        retrieval = "vector"
+    else:
+        retrieval = "keyword"
+
+    if chunk.rerank_score is not None:
+        raw = float(chunk.rerank_score)
+        return retrieval, round(max(0.0, min(1.0, raw)) * 100, 1), "rerank", raw
+    if retrieval == "vector":
+        raw = float(chunk.vector_score or 0.0)
+        return retrieval, round(max(0.0, min(1.0, raw)) * 100, 1), "vector", raw
+    if retrieval == "hybrid":
+        values = [v for v in (chunk.lexical_score, chunk.vector_score) if v is not None]
+        raw = float(max(values)) if values else 0.0
+        return retrieval, round(max(0.0, min(1.0, raw)) * 100, 1), "hybrid", raw
+    raw = float(chunk.lexical_score or 0.0)
+    return retrieval, round(max(0.0, min(1.0, raw)) * 100, 1), "keyword", raw
+
+
+def _merge_retrieve_timings(parts: list[dict]) -> dict:
+    merged = {
+        "lexical_ms": 0.0,
+        "embedding_ms": 0.0,
+        "vector_ms": 0.0,
+        "fuse_ms": 0.0,
+        "rerank_ms": 0.0,
+        "vector_skipped": True,
+        "rerank_skipped": True,
+    }
+    for part in parts:
+        if not part:
+            continue
+        for key in ("lexical_ms", "embedding_ms", "vector_ms", "fuse_ms", "rerank_ms"):
+            merged[key] = round(merged[key] + float(part.get(key) or 0.0), 2)
+        merged["vector_skipped"] = merged["vector_skipped"] and bool(part.get("vector_skipped", True))
+        merged["rerank_skipped"] = merged["rerank_skipped"] and bool(part.get("rerank_skipped", True))
+    return merged
+
+
+def _merge_retrieve_stats(parts: list[dict]) -> dict:
+    merged = {
+        "lexical_candidates": 0,
+        "vector_candidates": 0,
+        "fused_candidates": 0,
+        "returned_chunks": 0,
+    }
+    for part in parts:
+        if not part:
+            continue
+        for key in merged:
+            merged[key] = max(merged[key], int(part.get(key) or 0))
+    return merged
+
+
+def _build_trace(
+    *,
+    path: str,
+    total_ms: float,
+    tokenize_ms: float,
+    retrieve_timings: dict,
+    retrieval_attempted: bool,
+    serialize_ms: float,
+    metadata_ms: float,
+    stats: dict | None = None,
+) -> dict:
+    retrieval_skipped = not retrieval_attempted
+    vector_skipped = retrieval_skipped or bool(retrieve_timings.get("vector_skipped", True))
+    rerank_skipped = retrieval_skipped or bool(retrieve_timings.get("rerank_skipped", True))
+    steps = [
+        {"key": "tokenize", "label": "分词", "ms": round(tokenize_ms, 2), "skipped": False},
+        {
+            "key": "lexical",
+            "label": "关键词召回",
+            "ms": round(float(retrieve_timings.get("lexical_ms", 0.0)), 2),
+            "skipped": retrieval_skipped,
+        },
+        {
+            "key": "embedding",
+            "label": "查询向量化",
+            "ms": round(float(retrieve_timings.get("embedding_ms", 0.0)), 2),
+            "skipped": vector_skipped,
+        },
+        {
+            "key": "vector",
+            "label": "向量召回",
+            "ms": round(float(retrieve_timings.get("vector_ms", 0.0)), 2),
+            "skipped": vector_skipped,
+        },
+        {
+            "key": "fuse",
+            "label": "RRF 融合",
+            "ms": round(float(retrieve_timings.get("fuse_ms", 0.0)), 2),
+            "skipped": retrieval_skipped,
+        },
+        {
+            "key": "rerank",
+            "label": "精排",
+            "ms": round(float(retrieve_timings.get("rerank_ms", 0.0)), 2),
+            "skipped": rerank_skipped,
+        },
+        {"key": "serialize", "label": "结果整理", "ms": round(serialize_ms, 2), "skipped": False},
+        {"key": "metadata", "label": "元数据兜底", "ms": round(metadata_ms, 2), "skipped": False},
+    ]
+    return {
+        "path": path,
+        "total_ms": round(total_ms, 2),
+        "steps": steps,
+        "stats": stats or {},
+    }
+
+
 def search_knowledge(
     db: Session,
     owner_key: str,
@@ -97,31 +214,98 @@ def search_knowledge(
     status: str | None = None,
     limit: int = 12,
 ) -> dict:
+    total_start = time.perf_counter()
     q = (query or "").strip()[:200]
     if not q:
-        return {"query": "", "items": [], "total": 0, "mode": "empty", "reranked": False}
+        return {
+            "query": "",
+            "items": [],
+            "total": 0,
+            "mode": "empty",
+            "reranked": False,
+            "trace": {
+                "path": "empty",
+                "total_ms": 0.0,
+                "steps": [],
+                "stats": {
+                    "query_terms": 0,
+                    "lexical_candidates": 0,
+                    "vector_candidates": 0,
+                    "fused_candidates": 0,
+                    "chunk_hits": 0,
+                    "metadata_hits": 0,
+                    "matched_documents": 0,
+                    "text_chars": 0,
+                },
+            },
+        }
     if status and status not in VALID_STATUSES:
         raise KnowledgeError("非法状态筛选")
     limit = max(1, min(limit, 30))
+    tokenize_start = time.perf_counter()
     terms = _terms(q)
+    tokenize_ms = (time.perf_counter() - tokenize_start) * 1000
     items: list[dict] = []
     represented_pages: set[str] = set()
     reranked = False
+    semantic_used = False
+    retrieval_attempted = status in (None, "", "published")
+    retrieve_timings = _merge_retrieve_timings([])
+    retrieval_stats = _merge_retrieve_stats([])
+    serialize_ms = 0.0
+    chunk_text_chars = 0
+    metadata_text_chars = 0
 
     # 已发布知识页走 RAG chunk 检索；草稿/待确认/归档不进入 RAG，由下面的元数据兜底
-    if status in (None, "", "published"):
+    if retrieval_attempted:
+        common = {
+            "top_k": min(limit * 2, 30),
+            "db": db,
+            "source_kind": "knowledge_page",
+            "any_terms": True,
+            "query_tokens": terms,
+        }
+        # 1) 关键词查询：只走词法 ts_rank_cd，跳过 embedding/vector/rerank，保持即时响应
+        keyword_timings: dict = {}
+        keyword_stats: dict = {}
         chunks, reranked = retrieve_chunks(
             q,
             owner_key,
-            top_k=min(limit * 2, 30),
-            db=db,
-            source_kind="knowledge_page",
-            any_terms=True,
             require_terms=terms,
             prefer_lexical=True,
-            query_tokens=terms,
+            lexical_only=True,
             use_rerank=False,
+            min_text_chars=12,
+            timings=keyword_timings,
+            stats=keyword_stats,
+            **common,
         )
+        timing_parts = [keyword_timings]
+        stat_parts = [keyword_stats]
+        # 2) 语义兜底：词法 0 命中时才请求 embedding+向量+rerank（放宽关键词校验，过滤短碎片）
+        if not chunks:
+            semantic_used = True
+            semantic_timings: dict = {}
+            semantic_stats: dict = {}
+            chunks, reranked = retrieve_chunks(
+                q,
+                owner_key,
+                require_terms=None,
+                prefer_lexical=False,
+                use_rerank=True,
+                semantic_fallback=True,
+                min_text_chars=16,
+                rerank_min_score=max(settings.rag_rerank_min_score, 0.45),
+                timings=semantic_timings,
+                stats=semantic_stats,
+                **common,
+            )
+            timing_parts.append(semantic_timings)
+            stat_parts.append(semantic_stats)
+        retrieve_timings = _merge_retrieve_timings(timing_parts)
+        retrieval_stats = _merge_retrieve_stats(stat_parts)
+
+        serialize_start = time.perf_counter()
         page_ids = {chunk.page_id for chunk in chunks if chunk.page_id}
         page_rows = (
             db.query(KnowledgePage)
@@ -144,6 +328,7 @@ def search_knowledge(
             ):
                 continue
             info = store.serialize_page(db, page)
+            retrieval, display_score, score_type, score_raw = _chunk_retrieval_meta(chunk)
             items.append(
                 {
                     "kind": "chunk",
@@ -158,15 +343,21 @@ def search_knowledge(
                     "section_anchor": chunk.section_anchor,
                     "snippet": _snippet(chunk.text, q, terms),
                     "terms": terms,
-                    "score": round(float(chunk.score), 4),
+                    "score": display_score,
+                    "score_type": score_type,
+                    "score_raw": round(score_raw, 4) if score_raw is not None else None,
+                    "retrieval": retrieval,
                     "reranked": reranked,
                     "updated_at": page.updated_at.isoformat() if page.updated_at else "",
                     "unpublished": False,
                 }
             )
+            chunk_text_chars += len(chunk.text or "")
             represented_pages.add(page.id)
+        serialize_ms = (time.perf_counter() - serialize_start) * 1000
 
     # 元数据兜底：未发布页面只按标题/摘要/正文匹配；已发布页面若只有标题命中且没有 RAG 命中也会补一条
+    metadata_start = time.perf_counter()
     meta_items, _ = store.list_pages(
         db, owner_key, status=status or None, q=q, limit=min(limit * 2, 40), offset=0
     )
@@ -178,6 +369,7 @@ def search_knowledge(
             continue
         if page.status == PageStatus.PUBLISHED.value and page.id in represented_pages:
             continue
+        snippet = _metadata_snippet(db, page, q, terms)
         items.append(
             {
                 "kind": "metadata",
@@ -190,20 +382,55 @@ def search_knowledge(
                 "status": page.status,
                 "heading_path": "",
                 "section_anchor": None,
-                "snippet": _metadata_snippet(db, page, q, terms),
+                "snippet": snippet,
                 "terms": terms,
                 "score": None,
+                "score_type": None,
+                "score_raw": None,
+                "retrieval": "metadata",
                 "reranked": False,
                 "updated_at": page.updated_at.isoformat() if page.updated_at else "",
                 "unpublished": page.status != PageStatus.PUBLISHED.value,
             }
         )
+        metadata_text_chars += len(snippet or "")
+    metadata_ms = (time.perf_counter() - metadata_start) * 1000
 
-    mode = "hybrid" if any(item["kind"] == "chunk" for item in items) else "metadata"
+    final_items = items[:limit]
+    chunk_hits = sum(1 for item in final_items if item["kind"] == "chunk")
+    metadata_hits = sum(1 for item in final_items if item["kind"] == "metadata")
+    mode = "hybrid" if chunk_hits else "metadata"
+    if chunk_hits:
+        path = "semantic" if semantic_used else "keyword"
+    elif final_items:
+        path = "metadata"
+    else:
+        path = "empty"
+    total_ms = (time.perf_counter() - total_start) * 1000
+    recall_stats = {
+        "query_terms": len(terms),
+        "lexical_candidates": retrieval_stats["lexical_candidates"],
+        "vector_candidates": retrieval_stats["vector_candidates"],
+        "fused_candidates": retrieval_stats["fused_candidates"],
+        "chunk_hits": chunk_hits,
+        "metadata_hits": metadata_hits,
+        "matched_documents": len({item["page_id"] for item in final_items}),
+        "text_chars": chunk_text_chars + metadata_text_chars,
+    }
     return {
         "query": q,
-        "items": items[:limit],
-        "total": len(items[:limit]),
+        "items": final_items,
+        "total": len(final_items),
         "mode": mode,
         "reranked": reranked,
+        "trace": _build_trace(
+            path=path,
+            total_ms=total_ms,
+            tokenize_ms=tokenize_ms,
+            retrieve_timings=retrieve_timings,
+            retrieval_attempted=retrieval_attempted,
+            serialize_ms=serialize_ms,
+            metadata_ms=metadata_ms,
+            stats=recall_stats,
+        ),
     }

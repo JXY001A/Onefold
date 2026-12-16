@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { KnowledgeCategory, KnowledgePageSummary } from "../../lib/knowledge";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
+import { IndexStatusBadge } from "./KnowledgeBits";
 
 type Props = {
   categories: KnowledgeCategory[];
@@ -52,6 +53,7 @@ function PageRow({ page, depth, active, selectMode, checked, onSelectPage, onTog
       )}
       <Icon name={page.format === "html" ? "html" : "article"} size={15} className="shrink-0 opacity-70" />
       <span className="min-w-0 flex-1 truncate">{page.title}</span>
+      <IndexStatusBadge status={page.index_status} compact />
       {page.has_pending && (
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-light-warning dark:bg-dark-warning" aria-label="有待确认草稿" />
       )}

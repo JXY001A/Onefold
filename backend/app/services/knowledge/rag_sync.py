@@ -13,8 +13,17 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ...config import settings
+from ...db import SessionLocal
+from ...job_status import DocumentJobStage, DocumentJobStatus
 from ...knowledge_status import KnowledgeSyncStatus, PageStatus
-from ...models import Chunk, Document, KnowledgePage, KnowledgePageVersion, now
+from ...models import (
+    Chunk,
+    Document,
+    DocumentJob,
+    KnowledgePage,
+    KnowledgePageVersion,
+    now,
+)
 from ...rag.chunk import chunk_blocks
 from ...rag.embed import embed_texts
 from ..documents.knowledge_access import (
@@ -160,6 +169,137 @@ def update_shadow_metadata(db: Session, page: KnowledgePage) -> None:
         suffix = ".html" if doc.filename and doc.filename.endswith(".html") else ".md"
         doc.filename = f"{(page.title or '知识页')[:200]}{suffix}"
     db.commit()
+
+
+def _ensure_index_job(db: Session, doc: Document) -> None:
+    """为影子文档准备后台索引任务；已有排队或执行中的任务时不重复创建。"""
+    existing = db.execute(
+        select(DocumentJob)
+        .where(
+            DocumentJob.document_id == doc.id,
+            DocumentJob.status.in_(
+                [DocumentJobStatus.PENDING.value, DocumentJobStatus.RUNNING.value]
+            ),
+        )
+        .order_by(DocumentJob.created_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.status == DocumentJobStatus.PENDING.value:
+            existing.run_after = now()
+            existing.last_error = None
+        return
+    db.add(
+        DocumentJob(
+            id=str(uuid4()),
+            document_id=doc.id,
+            owner_key=doc.owner_key or "",
+            status=DocumentJobStatus.PENDING.value,
+            stage=DocumentJobStage.KNOWLEDGE.value,
+            run_after=now(),
+            created_at=now(),
+        )
+    )
+
+
+def defer_published_page_sync(db: Session, page: KnowledgePage) -> str:
+    """仅创建待索引影子文档与队列任务，不在请求线程里等待远程 embedding。"""
+    if page.status != PageStatus.PUBLISHED.value or not page.current_published_version_id:
+        remove_page_shadows(db, page)
+        db.commit()
+        return KnowledgeSyncStatus.SKIPPED.value
+    version = db.get(KnowledgePageVersion, page.current_published_version_id)
+    if version is None:
+        remove_page_shadows(db, page)
+        db.commit()
+        return KnowledgeSyncStatus.SKIPPED.value
+    doc = _shadow_doc(db, page, version)
+    doc.status = "processing"
+    doc.error = None
+    doc.index_status = KnowledgeSyncStatus.PENDING.value
+    doc.filename = (
+        f"{(page.title or '知识页')[:200]}"
+        f"{'.html' if version.content_type == 'html' else '.md'}"
+    )
+    # 旧版本的影子文档立即退出检索，新版本在后台索引完成前保持 processing
+    remove_page_shadows(db, page, keep_document_id=doc.id)
+    _ensure_index_job(db, doc)
+    db.commit()
+    return KnowledgeSyncStatus.PENDING.value
+
+
+def _archive_stale_shadow(db: Session, doc: Document) -> None:
+    db.execute(delete(Chunk).where(Chunk.document_id == doc.id))
+    doc.status = "archived"
+    doc.chunk_count = 0
+    doc.index_status = KnowledgeSyncStatus.SKIPPED.value
+    doc.error = None
+    db.commit()
+
+
+def _index_shadow_document(
+    db: Session, doc: Document, page: KnowledgePage, version: KnowledgePageVersion
+) -> int:
+    blocks = _blocks_for(db, version)
+    specs = chunk_blocks(blocks)
+    children = [spec.text for spec in specs if spec.kind == "child"]
+    if not children:
+        raise ValueError("已发布版本没有可索引文本")
+    vectors = embed_texts(children)
+    rows = _build_chunk_rows(doc, version, specs, vectors)
+    db.execute(delete(Chunk).where(Chunk.document_id == doc.id))
+    db.add_all(rows)
+    doc.chunk_count = len(rows)
+    doc.page_count = max((block.page or 0 for block in blocks), default=0) or None
+    doc.status = "ready"
+    doc.error = None
+    doc.index_status = KnowledgeSyncStatus.READY.value
+    doc.filename = (
+        f"{(page.title or '知识页')[:200]}"
+        f"{'.html' if version.content_type == 'html' else '.md'}"
+    )
+    remove_page_shadows(db, page, keep_document_id=doc.id)
+    db.commit()
+    return len(rows)
+
+
+def index_shadow_document(document_id: str, owner_key: str) -> int:
+    """index-worker 入口：为知识页影子文档构建 chunks 与向量。"""
+    db = SessionLocal()
+    try:
+        doc = db.get(Document, document_id)
+        if doc is None or doc.owner_key != owner_key or doc.source_kind != "knowledge_page":
+            raise ValueError("知识页影子文档不存在或归属不匹配")
+        if doc.status == "archived":
+            return 0
+        page = db.get(KnowledgePage, doc.source_page_id) if doc.source_page_id else None
+        version = db.get(KnowledgePageVersion, doc.source_version_id) if doc.source_version_id else None
+        if (
+            page is None
+            or version is None
+            or page.owner_key != owner_key
+            or page.status != PageStatus.PUBLISHED.value
+            or page.current_published_version_id != version.id
+        ):
+            _archive_stale_shadow(db, doc)
+            return 0
+        doc.status = "processing"
+        doc.error = None
+        doc.index_status = KnowledgeSyncStatus.PENDING.value
+        db.commit()
+        return _index_shadow_document(db, doc, page, version)
+    except Exception as exc:
+        db.rollback()
+        with SessionLocal() as failed:
+            doc = failed.get(Document, document_id)
+            if doc is not None and doc.status != "archived":
+                doc.status = "failed"
+                doc.index_status = KnowledgeSyncStatus.FAILED.value
+                doc.error = f"{type(exc).__name__}: {str(exc)[:300]}"
+                failed.commit()
+        raise
+    finally:
+        db.close()
 
 
 def sync_published_page(db: Session, page: KnowledgePage) -> str:

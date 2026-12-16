@@ -406,7 +406,7 @@ export default function KnowledgeImport() {
 
                 <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                   <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">
-                    {pendingPages > 0 ? `还有 ${pendingPages} 篇页面的新分类建议需要确认或跳过。` : `将导入 ${activeCount} 篇页面；解析成功的页面会直接发布并同步 RAG（发布失败则保留待确认）。`}
+                    {pendingPages > 0 ? `还有 ${pendingPages} 篇页面的新分类建议需要确认或跳过。` : `将导入 ${activeCount} 篇页面；解析成功的页面会直接发布，RAG 索引将在后台同步（发布失败则保留待确认）。`}
                   </p>
                   <Button variant="primary" size="sm" disabled={committing || pendingPages > 0 || activeCount === 0} onClick={() => void commit()}>
                     {committing ? "导入中…" : "确认导入"}
@@ -421,7 +421,7 @@ export default function KnowledgeImport() {
           <Card className="flex flex-col gap-gutter-md p-gutter-lg">
             <div className="flex flex-col gap-gutter-xs">
               <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">导入完成</h2>
-              <EmptyText>解析成功的页面已直接发布并同步 RAG；仅发布失败的页面保留为待确认草稿。</EmptyText>
+              <EmptyText>解析成功的页面已直接发布，RAG 索引正在后台同步；仅发布失败的页面保留为待确认草稿。</EmptyText>
             </div>
             <div className="flex flex-col gap-2">
               {createdPages.map((item) => (

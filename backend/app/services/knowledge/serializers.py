@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ...knowledge_status import PageStatus, VersionStatus
 from ...models import (
+    Document,
     KnowledgeCategory,
     KnowledgeCollection,
     KnowledgeCollectionPage,
@@ -148,7 +149,70 @@ def serialize_version(version: KnowledgePageVersion) -> dict:
     }
 
 
-def serialize_page(db: Session, page: KnowledgePage, *, current_version: KnowledgePageVersion | None = None) -> dict:
+_UNSET = object()
+
+
+def normalize_index_status(doc_status: str | None, index_status: str | None) -> str | None:
+    if index_status in {"ready", "pending", "failed"}:
+        return index_status
+    if doc_status == "ready":
+        return "ready"
+    if doc_status in {"processing", "uploaded", "parsing"}:
+        return "pending"
+    if doc_status == "failed":
+        return "failed"
+    return None
+
+
+def page_index_status(db: Session, page_id: str) -> str | None:
+    """当前生效影子文档（非归档）的索引状态，供页面显示索引徽标。"""
+    row = db.execute(
+        select(Document.status, Document.index_status)
+        .where(
+            Document.source_kind == "knowledge_page",
+            Document.source_page_id == page_id,
+            Document.status != "archived",
+        )
+        .order_by(Document.created_at.desc())
+        .limit(1)
+    ).first()
+    if row is None:
+        return None
+    return normalize_index_status(row.status, row.index_status)
+
+
+def index_status_map(db: Session, page_ids: list[str]) -> dict[str, str | None]:
+    """批量读取页面索引状态，避免列表页逐篇查询。"""
+    if not page_ids:
+        return {}
+    rows = db.execute(
+        select(
+            Document.source_page_id,
+            Document.status,
+            Document.index_status,
+        )
+        .where(
+            Document.source_kind == "knowledge_page",
+            Document.source_page_id.in_(page_ids),
+            Document.status != "archived",
+        )
+        .order_by(Document.created_at.desc())
+    ).all()
+    result: dict[str, str | None] = {}
+    for row in rows:
+        if row.source_page_id in result:
+            continue
+        result[row.source_page_id] = normalize_index_status(row.status, row.index_status)
+    return result
+
+
+def serialize_page(
+    db: Session,
+    page: KnowledgePage,
+    *,
+    current_version: KnowledgePageVersion | None = None,
+    index_status: str | None | object = _UNSET,
+) -> dict:
     cats = category_map(db, page.owner_key)
     cat = cats.get(page.category_id) if page.category_id else None
     version = current_version
@@ -156,6 +220,8 @@ def serialize_page(db: Session, page: KnowledgePage, *, current_version: Knowled
         version = db.get(KnowledgePageVersion, page.current_published_version_id)
     pending = db.get(KnowledgePageVersion, page.pending_version_id) if page.pending_version_id else None
     version_no = version.version_no if version else (pending.version_no if pending else 0)
+    if index_status is _UNSET:
+        index_status = page_index_status(db, page.id)
     return {
         "id": page.id,
         "title": page.title,
@@ -178,4 +244,5 @@ def serialize_page(db: Session, page: KnowledgePage, *, current_version: Knowled
         "updated_at": page.updated_at,
         "published_at": page.published_at,
         "archived_at": page.archived_at,
+        "index_status": index_status,
     }

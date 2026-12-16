@@ -54,6 +54,7 @@ export type KnowledgePageSummary = {
   updated_at: string;
   published_at: string | null;
   archived_at: string | null;
+  index_status: "ready" | "pending" | "failed" | null;
 };
 
 export type KnowledgeVersion = {
@@ -207,10 +208,39 @@ export type KnowledgeSearchHit = {
   section_anchor: string | null;
   snippet: string;
   terms: string[];
+  /** 0-100 的展示相关度；未发布的元数据兜底为 null */
   score: number | null;
+  score_type: "keyword" | "vector" | "hybrid" | "rerank" | null;
+  score_raw: number | null;
+  retrieval: "keyword" | "vector" | "hybrid" | "metadata";
   reranked: boolean;
   updated_at: string;
   unpublished: boolean;
+};
+
+export type KnowledgeSearchTraceStep = {
+  key: string;
+  label: string;
+  ms: number;
+  skipped: boolean;
+};
+
+export type KnowledgeSearchStats = {
+  query_terms: number;
+  lexical_candidates: number;
+  vector_candidates: number;
+  fused_candidates: number;
+  chunk_hits: number;
+  metadata_hits: number;
+  matched_documents: number;
+  text_chars: number;
+};
+
+export type KnowledgeSearchTrace = {
+  path: "keyword" | "semantic" | "metadata" | "empty";
+  total_ms: number;
+  steps: KnowledgeSearchTraceStep[];
+  stats: KnowledgeSearchStats;
 };
 
 export type KnowledgeSearchResponse = {
@@ -219,6 +249,7 @@ export type KnowledgeSearchResponse = {
   total: number;
   mode: "empty" | "hybrid" | "metadata";
   reranked: boolean;
+  trace: KnowledgeSearchTrace;
 };
 
 export function searchKnowledge(

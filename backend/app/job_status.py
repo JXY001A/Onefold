@@ -33,4 +33,5 @@ class DocumentJobStage(str, Enum):
     PUBLISH = "publish"
     RETRY = "retry"
     PARSE = "parse"
+    KNOWLEDGE = "knowledge"
     DONE = "done"
