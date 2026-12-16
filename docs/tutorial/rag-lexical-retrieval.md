@@ -1,8 +1,8 @@
 # RAG 词法检索原理：lexical_candidates 全链路
 
-> 代码位置：`backend/app/rag/`（`query.py` / `chunk.py` / `bm25.py` / `rrf.py` / `retrieve.py`）
+> 代码位置：`backend/app/rag/`（`query.py` / `chunk.py` / `tokenizer.py` / `rrf.py` / `retrieve.py`）
 > 一句话：把「文档」编译成词元表（tsvector），把「问题」编译成词元布尔树（tsquery），
-> 用 `@@` 做精确匹配，用 `ts_rank_cd` 按词间距离排序，再交给 BM25 / RRF / rerank 收尾。
+> 用 `@@` 做精确匹配，用 `ts_rank_cd` 按词间距离排序，再交给 RRF / rerank 收尾。
 
 ## 0. 全链路总览
 
@@ -26,7 +26,7 @@ ix_chunks_search_tsv                                    │
                                                         ▼
                                               lexical_candidates 返回 top-100
                                                         │
-                                     BM25 重排 top-50 → 与向量通道 RRF 融合
+                                     与向量通道 RRF 融合（保持 ts_rank_cd 名次）
                                                         │
                                      rerank（阈值 0.35）→ 回填 parent 块注入上下文
 ```
@@ -50,15 +50,15 @@ ix_chunks_search_tsv                                    │
 ```python
 # chunk.py:63
 def _search_text(heading_path: str, text: str) -> str:
-    # 标题重复写入，提升章节词在 BM25/tsvector 中的权重
+    # 标题重复写入，提升章节词在 tsvector 中的位置权重
     source = f"{heading_path}\n{text}" if heading_path else text
-    return " ".join(jieba.cut_for_search(source))
+    return " ".join(tokenize(source))
 ```
 
 两个设计点：
 
 1. **标题重复写入**：正文里可能不再出现「职业规划」四个字，但章节标题里有；
-   拼进 `source` 后，标题词在 tsvector 里位置更靠前、在 BM25 里词频更高，
+   拼进 `source` 后，标题词在 tsvector 里位置更靠前、出现次数更多，
    搜「职业规划」时这一段更容易被召回。
 2. **`cut_for_search` 搜索模式**：比精确模式切得更细（长词会再拆出子词），
    提高召回率；输出用空格拼接，得到 PostgreSQL 可直接按空白切词的文本。
@@ -186,26 +186,28 @@ RRF 只看名次、不看分数绝对值，所以打分公式的细微差异不�
 
 每行返回 `Candidate`（块 id、parent_id、文本、文件名、页码、heading 路径、scope、score=rank）。
 
-## 4. 候选之后：BM25 → RRF → rerank → parent 展开
+## 4. 候选之后：RRF → rerank → parent 展开
 
-`lexical_candidates` 只负责**召回**，排序和取舍在 `retrieve.py`：
+`lexical_candidates` 只负责**召回并按 `ts_rank_cd` 排序**，融合和取舍在 `retrieve.py`：
 
-1. **BM25 重排**（`bm25_rank`，`bm25.py:12`）：对召回的候选文本用 `jieba.cut_for_search`
-   重新切词，`BM25Okapi` 打分，保留 top-`rag_bm25_top`（默认 50）。
-   tsvector 的 rank 决定「谁被召进候选池」，BM25 决定「池内谁排前面」。
-2. **双通道 RRF 融合**（`rrf_fuse`，`rrf.py:4`）：词法名次与向量名次各贡献 `1/(k+rank)`，
-   `k = rag_rrf_k = 60`；同一路里重复 id 只算一次，防止刷分。
-3. **可选 rerank**（`rerank.py`）：只对融合后的前 20 条做，分数低于
+1. **双通道 RRF 融合**（`rrf_fuse`，`rrf.py:4`）：词法名次与向量名次各贡献 `1/(k+rank)`，
+   `k = rag_rrf_k = 60`；同一路里重复 id 只算一次，防止刷分。词法名次直接沿用 SQL
+   `ts_rank_cd` 的排序，不再做本地 BM25 重排。
+2. **可选 rerank**（`rerank.py`）：只对融合后的前 20 条做，分数低于
    `rag_rerank_min_score = 0.35` 的直接丢弃；rerank 失败/未启用则保持 RRF 顺序。
-4. **parent 展开**（`load_parents` + `_expand`）：命中 child 后取回它所属的 parent 文本
+3. **parent 展开**（`load_parents` + `_expand`）：命中 child 后取回它所属的 parent 文本
    注入上下文，同一 parent 只保留一次，最终注入 `rag_top_k = 5` 个父块。
+
+> 为什么不做 BM25 重排：`websearch_to_tsquery` 默认 AND，进入候选的 chunk 都包含全部查询词，
+> 此时 BM25 的 `df ≈ N`，IDF 基本恒定或为负，只剩 TF/长度归一化；实测在 60 条查询上额外
+> BM25 重排会让 Hit@1 从 40 降到 32、MRR 从 0.82 降到 0.71。直接使用 `ts_rank_cd` 名次更稳，
+> 也更省一次 Python 分词/构图开销。若未来改为 OR 宽召回，再考虑基于全局统计的 BM25。
 
 ## 5. 配置一览（config.py）
 
 | 配置 | 默认值 | 含义 |
 |---|---|---|
 | `rag_lexical_candidates` | 100 | 词法通道召回数（`LIMIT`） |
-| `rag_bm25_top` | 50 | BM25 重排后保留数 |
 | `rag_vector_top` | 50 | 向量通道召回数 |
 | `rag_vector_max_distance` | 0.60 | 向量距离上限（粗筛） |
 | `rag_rrf_k` | 60 | RRF 平滑参数 |

@@ -1,4 +1,4 @@
-"""文档混合检索：词法 + 向量 + BM25 + RRF + 可选 rerank。"""
+"""文档混合检索：词法 + 向量 + RRF + 可选 rerank。"""
 
 from dataclasses import dataclass
 import logging
@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import SessionLocal
-from .bm25 import bm25_rank
 from .embed import embed_texts
 from .query import Candidate, lexical_candidates, load_parents, vector_candidates
 from .rerank import rerank
@@ -28,12 +27,6 @@ class RetrievedChunk:
     scope: str = "personal"
     score: float = 0.0
     parent_id: str | None = None
-
-
-def _bm25_ids(query: str, candidates: list[Candidate]) -> list[str]:
-    """先做 BM25 候选重排；没有命中时保留词法原顺序。"""
-    ranked = bm25_rank(query, [c.text for c in candidates], settings.rag_bm25_top)
-    return [candidates[index].id for index, _ in ranked] or [c.id for c in candidates]
 
 
 def _rerank_ids(query: str, candidates: list[Candidate], limit: int) -> list[tuple[str, float]]:
@@ -129,7 +122,8 @@ def retrieve(
             return []
 
         by_id = {candidate.id: candidate for candidate in lexical + vector}
-        lexical_ids = _bm25_ids(query, lexical) if lexical else []
+        # 词法候选已按 SQL ts_rank_cd 排序，直接作为 RRF 名次输入
+        lexical_ids = [candidate.id for candidate in lexical]
         vector_ids = [candidate.id for candidate in vector]
         fused = rrf_fuse(
             [lexical_ids, vector_ids],

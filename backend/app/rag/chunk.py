@@ -4,10 +4,9 @@ from dataclasses import dataclass
 from hashlib import sha256
 import re
 
-import jieba
-
 from ..config import settings
 from .parse import ParsedBlock
+from .tokenizer import tokenize
 
 # 子块之间保留少量上下文，避免一句话被切断后完全失去主语
 CHILD_OVERLAP = 80
@@ -61,9 +60,9 @@ def _split_text(text: str, limit: int, overlap: int = 0) -> list[str]:
 
 
 def _search_text(heading_path: str, text: str) -> str:
-    # 标题重复写入，提升章节词在 BM25/tsvector 中的权重
+    # 标题重复写入，提升章节词在 tsvector 中的位置权重
     source = f"{heading_path}\n{text}" if heading_path else text
-    return " ".join(jieba.cut_for_search(source))
+    return " ".join(tokenize(source))
 
 
 def chunk_blocks(

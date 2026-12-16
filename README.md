@@ -9,7 +9,7 @@
 - 前端：React 19 + TypeScript + Vite + Tailwind + shadcn/ui（组件按需加）
 - 后端：Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2 + PostgreSQL 16
 - Agent：自写 ReAct 循环 + OpenAI SDK（DeepSeek 兼容端点）
-- RAG：pypdf/python-docx 解析 + jieba/rank_bm25 词法 + pgvector 向量双路召回，RRF 融合后 rerank（OpenRouter 的 bge-m3 / rerank）
+- RAG：pypdf/python-docx 解析 + jieba/PostgreSQL tsvector 词法 + pgvector 向量双路召回，RRF 融合后 rerank（OpenRouter 的 bge-m3 / rerank）
 - MCP：`mcp>=2`，同一服务双传输（stdio / Streamable HTTP）
 - 部署：Docker + Caddy + GitHub Actions + 阿里云 ACR
 
