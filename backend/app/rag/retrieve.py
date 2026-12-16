@@ -141,9 +141,8 @@ def retrieve(
         scores = {item_id: score for item_id, score in fused}
 
         # rerank 只对融合后的前 20 条做，失败就保持 RRF 顺序
-        if use_rerank and settings.rerank_enabled and ordered:
-            # 搜索结果只需要少量候选参与 rerank，避免全量重排拖慢响应
-            reranked = _rerank_ids(query, ordered[:8], top_k)
+        if settings.rerank_enabled and ordered:
+            reranked = _rerank_ids(query, ordered[:20], top_k)
             if reranked:
                 # rerank 是最终相关度判断：低于阈值的候选不再注入 RAG
                 rerank_scores = {

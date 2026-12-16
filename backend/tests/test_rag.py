@@ -1,9 +1,10 @@
-"""RAG 基础组件测试：解析、分块、RRF 与失败回退。"""
+"""RAG 基础组件测试：解析、分块、分词、RRF 与失败回退。"""
 
 from pathlib import Path
 
 from app.config import settings
 from app.rag import embed as rag_embed
+from app.rag.tokenizer import tokenize
 from app.rag.chunk import chunk_blocks
 from app.rag.parse import parse_document
 from app.rag.query import Candidate
@@ -35,6 +36,11 @@ def test_chunk_blocks_builds_parent_child(tmp_path: Path):
     assert all(child.parent_index in {parent.index for parent in parents} for child in children)
     # 中文分词结果应包含可检索词，而不是原始整句
     assert any("数据库" in child.search_text for child in children)
+
+
+def test_tokenize_uses_search_mode_for_chinese():
+    tokens = tokenize("记忆系统检索")
+    assert "记忆" in tokens and "系统" in tokens and "检索" in tokens
 
 
 def test_rrf_fuse_prefers_document_hit_by_both_lists():
@@ -93,3 +99,36 @@ def test_retrieve_returns_empty_when_retrieval_fails(monkeypatch):
     monkeypatch.setattr(rag_retrieve, "lexical_candidates", broken)
     result = rag_retrieve.retrieve("问题", "user:test", db=object())
     assert result == []
+
+
+def test_retrieve_uses_lexical_ts_rank_order_without_bm25(monkeypatch):
+    def candidate(cid: str, text: str) -> Candidate:
+        return Candidate(
+            id=cid,
+            document_id="doc-1",
+            parent_id=None,
+            text=text,
+            filename="doc.md",
+            page=1,
+            heading_path="",
+            kb_id="public",
+            scope="public",
+        )
+
+    candidates = [candidate("child-1", "第一条"), candidate("child-2", "第二条")]
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+    monkeypatch.setattr(rag_retrieve, "lexical_candidates", lambda *_a, **_k: candidates)
+    monkeypatch.setattr(rag_retrieve, "embed_texts", lambda *_a, **_k: [[0.0]])
+    monkeypatch.setattr(rag_retrieve, "vector_candidates", lambda *_a, **_k: [])
+    seen = {}
+    real_fuse = rag_retrieve.rrf_fuse
+
+    def spy(lists, k, limit):
+        seen["lists"] = lists
+        return real_fuse(lists, k=k, limit=limit)
+
+    monkeypatch.setattr(rag_retrieve, "rrf_fuse", spy)
+    result = rag_retrieve.retrieve("测试", "user:test", db=object())
+    assert seen["lists"][0] == ["child-1", "child-2"]
+    assert [item.chunk_id for item in result] == ["child-1", "child-2"]

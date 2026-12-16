@@ -28,7 +28,7 @@
 | 鉴权 | JWT（pyjwt）+ HttpOnly Cookie；密码 argon2 | `app/services/infra/auth_session.py`、`app/api/deps.py` |
 | 模型服务 | DeepSeek（OpenAI 兼容 SDK），`model=deepseek-flash` | `app/config.py`、`app/services/llm.py` |
 | 向量化 | OpenRouter 的 `baai/bge-m3`，维度 1024 | `app/config.py`、`app/rag/embed.py` |
-| 检索栈 | jieba 分词 → PG `tsvector` 词法 / BM25 / pgvector → RRF 融合 → 可选 rerank | `app/rag/*.py` |
+| 检索栈 | jieba 分词 → PG `tsvector` 词法 / pgvector → RRF 融合 → 可选 rerank | `app/rag/*.py` |
 | 文档解析 | pypdf、pdfplumber、python-docx、markdown | `app/rag/parse.py` |
 | 异步生态 | httpx、tenacity、structlog、apscheduler | `requirements.txt` |
 | MCP | `mcp>=2,<3`，**仅 stdio 且只有 hello 工具** | `app/mcp_server.py` |
@@ -208,7 +208,7 @@ App
 | 并发控制 | `services/concurrency.py` | 身份锁（同身份串行）+ 全局信号量 8 + 60s 排队超时 |
 | 游客配额 | `api/chat.py`、`services/infra/quota.py` | 20 轮，超限 403，前端识别后回滚消息 |
 | 会话/历史 | `api/conversations.py`、`services/history/` | 近 20 天会话、按轮截断、超 token 压缩、run 回放 |
-| 文档 RAG | `rag/*`、`api/documents.py`、`workers/document_index.py` | 词法+向量+BM25+RRF（rerank 可选）、父块扩展、引用元数据（文件名/页码/标题路径） |
+| 文档 RAG | `rag/*`、`api/documents.py`、`workers/document_index.py` | 词法+向量+RRF（rerank 可选）、父块扩展、引用元数据（文件名/页码/标题路径） |
 | 公开知识库 | `api/knowledge.py` | 访客可读（`public_kb_guest_read=True`）、管理员发布/删除/重试 |
 | 长期记忆 | `api/memory.py`、`services/memory/`、`workers/memory*.py` | 提取队列、评分排序、按预算注入、会话级快照、前端可增删改 |
 | 账号体系 | `api/auth.py`、`services/infra/email_codes.py` | 邮箱验证码注册、登录、改密、访客转正 |
