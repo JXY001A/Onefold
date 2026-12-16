@@ -13,7 +13,7 @@ from ...models import KnowledgePageVersion, now
 from . import preview, store
 from .serializers import serialize_page, serialize_version
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
-from .rag_sync import remove_page_shadows, sync_published_page
+from .rag_sync import defer_published_page_sync, remove_page_shadows, sync_published_page
 
 
 def publish_version(
@@ -23,6 +23,7 @@ def publish_version(
     version_id: str,
     *,
     confirmed_by: str | None = None,
+    defer_index: bool = False,
 ) -> dict:
     page = store.get_page(db, owner_key, page_id)
     if page.status == PageStatus.ARCHIVED.value:
@@ -53,7 +54,10 @@ def publish_version(
     page.archived_at = None
     page.updated_at = timestamp
     db.commit()
-    sync = sync_published_page(db, page)
+    if defer_index:
+        sync = defer_published_page_sync(db, page)
+    else:
+        sync = sync_published_page(db, page)
     db.refresh(page)
     return {"page": serialize_page(db, page), "version": serialize_version(version), "sync_status": sync}
 

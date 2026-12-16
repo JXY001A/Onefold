@@ -22,7 +22,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import KnowledgeDialog from "./KnowledgeDialog";
 import MetaEditDialog from "./MetaEditDialog";
 import VersionHistoryDialog from "./VersionHistoryDialog";
-import { FormatBadge, StatusBadge } from "./KnowledgeBits";
+import { FormatBadge, IndexStatusBadge, StatusBadge } from "./KnowledgeBits";
 
 type Props = {
   pageId: string;
@@ -52,6 +52,7 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
   const [isFullscreen, setIsFullscreen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const markdownRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // 从 RAG 搜索结果进入时，Markdown 页面滚动到命中的章节标题
   useEffect(() => {
@@ -66,6 +67,15 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
       match?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
+  }, [focusAnchor, page]);
+
+  // HTML 页面通过 postMessage 让预览 iframe 滚动到命中章节
+  useEffect(() => {
+    if (!focusAnchor || !page || page.format !== "html") return;
+    const timer = window.setTimeout(() => {
+      iframeRef.current?.contentWindow?.postMessage({ type: "knowledge-scroll", anchor: focusAnchor }, "*");
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [focusAnchor, page]);
 
   useEffect(() => {
@@ -93,6 +103,16 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
       setLoading(false);
     }
   }, [pageId]);
+
+  const pendingIndex = page?.index_status === "pending";
+
+  useEffect(() => {
+    if (!pendingIndex) return;
+    const timer = window.setInterval(() => {
+      void load();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [pendingIndex, load]);
 
   useEffect(() => {
     setLoading(true);
@@ -236,6 +256,7 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
             </h2>
             <FormatBadge format={page.format} />
             <StatusBadge status={page.status} />
+            <IndexStatusBadge status={page.index_status} />
             <span className="hidden min-w-0 truncate font-label text-label-sm text-light-outline sm:inline dark:text-dark-outline">
               {page.category_path || "未分类"} · v{version?.version_no ?? page.version_no}
             </span>
@@ -348,10 +369,16 @@ export default function KnowledgeDetailPanel({ pageId, focusAnchor, onClose, onC
           {page.format === "html" ? (
             version?.html_entry_path ? (
               <iframe
+                ref={iframeRef}
                 key={`${version.id}-${theme}`}
                 title={page.title}
                 src={`${pageAssetUrl(page.id, version.html_entry_path)}?v=${version.id}&theme=${theme}`}
                 sandbox="allow-scripts allow-forms allow-modals allow-downloads"
+                onLoad={() => {
+                  if (focusAnchor) {
+                    iframeRef.current?.contentWindow?.postMessage({ type: "knowledge-scroll", anchor: focusAnchor }, "*");
+                  }
+                }}
                 className={`min-h-0 w-full flex-1 bg-light-surface dark:bg-dark-surface ${isFullscreen ? "rounded-none border-0" : "rounded-b-md"}`}
               />
             ) : (

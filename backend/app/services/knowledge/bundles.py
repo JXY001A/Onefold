@@ -246,4 +246,33 @@ def render_html_with_inlined_assets(
         )
     if head_styles and '</head>' in html:
         html = html.replace('</head>', ''.join(head_styles) + '</head>', 1)
+    # 运行在沙箱 iframe 内，父页面通过 postMessage 定位到搜索命中的章节
+    if 'id="knowledge-scroll-bridge"' not in html:
+        bridge = (
+            '<script id="knowledge-scroll-bridge">'
+            'window.addEventListener("message", function (event) {'
+            '  var data = event && event.data;'
+            '  if (!data || data.type !== "knowledge-scroll" || !data.anchor) return;'
+            '  var parts = String(data.anchor).split(" / ");'
+            '  var target = (parts[parts.length - 1] || "").trim().toLowerCase();'
+            '  if (!target) return;'
+            '  var headings = document.querySelectorAll("h1,h2,h3,h4,h5,h6");'
+            '  for (var i = 0; i < headings.length; i++) {'
+            '    if ((headings[i].textContent || "").trim().toLowerCase().indexOf(target) !== -1) {'
+            '      headings[i].scrollIntoView({ behavior: "smooth", block: "start" }); return;'
+            '    }'
+            '  }'
+            '  var nodes = document.querySelectorAll("[id]");'
+            '  for (var j = 0; j < nodes.length; j++) {'
+            '    if ((nodes[j].id || "").toLowerCase().indexOf(target) !== -1) {'
+            '      nodes[j].scrollIntoView({ behavior: "smooth", block: "start" }); return;'
+            '    }'
+            '  }'
+            '});'
+            '</script>'
+        )
+        if '</body>' in html:
+            html = html.replace('</body>', bridge + '</body>', 1)
+        else:
+            html += bridge
     return html

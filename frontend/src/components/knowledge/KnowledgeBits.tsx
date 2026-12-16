@@ -12,6 +12,29 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{STATUS_LABEL[status] ?? status}</Badge>;
 }
 
+export function IndexStatusBadge({ status, compact = false }: { status?: string | null; compact?: boolean }) {
+  if (status !== "ready" && status !== "pending" && status !== "failed") return null;
+  const title =
+    status === "ready" ? "已建立索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
+  const icon = status === "ready" ? "check_circle" : status === "pending" ? "sync" : "error";
+  const tone =
+    status === "ready"
+      ? "text-light-primary dark:text-dark-primary"
+      : status === "pending"
+        ? "text-light-warning dark:text-dark-warning"
+        : "text-light-error dark:text-dark-error";
+  return (
+    <span
+      title={title}
+      aria-label={title}
+      role="img"
+      className={`inline-flex shrink-0 items-center ${tone}`}
+    >
+      <Icon name={icon} size={compact ? 13 : 14} filled={status === "ready"} />
+    </span>
+  );
+}
+
 export function FormatBadge({ format }: { format: string }) {
   return (
     <span className="rounded-sm border border-light-outline-variant px-1.5 py-0.5 font-mono text-mono-sm text-light-on-surface-variant dark:border-dark-outline-variant dark:text-dark-on-surface-variant">

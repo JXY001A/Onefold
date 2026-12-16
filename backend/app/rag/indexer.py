@@ -72,6 +72,10 @@ def index_document(document_id: str, owner_key: str) -> int:
         doc = db.get(Document, document_id)
         if doc is None or doc.owner_key != owner_key:
             raise ValueError("文档不存在或归属不匹配")
+        if doc.source_kind == "knowledge_page":
+            from ..services.knowledge.rag_sync import index_shadow_document
+
+            return index_shadow_document(document_id, owner_key)
         doc.status = "parsing"
         doc.error = None
         db.commit()

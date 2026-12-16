@@ -310,7 +310,12 @@ def commit_import(
         publish_error = None
         try:
             published_result = publish_service.publish_version(
-                db, owner_key, page.id, version.id, confirmed_by="import"
+                db,
+                owner_key,
+                page.id,
+                version.id,
+                confirmed_by="import",
+                defer_index=True,
             )
             published = published_result["page"]["status"] == PageStatus.PUBLISHED.value
         except Exception as exc:  # noqa: BLE001 - 单篇发布失败不阻断整批导入

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import logging
+import time
 
 from sqlalchemy.orm import Session
 
@@ -31,6 +32,11 @@ class RetrievedChunk:
     version_id: str | None = None
     section_anchor: str | None = None
     source_kind: str = "upload"
+    matched_keyword: bool = False
+    matched_vector: bool = False
+    lexical_score: float | None = None
+    vector_score: float | None = None
+    rerank_score: float | None = None
 
 
 def _rerank_ids(query: str, candidates: list[Candidate], limit: int) -> list[tuple[str, float]]:
@@ -181,13 +187,44 @@ def retrieve_chunks(
     any_terms: bool = False,
     require_terms: list[str] | None = None,
     prefer_lexical: bool = False,
+    lexical_only: bool = False,
     query_tokens: list[str] | None = None,
     use_rerank: bool = True,
+    semantic_fallback: bool = False,
+    min_text_chars: int = 0,
+    rerank_min_score: float | None = None,
+    timings: dict | None = None,
+    stats: dict | None = None,
 ) -> tuple[list[RetrievedChunk], bool]:
     """返回 child 级粗排/精排结果（不展开父块），供知识库搜索等需要片段定位的场景。
 
     返回 (chunks, reranked)。reranked=False 表示 rerank 未启用或失败，分数为 RRF 分。
+    timings 传入 dict 时会写入各阶段耗时（毫秒）与跳过标记，供搜索效率展示。
+    stats 传入 dict 时会写入候选、融合与返回数量，供召回统计展示。
     """
+    if stats is not None:
+        stats.clear()
+        stats.update(
+            {
+                "lexical_candidates": 0,
+                "vector_candidates": 0,
+                "fused_candidates": 0,
+                "returned_chunks": 0,
+            }
+        )
+    if timings is not None:
+        timings.clear()
+        timings.update(
+            {
+                "lexical_ms": 0.0,
+                "embedding_ms": 0.0,
+                "vector_ms": 0.0,
+                "fuse_ms": 0.0,
+                "rerank_ms": 0.0,
+                "vector_skipped": False,
+                "rerank_skipped": False,
+            }
+        )
     if not settings.rag_enabled or not query.strip() or not owner_key:
         return [], False
     top_k = max(1, top_k or settings.rag_top_k)
@@ -200,6 +237,7 @@ def retrieve_chunks(
             haystack = f"{candidate.heading_path or ''} {candidate.text or ''}".lower()
             return any(term.lower() in haystack for term in require_terms)
 
+        lexical_start = time.perf_counter()
         lexical = lexical_candidates(
             db,
             query,
@@ -211,31 +249,62 @@ def retrieve_chunks(
             query_tokens=query_tokens,
         )
         lexical = [candidate for candidate in lexical if matches_required(candidate)]
+        if timings is not None:
+            timings["lexical_ms"] = round((time.perf_counter() - lexical_start) * 1000, 2)
 
         vector: list[Candidate] = []
         # 词法已经命中时不再请求 embedding / rerank，搜索框关键词查询保持即时响应
-        skip_vector = prefer_lexical and bool(lexical)
+        skip_vector = lexical_only or (prefer_lexical and bool(lexical))
+        if timings is not None:
+            timings["vector_skipped"] = skip_vector
         if not skip_vector:
+            embed_start = time.perf_counter()
+            query_vector: list[float] | None = None
             try:
-                vector = vector_candidates(
-                    db,
-                    embed_texts([query])[0],
-                    owner_key,
-                    None,
-                    settings.rag_vector_top,
-                    settings.rag_vector_max_distance,
-                    source_kind=source_kind,
-                )
-                vector = [candidate for candidate in vector if matches_required(candidate)]
+                query_vector = embed_texts([query])[0]
             except Exception:
-                vector = []
+                query_vector = None
+            finally:
+                if timings is not None:
+                    timings["embedding_ms"] = round((time.perf_counter() - embed_start) * 1000, 2)
+            if query_vector is not None:
+                vector_start = time.perf_counter()
+                try:
+                    vector = vector_candidates(
+                        db,
+                        query_vector,
+                        owner_key,
+                        None,
+                        settings.rag_vector_top,
+                        settings.rag_vector_max_distance,
+                        source_kind=source_kind,
+                    )
+                    # 语义兜底（词法 0 命中）允许同义词命中，不强制包含查询原词
+                    if not (semantic_fallback and not lexical):
+                        vector = [candidate for candidate in vector if matches_required(candidate)]
+                except Exception:
+                    vector = []
+                finally:
+                    if timings is not None:
+                        timings["vector_ms"] = round((time.perf_counter() - vector_start) * 1000, 2)
+        if min_text_chars:
+            lexical = [c for c in lexical if len((c.text or "").strip()) >= min_text_chars]
+            vector = [c for c in vector if len((c.text or "").strip()) >= min_text_chars]
+        if stats is not None:
+            stats["lexical_candidates"] = len(lexical)
+            stats["vector_candidates"] = len(vector)
         if not lexical and not vector:
             return [], False
 
+        fuse_start = time.perf_counter()
         by_id = {candidate.id: candidate for candidate in lexical + vector}
         # 词法候选已按 SQL ts_rank_cd 排序，直接作为 RRF 名次输入
         lexical_ids = [candidate.id for candidate in lexical]
         vector_ids = [candidate.id for candidate in vector]
+        lexical_id_set = set(lexical_ids)
+        vector_id_set = set(vector_ids)
+        lexical_scores = {candidate.id: candidate.score for candidate in lexical}
+        vector_scores = {candidate.id: candidate.score for candidate in vector}
         fused = rrf_fuse(
             [lexical_ids, vector_ids],
             k=settings.rag_rrf_k,
@@ -243,18 +312,32 @@ def retrieve_chunks(
         )
         ordered = [by_id[item_id] for item_id, _ in fused if item_id in by_id]
         scores = {item_id: score for item_id, score in fused}
+        if stats is not None:
+            stats["fused_candidates"] = len(ordered)
+        if timings is not None:
+            timings["fuse_ms"] = round((time.perf_counter() - fuse_start) * 1000, 2)
+
         reranked_ok = False
-        if use_rerank and settings.rerank_enabled and ordered:
+        rerank_map: dict[str, float] = {}
+        should_rerank = use_rerank and settings.rerank_enabled and bool(ordered)
+        if timings is not None:
+            timings["rerank_skipped"] = not should_rerank
+        if should_rerank:
+            rerank_start = time.perf_counter()
             # 搜索结果只需要少量候选参与 rerank，避免全量重排拖慢响应
             reranked = _rerank_ids(query, ordered[:8], top_k)
+            if timings is not None:
+                timings["rerank_ms"] = round((time.perf_counter() - rerank_start) * 1000, 2)
             if reranked:
+                threshold = settings.rag_rerank_min_score if rerank_min_score is None else rerank_min_score
                 rerank_scores = {
                     item_id: score
                     for item_id, score in reranked
-                    if score >= settings.rag_rerank_min_score
+                    if score >= threshold
                 }
                 if not rerank_scores:
                     return [], True
+                rerank_map = rerank_scores
                 ordered = [item for item in ordered if item.id in rerank_scores]
                 ordered.sort(key=lambda item: rerank_scores[item.id], reverse=True)
                 scores.update(rerank_scores)
@@ -281,10 +364,17 @@ def retrieve_chunks(
                     page_id=candidate.page_id,
                     version_id=candidate.version_id,
                     section_anchor=candidate.section_anchor,
+                    matched_keyword=candidate.id in lexical_id_set,
+                    matched_vector=candidate.id in vector_id_set,
+                    lexical_score=lexical_scores.get(candidate.id),
+                    vector_score=vector_scores.get(candidate.id),
+                    rerank_score=rerank_map.get(candidate.id),
                 )
             )
             if len(out) >= top_k:
                 break
+        if stats is not None:
+            stats["returned_chunks"] = len(out)
         return out, reranked_ok
     except Exception:
         logger.exception("rag retrieve_chunks failed: owner=%s", owner_key)
