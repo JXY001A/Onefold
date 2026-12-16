@@ -1,5 +1,5 @@
 import { Card } from "../../ui/kit";
-import Icon from "../../ui/Icon";
+import { RunningSpinner } from "../RunActivity";
 
 function Line({ className = "" }: { className?: string }) {
   return <span aria-hidden="true" className={`of-skeleton block rounded-sm ${className}`} />;
@@ -13,7 +13,7 @@ export default function ContextSkeleton() {
   return (
     <div className="flex flex-col gap-gutter-md" role="status" aria-live="polite" aria-busy="true">
       <div className="flex items-center gap-gutter-sm px-1">
-        <Icon name="progress_activity" size={18} className="of-spin shrink-0 text-light-primary dark:text-dark-primary" />
+        <RunningSpinner className="mt-0.5" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">正在整理上下文洞察…</span>
           <span className="font-label text-label-sm text-light-outline dark:text-dark-outline">首轮完成后自动更新</span>

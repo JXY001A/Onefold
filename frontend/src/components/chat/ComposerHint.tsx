@@ -4,6 +4,7 @@ import type { RunActivity } from "../../lib/activity";
 import { defaultActivityText } from "../../lib/activity";
 import { ATTACHMENT_MAX_COUNT, ATTACHMENT_MAX_MB } from "../../lib/attachments";
 import Icon from "../ui/Icon";
+import { RunningSpinner } from "./RunActivity";
 
 type Props = {
   running: boolean;
@@ -80,7 +81,11 @@ export default function ComposerHint({
   return (
     <div className="mt-gutter-xs flex flex-wrap items-center justify-between gap-x-gutter-md gap-y-1 px-1 font-label text-label-sm">
       <span className={`flex min-w-0 flex-1 items-start gap-1.5 ${tone}`}>
-        <Icon name={icon} size={13} className={`mt-0.5 shrink-0 ${spin ? "of-spin" : ""}`} />
+        {spin && running ? (
+          <RunningSpinner size="sm" className="mt-0.5" />
+        ) : (
+          <Icon name={icon} size={13} className={`mt-0.5 shrink-0 ${spin ? "of-spin" : ""}`} />
+        )}
         <span className="min-w-0 leading-4">{content}</span>
       </span>
       {right && (
