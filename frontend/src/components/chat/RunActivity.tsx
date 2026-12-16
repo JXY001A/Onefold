@@ -14,12 +14,15 @@ function formatElapsed(ms: number): string {
   return minutes > 0 ? `${minutes}:${String(rest).padStart(2, "0")}` : `${seconds}s`;
 }
 
-/** 运行中旋转指示环：明显但不夸张，并遵守 reduced-motion。 */
-export function RunningSpinner() {
+/** 运行中旋转指示环：主色轨道 + 旋转亮弧 + 中心圆点，遵守 reduced-motion。 */
+export function RunningSpinner({ size = "md", className = "" }: { size?: "sm" | "md"; className?: string }) {
+  const box = size === "sm" ? "h-4 w-4" : "h-5 w-5";
+  const dot = size === "sm" ? "h-1.5 w-1.5" : "h-2 w-2";
   return (
-    <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
-      <span className="absolute inset-0 rounded-full border-2 border-light-primary/20 dark:border-dark-primary/20" />
+    <span className={`relative inline-flex shrink-0 items-center justify-center ${box} ${className}`} aria-hidden="true">
+      <span className="absolute inset-0 rounded-full border-2 border-light-primary/20 dark:border-dark-primary/25" />
       <span className="of-spin absolute inset-0 rounded-full border-2 border-transparent border-r-light-primary border-t-light-primary dark:border-r-dark-primary dark:border-t-dark-primary" />
+      <span className={`relative rounded-full bg-light-primary dark:bg-dark-primary ${dot}`} />
     </span>
   );
 }
