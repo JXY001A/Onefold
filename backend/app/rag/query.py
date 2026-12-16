@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..models import Chunk, Document, KnowledgeBase
 from ..services.documents.knowledge_access import visible_kb_condition
-from .bm25 import tokenize
+from .tokenizer import tokenize
 
 
 @dataclass(frozen=True)

@@ -59,7 +59,7 @@ Onefold 是一个已上线的自托管 AI Agent 平台（`mindbase.ink`），当
 │           runtime.AgentRuntime（手写 ReAct，≤agent_max_steps，末步强制收尾）        │
 │           tools（模块级 _SPECS + execute() 内 if/elif）                            │
 ├────────────────────────────────────────────────────────────────────────────────────┤
-│ rag/      parse → chunk → embed → index → retrieve（词法+pgvector+BM25+RRF+rerank） │
+│ rag/      parse → chunk → embed → index → retrieve（词法+pgvector+RRF+rerank） │
 ├────────────────────────────────────────────────────────────────────────────────────┤
 │ models/   21 张表，无外键（account / chat / document / memory）                     │
 └───────────────┬────────────────────────────────────────────────┬───────────────────┘

@@ -1,10 +1,10 @@
-"""RAG 基础组件测试：解析、分块、BM25、RRF 与失败回退。"""
+"""RAG 基础组件测试：解析、分块、分词、RRF 与失败回退。"""
 
 from pathlib import Path
 
 from app.config import settings
 from app.rag import embed as rag_embed
-from app.rag.bm25 import bm25_rank
+from app.rag.tokenizer import tokenize
 from app.rag.chunk import chunk_blocks
 from app.rag.parse import parse_document
 from app.rag.query import Candidate
@@ -38,17 +38,9 @@ def test_chunk_blocks_builds_parent_child(tmp_path: Path):
     assert any("数据库" in child.search_text for child in children)
 
 
-def test_bm25_rank_prefers_relevant_document():
-    docs = [
-        "Onefold 从 SQLite 迁移到 PostgreSQL，为了 pgvector 和并发写入。",
-        "Onefold 前端使用 React 和 Vite。",
-        "今天杭州天气多云。",
-    ]
-
-    ranked = bm25_rank("为什么迁移 PostgreSQL", docs, top_n=3)
-
-    assert ranked
-    assert ranked[0][0] == 0
+def test_tokenize_uses_search_mode_for_chinese():
+    tokens = tokenize("记忆系统检索")
+    assert "记忆" in tokens and "系统" in tokens and "检索" in tokens
 
 
 def test_rrf_fuse_prefers_document_hit_by_both_lists():
@@ -56,11 +48,6 @@ def test_rrf_fuse_prefers_document_hit_by_both_lists():
 
     assert fused[0][0] == "b"
     assert dict(fused)["b"] > dict(fused)["a"]
-
-
-def test_bm25_rank_handles_empty_input():
-    assert bm25_rank("", ["a"], 3) == []
-    assert bm25_rank("query", [], 3) == []
 
 
 def test_embed_falls_back_to_openrouter(monkeypatch):
@@ -112,3 +99,36 @@ def test_retrieve_returns_empty_when_retrieval_fails(monkeypatch):
     monkeypatch.setattr(rag_retrieve, "lexical_candidates", broken)
     result = rag_retrieve.retrieve("问题", "user:test", db=object())
     assert result == []
+
+
+def test_retrieve_uses_lexical_ts_rank_order_without_bm25(monkeypatch):
+    def candidate(cid: str, text: str) -> Candidate:
+        return Candidate(
+            id=cid,
+            document_id="doc-1",
+            parent_id=None,
+            text=text,
+            filename="doc.md",
+            page=1,
+            heading_path="",
+            kb_id="public",
+            scope="public",
+        )
+
+    candidates = [candidate("child-1", "第一条"), candidate("child-2", "第二条")]
+    monkeypatch.setattr(settings, "rag_enabled", True)
+    monkeypatch.setattr(settings, "rerank_enabled", False)
+    monkeypatch.setattr(rag_retrieve, "lexical_candidates", lambda *_a, **_k: candidates)
+    monkeypatch.setattr(rag_retrieve, "embed_texts", lambda *_a, **_k: [[0.0]])
+    monkeypatch.setattr(rag_retrieve, "vector_candidates", lambda *_a, **_k: [])
+    seen = {}
+    real_fuse = rag_retrieve.rrf_fuse
+
+    def spy(lists, k, limit):
+        seen["lists"] = lists
+        return real_fuse(lists, k=k, limit=limit)
+
+    monkeypatch.setattr(rag_retrieve, "rrf_fuse", spy)
+    result = rag_retrieve.retrieve("测试", "user:test", db=object())
+    assert seen["lists"][0] == ["child-1", "child-2"]
+    assert [item.chunk_id for item in result] == ["child-1", "child-2"]
