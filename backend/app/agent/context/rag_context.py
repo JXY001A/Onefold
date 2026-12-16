@@ -30,12 +30,15 @@ def collect_rag_chunks(
                 "id": registry.add(chunk),
                 "chunk_id": chunk.chunk_id,
                 "document_id": chunk.document_id,
-                "kind": "document",
+                "kind": "knowledge_page" if chunk.page_id else "document",
                 "filename": chunk.filename,
                 "page": chunk.page,
                 "heading_path": chunk.heading_path,
                 "kb_id": chunk.kb_id,
                 "scope": chunk.scope,
+                "page_id": chunk.page_id,
+                "version_id": chunk.version_id,
+                "section_anchor": chunk.section_anchor,
                 "text": chunk.text,
             }
         )

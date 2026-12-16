@@ -4,6 +4,8 @@ import type { ChatMessage } from "../../lib/chat";
 import MarkdownContent from "../common/MarkdownContent";
 import StreamingMarkdown from "../common/StreamingMarkdown";
 import CitationBadges from "./CitationBadges";
+import AgentEditCard from "../knowledge/AgentEditCard";
+import KnowledgeActionCard from "../knowledge/KnowledgeActionCard";
 import MessageFileCard from "./MessageFileCard";
 import RetrievalStatus from "./RetrievalStatus";
 import ToolDrawer from "./ToolDrawer";
@@ -32,6 +34,14 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
     () => parts.flatMap((part) => (part.type === "file" ? [part.file] : [])),
     [parts],
   );
+  // 交互组件只在本轮输出完成后出现：流式过程中隐藏，避免按钮提前可点、布局跳动
+  const interactiveReady = !running && !showCaret;
+  const actionCards = tools
+    .filter((tool) => tool.status === "ok" && tool.data?.kind === "knowledge_confirmation" && tool.data.action_id)
+    .filter((tool, index, list) => list.findIndex((item) => item.data?.action_id === tool.data?.action_id) === index);
+  const draftCards = tools
+    .filter((tool) => tool.status === "ok" && tool.data?.kind === "knowledge_page_draft" && tool.data.version_id)
+    .filter((tool, index, list) => list.findIndex((item) => item.data?.version_id === tool.data?.version_id) === index);
   const lastTextIndex = parts.reduce(
     (index, part, current) => (part.type === "text" ? current : index),
     -1,
@@ -60,7 +70,7 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
     return (
       // 用户消息：右对齐胶囊气泡，主题淡色容器（primary-container）底，柔和区别于助手排版
       <div className="flex justify-end">
-        <UserBubble content={message.content} files={files} />
+        <UserBubble content={message.content} files={files} knowledge={message.knowledge} />
       </div>
     );
   }
@@ -106,6 +116,22 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
           </>
         )}
       </div>
+
+      {interactiveReady && actionCards.length > 0 && (
+        <div className="flex flex-col gap-gutter-sm animate-context-fade-in">
+          {actionCards.map((tool) => (
+            <KnowledgeActionCard key={tool.id} data={tool.data} />
+          ))}
+        </div>
+      )}
+
+      {interactiveReady && draftCards.length > 0 && (
+        <div className="flex flex-col gap-gutter-sm animate-context-fade-in">
+          {draftCards.map((tool) => (
+            <AgentEditCard key={tool.id} data={tool.data} />
+          ))}
+        </div>
+      )}
 
       <CitationBadges citations={citations} />
 

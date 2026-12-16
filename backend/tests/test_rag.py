@@ -1,10 +1,9 @@
-"""RAG 基础组件测试：解析、分块、BM25、RRF 与失败回退。"""
+"""RAG 基础组件测试：解析、分块、RRF 与失败回退。"""
 
 from pathlib import Path
 
 from app.config import settings
 from app.rag import embed as rag_embed
-from app.rag.bm25 import bm25_rank
 from app.rag.chunk import chunk_blocks
 from app.rag.parse import parse_document
 from app.rag.query import Candidate
@@ -38,29 +37,11 @@ def test_chunk_blocks_builds_parent_child(tmp_path: Path):
     assert any("数据库" in child.search_text for child in children)
 
 
-def test_bm25_rank_prefers_relevant_document():
-    docs = [
-        "Onefold 从 SQLite 迁移到 PostgreSQL，为了 pgvector 和并发写入。",
-        "Onefold 前端使用 React 和 Vite。",
-        "今天杭州天气多云。",
-    ]
-
-    ranked = bm25_rank("为什么迁移 PostgreSQL", docs, top_n=3)
-
-    assert ranked
-    assert ranked[0][0] == 0
-
-
 def test_rrf_fuse_prefers_document_hit_by_both_lists():
     fused = rrf_fuse([["a", "b"], ["b", "c"]], k=60)
 
     assert fused[0][0] == "b"
     assert dict(fused)["b"] > dict(fused)["a"]
-
-
-def test_bm25_rank_handles_empty_input():
-    assert bm25_rank("", ["a"], 3) == []
-    assert bm25_rank("query", [], 3) == []
 
 
 def test_embed_falls_back_to_openrouter(monkeypatch):

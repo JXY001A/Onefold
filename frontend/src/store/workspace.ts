@@ -10,6 +10,12 @@ import {
 } from "../lib/chat";
 import { ensureSession } from "../lib/session";
 
+export type InspectorKnowledgeTab = {
+  versionId: string;
+  pageId: string;
+  title: string;
+};
+
 type WorkspaceState = {
   conversations: Conversation[];
   activeId: string | null;
@@ -27,6 +33,9 @@ type WorkspaceState = {
   /** 右侧文件预览 tab；activeFileId 非空时覆盖上下文洞察 */
   inspectorFiles: FileRef[];
   activeFileId: string | null;
+  /** 右侧知识页版本预览 tab（会话内点击 Agent 草稿预览时打开，不离开会话） */
+  inspectorKnowledge: InspectorKnowledgeTab[];
+  activeKnowledgeId: string | null;
   // 动作
   init: (identityKey?: string | null) => Promise<void>;
   refresh: () => Promise<void>;
@@ -44,6 +53,11 @@ type WorkspaceState = {
   openFile: (file: FileRef) => void;
   closeFile: (id: string) => void;
   setActiveFile: (id: string | null) => void;
+  openKnowledgePreview: (tab: InspectorKnowledgeTab) => void;
+  closeKnowledgePreview: (versionId: string) => void;
+  setActiveKnowledge: (versionId: string | null) => void;
+  updateKnowledgeDraftStatus: (versionId: string, status: string) => void;
+  updateKnowledgeAction: (actionId: string, patch: Record<string, unknown>) => void;
 };
 
 let initializedFor: string | null | undefined;
@@ -67,6 +81,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   focusMode: false,
   inspectorFiles: [],
   activeFileId: null,
+  inspectorKnowledge: [],
+  activeKnowledgeId: null,
 
   init: async (identityKey = null) => {
     // 身份变化（游客→登录、切换账号）必须按新身份重建工作区，否则首次进对话页拿不到历史会话
@@ -82,6 +98,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       messages: [],
       inspectorFiles: [],
       activeFileId: null,
+      inspectorKnowledge: [],
+      activeKnowledgeId: null,
     });
     try {
       await ensureSession();
@@ -115,7 +133,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const history = await fetchMessages(id);
-      set({ activeId: id, messages: history, inspectorFiles: [], activeFileId: null });
+      set({ activeId: id, messages: history, inspectorFiles: [], activeFileId: null, inspectorKnowledge: [], activeKnowledgeId: null });
     } catch (e) {
       set({ error: (e as Error).message });
     } finally {
@@ -137,6 +155,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       messages: [],
       inspectorFiles: [],
       activeFileId: null,
+      inspectorKnowledge: [],
+      activeKnowledgeId: null,
       loading: remaining.length > 0,
     });
     if (!next) return;
@@ -159,6 +179,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       focusMode: false,
       inspectorFiles: [],
       activeFileId: null,
+      inspectorKnowledge: [],
+      activeKnowledgeId: null,
     });
   },
 
@@ -178,6 +200,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
         ? s.inspectorFiles.map((item) => (item.id === file.id ? file : item))
         : [...s.inspectorFiles, file],
       activeFileId: file.id,
+      activeKnowledgeId: null,
     })),
   closeFile: (id) =>
     set((s) => {
@@ -188,5 +211,55 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
           s.activeFileId === id ? (files[files.length - 1]?.id ?? null) : s.activeFileId,
       };
     }),
-  setActiveFile: (id) => set({ activeFileId: id }),
+  setActiveFile: (id) => set({ activeFileId: id, activeKnowledgeId: null }),
+  openKnowledgePreview: (tab) =>
+    set((s) => ({
+      inspectorOpen: true,
+      focusMode: false,
+      inspectorKnowledge: s.inspectorKnowledge.some((item) => item.versionId === tab.versionId)
+        ? s.inspectorKnowledge.map((item) => (item.versionId === tab.versionId ? tab : item))
+        : [...s.inspectorKnowledge, tab],
+      activeKnowledgeId: tab.versionId,
+      activeFileId: null,
+    })),
+  closeKnowledgePreview: (versionId) =>
+    set((s) => {
+      const tabs = s.inspectorKnowledge.filter((item) => item.versionId !== versionId);
+      return {
+        inspectorKnowledge: tabs,
+        activeKnowledgeId:
+          s.activeKnowledgeId === versionId ? (tabs[tabs.length - 1]?.versionId ?? null) : s.activeKnowledgeId,
+      };
+    }),
+  setActiveKnowledge: (versionId) => set({ activeKnowledgeId: versionId, activeFileId: null }),
+  updateKnowledgeDraftStatus: (versionId, status) =>
+    set((s) => ({
+      messages: s.messages.map((message) =>
+        message.tools?.some((tool) => tool.data?.version_id === versionId)
+          ? {
+              ...message,
+              tools: message.tools.map((tool) =>
+                tool.data?.version_id === versionId
+                  ? { ...tool, data: { ...tool.data, version_status: status } }
+                  : tool,
+              ),
+            }
+          : message,
+      ),
+    })),
+  updateKnowledgeAction: (actionId, patch) =>
+    set((s) => ({
+      messages: s.messages.map((message) =>
+        message.tools?.some((tool) => tool.data?.action_id === actionId)
+          ? {
+              ...message,
+              tools: message.tools.map((tool) =>
+                tool.data?.action_id === actionId
+                  ? { ...tool, data: { ...tool.data, ...patch } }
+                  : tool,
+              ),
+            }
+          : message,
+      ),
+    })),
 }));

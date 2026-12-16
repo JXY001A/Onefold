@@ -15,6 +15,7 @@ from app.config import settings
 from app.run_status import RunStatus
 from app.services.attachments import AttachmentError, bind_attachments
 from app.services.infra.chat_quota import chat_quota_denied
+from app.services.knowledge.chat_refs import KnowledgeRefError, bind_knowledge_refs
 from app.services.concurrency import GLOBAL_SEM, principal_lock
 from app.services.history import (
     conversation_owned_by,
@@ -49,6 +50,8 @@ class ChatRequest(BaseModel):
     skill_ids: list[str] | None = None
     # 本轮上传的用户附件 ID（先经 /api/attachments 上传并暂存）
     attachment_ids: list[str] | None = None
+    # 本轮 @ 引用的个人知识页：[{page_id, version_id?, mode?}] 或 [page_id]
+    knowledge_refs: list[dict | str] | None = None
 
     @field_validator("message")
     @classmethod
@@ -123,6 +126,8 @@ async def chat(
                 skill_text, skill_delta, skill_delta_seq = "", "", 0
                 selected_skill_ids: list[str] = []
                 attachment_text = ""
+                knowledge_refs: list[dict] = []
+                knowledge_text = ""
                 try:
                     # 本轮生效配置与任务指纹必须在建 run 前确定，随 run 一起冻结
                     spec = resolve_run_spec(principal.role)
@@ -177,6 +182,18 @@ async def chat(
                             "error", {"code": "attachment_invalid", "message": str(exc)}
                         )
                         return
+                    try:
+                        knowledge_refs, knowledge_text = bind_knowledge_refs(
+                            principal.owner_key,
+                            conversation_id,
+                            run_id,
+                            body.knowledge_refs,
+                        )
+                    except KnowledgeRefError as exc:
+                        yield sse_event(
+                            "error", {"code": "knowledge_invalid", "message": str(exc)}
+                        )
+                        return
 
                     # 会话级记忆快照：整个会话复用，worker 更新记忆不影响进行中的对话
                     memory_snapshot = get_chat_memory_snapshot(
@@ -220,6 +237,7 @@ async def chat(
                         memory_text=memory_snapshot,
                         memory_delta_text=memory_delta,
                         attachment_text=attachment_text,
+                        knowledge_text=knowledge_text,
                         skill_text=skill_text,
                         skill_delta_text=skill_delta,
                         skill_ids=selected_skill_ids,

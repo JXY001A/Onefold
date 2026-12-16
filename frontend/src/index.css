@@ -196,3 +196,13 @@ body {
     animation: none;
   }
 }
+
+
+/* 知识页预览面板全屏：铺满视口并保持 flex 布局，让 iframe/Markdown 自适应占满 */
+.knowledge-preview-panel:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+  background: var(--of-bg);
+}

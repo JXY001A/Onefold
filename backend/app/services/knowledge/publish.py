@@ -1,0 +1,144 @@
+"""知识页发布、丢弃、归档、恢复与回滚状态机。"""
+
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from ...knowledge_status import (
+    CreatorType,
+    PageStatus,
+    VersionStatus,
+)
+from ...models import KnowledgePageVersion, now
+from . import preview, store
+from .serializers import serialize_page, serialize_version
+from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
+from .rag_sync import remove_page_shadows, sync_published_page
+
+
+def publish_version(
+    db: Session,
+    owner_key: str,
+    page_id: str,
+    version_id: str,
+    *,
+    confirmed_by: str | None = None,
+) -> dict:
+    page = store.get_page(db, owner_key, page_id)
+    if page.status == PageStatus.ARCHIVED.value:
+        raise KnowledgeConflict("已归档的知识页需要先恢复")
+    version = store.get_version(db, owner_key, page_id, version_id)
+    if version.status != VersionStatus.PENDING.value or page.pending_version_id != version.id:
+        raise KnowledgeConflict("该版本不是当前待确认版本")
+    result = preview.preflight(db, page, version)
+    if result["conflict"]:
+        raise KnowledgeConflict("页面已更新，请重新生成基于最新版本的内容后再确认")
+    if result["errors"]:
+        messages = "；".join(c["text"] for c in result["checks"] if c["level"] == "error")
+        raise KnowledgeError(f"发布前检查未通过：{messages}")
+    timestamp = now()
+    if page.current_published_version_id:
+        old = db.get(KnowledgePageVersion, page.current_published_version_id)
+        if old is not None and old.status == VersionStatus.PUBLISHED.value:
+            old.status = VersionStatus.SUPERSEDED.value
+            old.updated_at = timestamp
+    version.status = VersionStatus.PUBLISHED.value
+    version.confirmed_by = confirmed_by
+    version.confirmed_at = timestamp
+    version.updated_at = timestamp
+    page.current_published_version_id = version.id
+    page.pending_version_id = None
+    page.status = PageStatus.PUBLISHED.value
+    page.published_at = page.published_at or timestamp
+    page.archived_at = None
+    page.updated_at = timestamp
+    db.commit()
+    sync = sync_published_page(db, page)
+    db.refresh(page)
+    return {"page": serialize_page(db, page), "version": serialize_version(version), "sync_status": sync}
+
+
+def discard_pending(db: Session, owner_key: str, page_id: str, version_id: str) -> dict:
+    page = store.get_page(db, owner_key, page_id)
+    version = store.get_version(db, owner_key, page_id, version_id)
+    if version.status != VersionStatus.PENDING.value:
+        raise KnowledgeConflict("只有待确认版本可以丢弃")
+    timestamp = now()
+    version.status = VersionStatus.DISCARDED.value
+    version.updated_at = timestamp
+    if page.pending_version_id == version.id:
+        page.pending_version_id = None
+    if not page.current_published_version_id and page.status == PageStatus.INBOX.value:
+        page.status = PageStatus.DRAFT.value
+    page.updated_at = timestamp
+    db.commit()
+    return {"page": serialize_page(db, page), "version": serialize_version(version)}
+
+
+def archive_page(db: Session, owner_key: str, page_id: str) -> dict:
+    page = store.get_page(db, owner_key, page_id)
+    if page.status == PageStatus.ARCHIVED.value:
+        return serialize_page(db, page)
+    timestamp = now()
+    page.status = PageStatus.ARCHIVED.value
+    page.archived_at = timestamp
+    page.updated_at = timestamp
+    db.commit()
+    remove_page_shadows(db, page)
+    db.commit()
+    return serialize_page(db, page)
+
+
+def restore_page(db: Session, owner_key: str, page_id: str) -> dict:
+    page = store.get_page(db, owner_key, page_id)
+    if page.status != PageStatus.ARCHIVED.value:
+        return serialize_page(db, page)
+    page.status = (
+        PageStatus.PUBLISHED.value if page.current_published_version_id else PageStatus.DRAFT.value
+    )
+    page.archived_at = None
+    page.updated_at = now()
+    db.commit()
+    if page.current_published_version_id:
+        sync_published_page(db, page)
+    db.refresh(page)
+    return serialize_page(db, page)
+
+
+def rollback_page(
+    db: Session,
+    owner_key: str,
+    page_id: str,
+    version_id: str,
+    *,
+    change_summary: str = "",
+    created_by_type: str = CreatorType.USER.value,
+    source_conversation_id: str | None = None,
+    source_run_id: str | None = None,
+) -> KnowledgePageVersion:
+    """基于历史版本创建新的待确认版本，不直接覆盖线上内容。"""
+    page = store.get_page(db, owner_key, page_id)
+    source = store.get_version(db, owner_key, page_id, version_id)
+    if source.status not in {
+        VersionStatus.PUBLISHED.value,
+        VersionStatus.SUPERSEDED.value,
+        VersionStatus.PENDING.value,
+    }:
+        raise KnowledgeConflict("该版本不可用于回滚")
+    if source.id == page.current_published_version_id and source.status == VersionStatus.PUBLISHED.value:
+        raise KnowledgeError("该版本已经是当前线上版本")
+    version = store.create_pending_version(
+        db,
+        owner_key,
+        page_id,
+        content_type=source.content_type,
+        markdown_content=source.markdown_content,
+        bundle_id=source.bundle_id,
+        html_entry_path=source.html_entry_path,
+        change_summary=change_summary or f"回滚自历史版本 v{source.version_no}",
+        created_by_type=created_by_type,
+        source_conversation_id=source_conversation_id,
+        source_run_id=source_run_id,
+    )
+    return version
+

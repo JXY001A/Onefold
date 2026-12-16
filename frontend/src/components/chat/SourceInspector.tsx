@@ -7,6 +7,7 @@ import Icon from "../ui/Icon";
 import InspectorResizeHandle from "./InspectorResizeHandle";
 import InspectorContext from "./context/InspectorContext";
 import InspectorFilePreview from "./InspectorFilePreview";
+import InspectorKnowledgePreview from "../knowledge/InspectorKnowledgePreview";
 
 /** 右侧检查器：固定「上下文洞察」+ 按需打开的文件预览 tab。 */
 type Props = {
@@ -23,8 +24,14 @@ export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
   const activeFileId = useWorkspace((s) => s.activeFileId);
   const setActiveFile = useWorkspace((s) => s.setActiveFile);
   const closeFile = useWorkspace((s) => s.closeFile);
+  const knowledgeTabs = useWorkspace((s) => s.inspectorKnowledge);
+  const activeKnowledgeId = useWorkspace((s) => s.activeKnowledgeId);
+  const setActiveKnowledge = useWorkspace((s) => s.setActiveKnowledge);
+  const closeKnowledgePreview = useWorkspace((s) => s.closeKnowledgePreview);
 
   const activeFile = files.find((f) => f.id === activeFileId) ?? null;
+  const activeKnowledge = knowledgeTabs.find((item) => item.versionId === activeKnowledgeId) ?? null;
+  const contextActive = !activeFile && !activeKnowledge;
   const { width, dragging, onPointerDown, onPointerMove, onPointerUp, reset, resizeBy } =
     useInspectorWidth(expanded);
   const wide = expanded || width >= 480;
@@ -49,13 +56,43 @@ export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
             type="button"
             onClick={() => setActiveFile(null)}
             className={`shrink-0 border-b-2 border-r border-light-outline-variant px-3 py-2 font-label text-label-md transition-colors dark:border-dark-outline-variant ${
-              activeFile
-                ? "border-b-transparent text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface"
-                : "border-b-light-primary text-light-on-surface dark:border-b-dark-primary dark:text-dark-on-surface"
+              contextActive
+                ? "border-b-light-primary text-light-on-surface dark:border-b-dark-primary dark:text-dark-on-surface"
+                : "border-b-transparent text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface"
             }`}
           >
             上下文洞察
           </button>
+          {knowledgeTabs.map((tab) => {
+            const active = tab.versionId === activeKnowledgeId;
+            return (
+              <div
+                key={`knowledge-${tab.versionId}`}
+                className={`flex shrink-0 items-center border-b-2 border-r border-light-outline-variant dark:border-dark-outline-variant ${
+                  active
+                    ? "border-b-light-primary bg-light-surface text-light-on-surface dark:border-b-dark-primary dark:bg-dark-surface dark:text-dark-on-surface"
+                    : "border-b-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveKnowledge(tab.versionId)}
+                  className="flex min-w-0 items-center gap-1 py-1.5 pl-2 pr-1 font-label text-label-sm hover:text-light-on-surface dark:hover:text-dark-on-surface"
+                >
+                  <Icon name="auto_stories" size={14} className="shrink-0" />
+                  <span className="max-w-[140px] truncate">{tab.title}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => closeKnowledgePreview(tab.versionId)}
+                  aria-label={`关闭 ${tab.title}`}
+                  className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-light-outline hover:bg-light-surface-container-high hover:text-light-on-surface dark:text-dark-outline dark:hover:bg-dark-surface-container-high dark:hover:text-dark-on-surface"
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              </div>
+            );
+          })}
           {files.map((file) => {
             const active = file.id === activeFileId;
             return (
@@ -112,12 +149,20 @@ export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
         )}
       </header>
       {/* 上下文洞察常驻挂载，只做显隐切换，避免切 tab 时丢失状态并重新请求快照 */}
-      <div className={activeFile ? "hidden" : "min-h-0 flex-1 overflow-y-auto p-gutter-md"}>
+      <div className={activeFile || activeKnowledge ? "hidden" : "min-h-0 flex-1 overflow-y-auto p-gutter-md"}>
         <InspectorContext conversationId={activeId} refreshKey={refreshKey} onJumpTurn={onJumpTurn} />
       </div>
       {activeFile && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <InspectorFilePreview file={activeFile} />
+        </div>
+      )}
+      {activeKnowledge && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <InspectorKnowledgePreview
+            versionId={activeKnowledge.versionId}
+            onClose={() => closeKnowledgePreview(activeKnowledge.versionId)}
+          />
         </div>
       )}
     </aside>

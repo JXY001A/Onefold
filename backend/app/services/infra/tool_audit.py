@@ -31,7 +31,7 @@ def serialize_tool_data(data: dict | None) -> str | None:
     """落库前递归裁剪大字段，保证 data_json 始终是合法 JSON。"""
     if not data:
         return None
-    raw = json.dumps(_clip_value(data), ensure_ascii=False)
+    raw = json.dumps(_clip_value(data), ensure_ascii=False, default=str)
     if len(raw) <= DATA_MAX:
         return raw
     fallback = {
@@ -39,7 +39,7 @@ def serialize_tool_data(data: dict | None) -> str | None:
         "display": data.get("display"),
         "keys": sorted(str(key) for key in data.keys())[:20],
     }
-    return json.dumps(fallback, ensure_ascii=False)
+    return json.dumps(fallback, ensure_ascii=False, default=str)
 
 
 def save_tool_call(

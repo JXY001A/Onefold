@@ -12,10 +12,12 @@ type Props = {
   /** 只读/禁用形态：外观一致、不可展开（用于后端暂不支持编辑的字段） */
   disabled?: boolean;
   className?: string;
+  /** 可选前置图标（Material Symbols 名称） */
+  icon?: string;
 };
 
 /** 全站唯一下拉出口（Radix Select）：自绘弹层、主题色勾选，键盘/aria 由无头层保证。 */
-export default function SelectField({ label, value, options, onChange, disabled, className }: Props) {
+export default function SelectField({ label, value, options, onChange, disabled, className, icon }: Props) {
   return (
     <Select.Root value={value} onValueChange={onChange} disabled={disabled}>
       <Select.Trigger
@@ -25,6 +27,7 @@ export default function SelectField({ label, value, options, onChange, disabled,
           (className ?? "")
         }
       >
+        {icon && <Icon name={icon} size={14} className="shrink-0 text-light-outline dark:text-dark-outline" />}
         <Select.Value />
         <Select.Icon>
           <Icon name="expand_more" size={16} className="text-light-outline dark:text-dark-on-surface-variant" />

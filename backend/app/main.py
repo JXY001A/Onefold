@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -15,7 +16,7 @@ from .api.inbox import inbox, stream
 from .api.artifacts import router as artifacts_router
 from .api.attachments import router as attachments_router
 from .api.integrations import mcp, skills
-from .api.knowledge import documents, knowledge
+from .api.knowledge import documents, knowledge, personal
 from .api.memory import memory
 from .config import settings
 from .db import init_db
@@ -30,6 +31,14 @@ async def lifespan(_app: FastAPI):
 
 # lifespan 管启动/关闭资源（数据库连接池、模型、MCP 客户端）；yield 前是 startup，后是 shutdown。
 app = FastAPI(title="Onefold", version="0.1.0", lifespan=lifespan)
+
+from .services.knowledge.errors import KnowledgeError
+
+
+@app.exception_handler(KnowledgeError)
+async def knowledge_error_handler(_request, exc: KnowledgeError):
+    return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -53,6 +62,7 @@ app.include_router(attachments_router, prefix="/api/attachments", tags=["attachm
 app.include_router(visits.router, prefix="/api/visits", tags=["visits"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["knowledge"])
+app.include_router(personal.router, prefix="/api/knowledge", tags=["knowledge-base"])
 app.include_router(skills.router, prefix="/api/skills", tags=["skills"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(lab.router, prefix="/api/lab", tags=["lab"])

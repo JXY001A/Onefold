@@ -151,7 +151,6 @@ class Settings(BaseSettings):
     rag_rerank_min_score: float = 0.35     # rerank 最终阈值
     rag_top_k: int = 5                  # 最终注入的父块数
     rag_lexical_candidates: int = 100   # tsvector/pg_trgm 召回数
-    rag_bm25_top: int = 50              # BM25 候选重排后保留数
     rag_vector_top: int = 50            # pgvector 召回数
     rag_rrf_k: int = 60                 # RRF 融合参数
     rag_child_chars: int = 500           # 子块字符上限

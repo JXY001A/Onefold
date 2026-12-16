@@ -5,8 +5,14 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
+import type { KnowledgeCategory, KnowledgePageSummary } from "../lib/knowledge";
+import {
+  MENTION_ROOT_KNOWLEDGE,
+  MENTION_ROOT_SKILLS,
+  buildMentionRows,
+  type MentionRow,
+} from "../lib/mentionTree";
 import type { Skill } from "../lib/skills";
-import { mentionCandidates } from "../lib/skillMention";
 
 type Options = {
   value: string;
@@ -19,11 +25,17 @@ type Options = {
   locked: boolean;
   canAttach: boolean;
   maxChars: number;
+  knowledgePages?: KnowledgePageSummary[];
+  knowledgeCategories?: KnowledgeCategory[];
+  selectedKnowledgeIds?: string[];
+  onPickKnowledge?: (page: KnowledgePageSummary) => void;
 };
 
 export type MentionState = { start: number; query: string };
 
-/** 输入区交互控制：@ Skill 菜单、中文输入法保护、粘贴与拖拽附件。 */
+const defaultExpanded = () => new Set<string>([MENTION_ROOT_SKILLS, MENTION_ROOT_KNOWLEDGE]);
+
+/** 输入区交互控制：@ 级联树菜单、中文输入法保护、粘贴与拖拽附件。 */
 export function useChatComposer({
   value,
   onChange,
@@ -35,14 +47,29 @@ export function useChatComposer({
   locked,
   canAttach,
   maxChars,
+  knowledgePages = [],
+  knowledgeCategories = [],
+  onPickKnowledge,
 }: Options) {
   const [mention, setMention] = useState<MentionState | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const [expanded, setExpanded] = useState<Set<string>>(defaultExpanded);
   const [dragging, setDragging] = useState(false);
-  const candidates = useMemo(
-    () => (mention ? mentionCandidates(skills, mention.query) : []),
-    [mention, skills],
+
+  const rows = useMemo(
+    () =>
+      mention
+        ? buildMentionRows({
+            skills,
+            pages: knowledgePages,
+            categories: knowledgeCategories,
+            query: mention.query,
+            expanded,
+          })
+        : [],
+    [mention, skills, knowledgePages, knowledgeCategories, expanded],
   );
+  const activeIndex = Math.min(mentionIndex, Math.max(0, rows.length - 1));
 
   const closeMention = () => setMention(null);
 
@@ -50,19 +77,57 @@ export function useChatComposer({
     const limited = next.slice(0, maxChars);
     onChange(limited);
     const match = limited.match(/(?:^|\s)@([^\s@]*)$/);
-    setMention(match ? { start: limited.lastIndexOf("@"), query: match[1] } : null);
+    if (match) {
+      if (!mention) setExpanded(defaultExpanded());
+      setMention({ start: limited.lastIndexOf("@"), query: match[1] });
+    } else {
+      setMention(null);
+    }
     setMentionIndex(0);
   };
 
-  const pickMention = (skill: Skill) => {
+  const clearMentionText = () => {
     if (!mention) return;
     onChange(value.slice(0, mention.start) + value.slice(mention.start + 1 + mention.query.length));
-    if (!selectedSkillIds.includes(skill.id)) onToggleSkill(skill);
     setMention(null);
   };
 
+  const toggleFolder = (id: string) => {
+    if (mention?.query.trim()) return;
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const pickRow = (row: MentionRow) => {
+    if (!mention) return;
+    if (row.kind === "folder") {
+      toggleFolder(row.id);
+      return;
+    }
+    clearMentionText();
+    if (row.kind === "skill") {
+      if (!selectedSkillIds.includes(row.skill.id)) onToggleSkill(row.skill);
+    } else {
+      onPickKnowledge?.(row.page);
+    }
+  };
+
+  const openMention = () => {
+    if (locked) return;
+    const prefix = value && !/\s$/.test(value) ? " " : "";
+    const next = (value + prefix + "@").slice(0, maxChars);
+    onChange(next);
+    setExpanded(defaultExpanded());
+    setMention({ start: next.length - 1, query: "" });
+    setMentionIndex(0);
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // 中文/日文输入法组合态下 Enter 只用于确认候选词，不能发送或选中 Skill
+    // 中文/日文输入法组合态下 Enter 只用于确认候选词，不能发送或选中
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (mention) {
       if (event.key === "Escape") {
@@ -73,12 +138,22 @@ export function useChatComposer({
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const delta = event.key === "ArrowDown" ? 1 : -1;
-        setMentionIndex((index) => (index + delta + candidates.length) % Math.max(1, candidates.length));
+        setMentionIndex((index) => (index + delta + rows.length) % Math.max(1, rows.length));
+        return;
+      }
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        const current = rows[activeIndex];
+        if (current?.kind === "folder") {
+          event.preventDefault();
+          if (event.key === "ArrowRight" && !current.expanded) toggleFolder(current.id);
+          if (event.key === "ArrowLeft" && current.expanded) toggleFolder(current.id);
+        }
         return;
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        if (candidates[mentionIndex]) pickMention(candidates[mentionIndex]);
+        const current = rows[activeIndex];
+        if (current) pickRow(current);
         return;
       }
     }
@@ -122,11 +197,12 @@ export function useChatComposer({
 
   return {
     mention,
-    mentionIndex,
-    candidates,
+    mentionIndex: activeIndex,
+    rows,
+    pickRow,
+    openMention,
     dragging,
     handleChange,
-    pickMention,
     handleKeyDown,
     handlePaste,
     dragOver,

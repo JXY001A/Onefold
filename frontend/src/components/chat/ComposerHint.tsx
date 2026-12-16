@@ -34,7 +34,7 @@ export default function ComposerHint({
 
   if (mentionOpen) {
     icon = "keyboard";
-    content = "↑↓ 选择 Skill · Enter 确认 · Esc 关闭";
+    content = "↑↓ 选择 · ←→ 展开/收起 · Enter 确认 · Esc 关闭";
     right = "";
   } else if (running) {
     tone = "text-light-primary dark:text-dark-primary";
@@ -72,10 +72,10 @@ export default function ComposerHint({
         后可上传图片、文档附件
       </>
     );
-    right = "输入 @ 选择 Skill";
+    right = "输入 @ 选择 Skill 或知识页";
   } else {
     content = `拖拽、粘贴或点击「添加」传入图片/文档（最多 ${ATTACHMENT_MAX_COUNT} 个，单文件 ≤ ${ATTACHMENT_MAX_MB}MB）`;
-    right = "输入 @ 选择 Skill · Enter 发送";
+    right = "输入 @ 选择 Skill 或知识页 · Enter 发送";
   }
 
   return (

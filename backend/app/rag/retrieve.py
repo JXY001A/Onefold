@@ -1,4 +1,4 @@
-"""文档混合检索：词法 + 向量 + BM25 + RRF + 可选 rerank。"""
+"""文档混合检索：词法 + 向量 + RRF + 可选 rerank。"""
 
 from dataclasses import dataclass
 import logging
@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import SessionLocal
-from .bm25 import bm25_rank
 from .embed import embed_texts
 from .query import Candidate, lexical_candidates, load_parents, vector_candidates
 from .rerank import rerank
@@ -28,12 +27,10 @@ class RetrievedChunk:
     scope: str = "personal"
     score: float = 0.0
     parent_id: str | None = None
-
-
-def _bm25_ids(query: str, candidates: list[Candidate]) -> list[str]:
-    """先做 BM25 候选重排；没有命中时保留词法原顺序。"""
-    ranked = bm25_rank(query, [c.text for c in candidates], settings.rag_bm25_top)
-    return [candidates[index].id for index, _ in ranked] or [c.id for c in candidates]
+    page_id: str | None = None
+    version_id: str | None = None
+    section_anchor: str | None = None
+    source_kind: str = "upload"
 
 
 def _rerank_ids(query: str, candidates: list[Candidate], limit: int) -> list[tuple[str, float]]:
@@ -75,6 +72,9 @@ def _expand(
                 scope=candidate.scope,
                 score=rank_scores.get(candidate.id, candidate.score),
                 parent_id=parent.id if parent else candidate.parent_id,
+                page_id=candidate.page_id,
+                version_id=candidate.version_id,
+                section_anchor=candidate.section_anchor,
             )
         )
         if len(out) >= top_k:
@@ -129,7 +129,8 @@ def retrieve(
             return []
 
         by_id = {candidate.id: candidate for candidate in lexical + vector}
-        lexical_ids = _bm25_ids(query, lexical) if lexical else []
+        # 词法候选已按 SQL ts_rank_cd 排序，直接作为 RRF 名次输入
+        lexical_ids = [candidate.id for candidate in lexical]
         vector_ids = [candidate.id for candidate in vector]
         fused = rrf_fuse(
             [lexical_ids, vector_ids],
@@ -140,8 +141,9 @@ def retrieve(
         scores = {item_id: score for item_id, score in fused}
 
         # rerank 只对融合后的前 20 条做，失败就保持 RRF 顺序
-        if settings.rerank_enabled and ordered:
-            reranked = _rerank_ids(query, ordered[:20], top_k)
+        if use_rerank and settings.rerank_enabled and ordered:
+            # 搜索结果只需要少量候选参与 rerank，避免全量重排拖慢响应
+            reranked = _rerank_ids(query, ordered[:8], top_k)
             if reranked:
                 # rerank 是最终相关度判断：低于阈值的候选不再注入 RAG
                 rerank_scores = {
@@ -165,6 +167,129 @@ def retrieve(
         # RAG 是聊天增强，不是主链路：数据库/扩展异常时退化为“无参考资料”
         logger.exception("rag retrieve failed: owner=%s", owner_key)
         return []
+    finally:
+        if own_session:
+            db.close()
+
+
+def retrieve_chunks(
+    query: str,
+    owner_key: str,
+    *,
+    top_k: int | None = None,
+    db: Session | None = None,
+    source_kind: str | None = None,
+    any_terms: bool = False,
+    require_terms: list[str] | None = None,
+    prefer_lexical: bool = False,
+    query_tokens: list[str] | None = None,
+    use_rerank: bool = True,
+) -> tuple[list[RetrievedChunk], bool]:
+    """返回 child 级粗排/精排结果（不展开父块），供知识库搜索等需要片段定位的场景。
+
+    返回 (chunks, reranked)。reranked=False 表示 rerank 未启用或失败，分数为 RRF 分。
+    """
+    if not settings.rag_enabled or not query.strip() or not owner_key:
+        return [], False
+    top_k = max(1, top_k or settings.rag_top_k)
+    own_session = db is None
+    db = db or SessionLocal()
+    try:
+        def matches_required(candidate: Candidate) -> bool:
+            if not require_terms:
+                return True
+            haystack = f"{candidate.heading_path or ''} {candidate.text or ''}".lower()
+            return any(term.lower() in haystack for term in require_terms)
+
+        lexical = lexical_candidates(
+            db,
+            query,
+            owner_key,
+            None,
+            settings.rag_lexical_candidates,
+            source_kind=source_kind,
+            any_terms=any_terms,
+            query_tokens=query_tokens,
+        )
+        lexical = [candidate for candidate in lexical if matches_required(candidate)]
+
+        vector: list[Candidate] = []
+        # 词法已经命中时不再请求 embedding / rerank，搜索框关键词查询保持即时响应
+        skip_vector = prefer_lexical and bool(lexical)
+        if not skip_vector:
+            try:
+                vector = vector_candidates(
+                    db,
+                    embed_texts([query])[0],
+                    owner_key,
+                    None,
+                    settings.rag_vector_top,
+                    settings.rag_vector_max_distance,
+                    source_kind=source_kind,
+                )
+                vector = [candidate for candidate in vector if matches_required(candidate)]
+            except Exception:
+                vector = []
+        if not lexical and not vector:
+            return [], False
+
+        by_id = {candidate.id: candidate for candidate in lexical + vector}
+        # 词法候选已按 SQL ts_rank_cd 排序，直接作为 RRF 名次输入
+        lexical_ids = [candidate.id for candidate in lexical]
+        vector_ids = [candidate.id for candidate in vector]
+        fused = rrf_fuse(
+            [lexical_ids, vector_ids],
+            k=settings.rag_rrf_k,
+            limit=max(top_k * 4, 20),
+        )
+        ordered = [by_id[item_id] for item_id, _ in fused if item_id in by_id]
+        scores = {item_id: score for item_id, score in fused}
+        reranked_ok = False
+        if use_rerank and settings.rerank_enabled and ordered:
+            # 搜索结果只需要少量候选参与 rerank，避免全量重排拖慢响应
+            reranked = _rerank_ids(query, ordered[:8], top_k)
+            if reranked:
+                rerank_scores = {
+                    item_id: score
+                    for item_id, score in reranked
+                    if score >= settings.rag_rerank_min_score
+                }
+                if not rerank_scores:
+                    return [], True
+                ordered = [item for item in ordered if item.id in rerank_scores]
+                ordered.sort(key=lambda item: rerank_scores[item.id], reverse=True)
+                scores.update(rerank_scores)
+                reranked_ok = True
+
+        out: list[RetrievedChunk] = []
+        seen: set[str] = set()
+        for candidate in ordered:
+            if candidate.id in seen:
+                continue
+            seen.add(candidate.id)
+            out.append(
+                RetrievedChunk(
+                    chunk_id=candidate.id,
+                    document_id=candidate.document_id,
+                    text=candidate.text,
+                    filename=candidate.filename,
+                    page=candidate.page,
+                    heading_path=candidate.heading_path,
+                    kb_id=candidate.kb_id,
+                    scope=candidate.scope,
+                    score=scores.get(candidate.id, candidate.score),
+                    parent_id=candidate.parent_id,
+                    page_id=candidate.page_id,
+                    version_id=candidate.version_id,
+                    section_anchor=candidate.section_anchor,
+                )
+            )
+            if len(out) >= top_k:
+                break
+        return out, reranked_ok
+    except Exception:
+        logger.exception("rag retrieve_chunks failed: owner=%s", owner_key)
+        return [], False
     finally:
         if own_session:
             db.close()

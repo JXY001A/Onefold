@@ -9,6 +9,10 @@ import Inbox from "./pages/Inbox";
 import Landing from "./pages/Landing";
 import Chat from "./pages/Chat";
 import Documents from "./pages/Documents";
+import Knowledge from "./pages/Knowledge";
+import KnowledgeReader from "./pages/KnowledgeReader";
+import KnowledgePreview from "./pages/KnowledgePreview";
+import KnowledgeImport from "./pages/KnowledgeImport";
 import Lab from "./pages/Lab";
 import Memory from "./pages/Memory";
 import Skills from "./pages/Skills";
@@ -48,9 +52,13 @@ export default function App() {
     <Routes>
       {/* 品牌落地页：独立整页，不套应用外壳 */}
       <Route path="/" element={<Landing />} />
+      <Route path="/knowledge/preview/:versionId" element={<KnowledgePreview />} />
       <Route element={<AppShell />}>
         <Route path="/chat" element={<Chat />} />
         <Route path="/lab" element={<Lab />} />
+        <Route path="/knowledge" element={<Knowledge />} />
+        <Route path="/knowledge/pages/:pageId" element={<KnowledgeReader />} />
+        <Route path="/knowledge/import" element={<KnowledgeImport />} />
         <Route path="/documents" element={<Documents />} />
         <Route path="/memory" element={<Memory />} />
         <Route path="/inbox" element={<Inbox />} />

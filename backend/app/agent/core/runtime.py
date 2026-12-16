@@ -63,6 +63,7 @@ class AgentRuntime:
         memory_text: str | None = None,
         memory_delta_text: str | None = None,
         attachment_text: str | None = None,
+        knowledge_text: str | None = None,
         skill_text: str | None = None,
         skill_delta_text: str | None = None,
         skill_ids: list[str] | None = None,
@@ -107,6 +108,7 @@ class AgentRuntime:
             memory_text=memory_text,
             memory_delta_text=memory_delta_text,
             attachment_text=attachment_text,
+            knowledge_text=knowledge_text,
             max_turns=spec.history_turns,
         )
         # 可用工具由 Spec 过滤；最后一轮也不改变 tools/tool_choice，只靠状态栏提示收尾

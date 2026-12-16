@@ -174,10 +174,11 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       skillIds?: string[],
       attachmentIds?: string[],
       attachmentFiles?: FileRef[],
+      knowledgeRefs?: { page_id: string; title?: string }[],
       onAccepted?: () => void,
     ) => {
       const content = text.trim();
-      if ((!content && !attachmentFiles?.length) || running || quotaExceeded) return;
+      if ((!content && !attachmentFiles?.length && !knowledgeRefs?.length) || running || quotaExceeded) return;
 
       setError(null);
       pendingTextRef.current = "";
@@ -189,6 +190,12 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       let userMessage: ChatMessage = { role: "user", content: "", parts: [] };
       if (content) userMessage = appendTextPart(userMessage, content);
       if (attachmentFiles?.length) userMessage = appendFileParts(userMessage, attachmentFiles);
+      if (knowledgeRefs?.length) {
+        userMessage = {
+          ...userMessage,
+          knowledge: knowledgeRefs.map((item) => ({ page_id: item.page_id, title: item.title || item.page_id })),
+        };
+      }
       setMessages((prev) => [
         ...prev,
         userMessage,
@@ -207,6 +214,9 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
             conversation_id: conversationId ?? undefined,
             skill_ids: skillIds,
             attachment_ids: attachmentIds?.length ? attachmentIds : undefined,
+            knowledge_refs: knowledgeRefs?.length
+              ? knowledgeRefs.map((item) => ({ page_id: item.page_id, mode: "reference" }))
+              : undefined,
           },
           { signal: controller.signal },
         )) {

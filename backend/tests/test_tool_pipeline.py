@@ -138,6 +138,11 @@ async def test_every_descriptor_dispatches_through_execute(monkeypatch):
         "run_install_github_skill",
         "run_read_attachment",
         "run_analyze_image",
+        "run_list_knowledge_pages",
+        "run_read_knowledge_page",
+        "run_save_knowledge_page_draft",
+        "run_update_knowledge_page_meta",
+        "run_manage_knowledge_taxonomy",
     ):
         monkeypatch.setattr(tool_registry, name, fake_scope_tool)
     monkeypatch.setattr(tool_registry.web, "search", fake_web)

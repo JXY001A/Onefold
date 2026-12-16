@@ -460,11 +460,13 @@ stateDiagram-v2
 
 ### 4.3 Agent 工具边界
 
-- `search_knowledge_pages`：按标题/摘要/分类/标签/正文检索页面
+- `search_knowledge`：RAG 内容检索与引用（问答用，只检索已发布版本）
+- `list_knowledge_pages`：管理视角分页/筛选页面元信息（分类 ID、标签、专题集、状态、版本）
 - `read_knowledge_page`：读取页面当前发布版/指定版本内容与元信息
-- `create_knowledge_page_draft`：创建草稿页 + pending 版本
-- `update_knowledge_page_draft`：基于现有版本生成新 pending 版本
-- 禁止 Agent 直接发布、直接覆盖已发布版本或直接创建分类；发布与新建分类必须经过用户确认。
+- `save_knowledge_page_draft`：新建页面或基于现有版本生成 pending 版本（不直接发布）
+- `update_knowledge_page_meta`：批量直接更新标题/摘要/分类/标签/可见性/专题集（只能选已有分类）
+- `manage_knowledge_taxonomy`：查看/管理分类、专题集与页面归档/恢复；新建/合并/删除分类、归档专题集、归档/恢复页面会生成 `knowledge_actions` 待确认记录，用户在会话流点击确认按钮后才执行
+- 禁止 Agent 直接发布正文版本；正文发布必须由用户在会话右侧预览确认。
 
 ## 5. RAG 索引与检索契约
 

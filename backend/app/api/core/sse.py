@@ -15,7 +15,7 @@ def sse_event(event: str, data: dict) -> str:
 
     ensure_ascii=False 保证中文等非 ASCII 字符原样输出，便于前端直接展示。
     """
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
 
 def event_stream(gen: AsyncGenerator[str, None]) -> StreamingResponse:

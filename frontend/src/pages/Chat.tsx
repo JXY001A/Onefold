@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import ChatInput from "../components/chat/ChatInput";
 import MessageList from "../components/chat/MessageList";
 import QuotaBar from "../components/chat/QuotaBar";
@@ -11,13 +12,19 @@ import { useChatStream } from "../hooks/useChatStream";
 import type { TurnJumpTarget } from "../hooks/useMessageList";
 import { useChatAttachments } from "../hooks/useChatAttachments";
 import { MAX_MESSAGE_CHARS } from "../lib/chat";
+import { fetchCategories, fetchKnowledgePage, fetchKnowledgePages, type KnowledgeCategory, type KnowledgePageSummary } from "../lib/knowledge";
 import { extractPlan } from "../lib/plan";
 import { useWorkspace } from "../store/workspace";
 
 export default function Chat() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [input, setInput] = useState("");
   const [roundSeq, setRoundSeq] = useState(0);
   const [turnJump, setTurnJump] = useState<TurnJumpTarget | null>(null);
+  const [knowledgePages, setKnowledgePages] = useState<KnowledgePageSummary[]>([]);
+  const [knowledgeCategories, setKnowledgeCategories] = useState<KnowledgeCategory[]>([]);
+  const [selectedKnowledge, setSelectedKnowledge] = useState<KnowledgePageSummary[]>([]);
   const { me, refresh: refreshMe } = useAuth();
   const toast = useToast();
   const messages = useWorkspace((s) => s.messages);
@@ -51,19 +58,75 @@ export default function Chat() {
 
   useEffect(() => setRunning(running), [running, setRunning]);
 
+  // 确认卡片提交修改意见后，把意见作为新一轮用户消息继续发给 Agent 重新规划
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const message = (event as CustomEvent<{ message?: string }>).detail?.message;
+      if (!message) return;
+      void send(message, skillState.selectedIds);
+    };
+    window.addEventListener("onefold:chat-continue", handler);
+    return () => window.removeEventListener("onefold:chat-continue", handler);
+  }, [send, skillState.selectedIds]);
+
+  // 从知识库「让 Agent 修改」跳转过来：预填修改提示并引用对应知识页
+  const editTarget = (location.state as { knowledgeEditTarget?: { pageId: string; title?: string } } | null)?.knowledgeEditTarget;
+  useEffect(() => {
+    if (!editTarget?.pageId) return;
+    const { pageId, title } = editTarget;
+    setInput((current) => current || `请帮我修改知识页《${title || pageId}》（page_id=${pageId}）：`);
+    void fetchKnowledgePage(pageId)
+      .then((detail) => {
+        setSelectedKnowledge((prev) => (prev.some((item) => item.id === pageId) ? prev : [...prev, detail]));
+      })
+      .catch(() => undefined);
+    navigate("/chat", { replace: true, state: null });
+  }, [editTarget, navigate]);
+
+  useEffect(() => {
+    if (me?.kind !== "user") {
+      setKnowledgePages([]);
+      setKnowledgeCategories([]);
+      setSelectedKnowledge([]);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([fetchKnowledgePages({ limit: 200 }), fetchCategories()])
+      .then(([result, cats]) => {
+        if (cancelled) return;
+        setKnowledgePages(result.items);
+        setKnowledgeCategories(cats.filter((cat) => cat.status === "active"));
+        setSelectedKnowledge((prev) => prev.filter((item) => result.items.some((page) => page.id === item.id)));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [me?.kind, roundSeq]);
+
+  const pickKnowledge = (page: KnowledgePageSummary) => {
+    setSelectedKnowledge((prev) => (prev.some((item) => item.id === page.id) ? prev : [...prev, page]));
+  };
+
+  const removeKnowledge = (pageId: string) => {
+    setSelectedKnowledge((prev) => prev.filter((item) => item.id !== pageId));
+  };
+
   const handleSend = () => {
     if (attachments.some((item) => item.status !== "ready")) return;
     const text = input.trim().slice(0, MAX_MESSAGE_CHARS);
     const ready = attachments.filter((item) => item.attachmentId && item.status === "ready");
-    if (!text && ready.length === 0) return;
+    if (!text && ready.length === 0 && selectedKnowledge.length === 0) return;
     const attachmentIds = ready.map((item) => item.attachmentId as string);
     const attachmentFiles = ready.map((item) => item.file);
+    const knowledgeRefs = selectedKnowledge.map((page) => ({ page_id: page.id, title: page.title }));
     const sentInput = input;
     resetQuota();
-    // 服务端确认收到本轮后再清空，失败/配额不足时保留草稿与附件
-    void send(text, skillState.selectedIds, attachmentIds, attachmentFiles, () => {
+    // 服务端确认收到本轮后再清空，失败/配额不足时保留草稿、附件与引用
+    void send(text, skillState.selectedIds, attachmentIds, attachmentFiles, knowledgeRefs, () => {
       setInput((current) => (current === sentInput ? "" : current));
       clear();
+      setSelectedKnowledge([]);
     });
   };
 
@@ -126,6 +189,11 @@ export default function Chat() {
           onRemoveAttachment={remove}
           activity={activity}
           canAttach={me?.kind === "user"}
+          knowledgePages={knowledgePages}
+          knowledgeCategories={knowledgeCategories}
+          selectedKnowledge={selectedKnowledge}
+          onPickKnowledge={pickKnowledge}
+          onRemoveKnowledge={removeKnowledge}
           disabledReason={disabledReason}
         />
       </section>

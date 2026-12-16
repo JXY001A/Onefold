@@ -46,5 +46,5 @@ export function composerPlaceholder(
     if (running) return "当前轮次运行中，停止后可继续提问…";
     return disabledReason ?? "当前不可输入";
   }
-  return "描述你的研究问题，输入 @ 选择 Skill，或拖拽/粘贴图片与文档…";
+  return "描述你的研究问题，输入 @ 选择 Skill 或知识页，或拖拽/粘贴图片与文档…";
 }
