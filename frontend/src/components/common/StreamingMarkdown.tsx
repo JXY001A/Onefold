@@ -69,7 +69,8 @@ const StreamingMarkdown = memo(function StreamingMarkdown({ content, files }: Pr
       {stable.map((block, index) => (
         <MarkdownContent key={`block-${index}`} content={block} files={files} />
       ))}
-      <MarkdownContent content={safeTail} files={files} />
+      {/* 尾块在流式阶段可能还是半张图，先按源码显示，回答结束后再整体渲染 */}
+      <MarkdownContent content={safeTail} files={files} deferDiagrams />
     </>
   );
 });
