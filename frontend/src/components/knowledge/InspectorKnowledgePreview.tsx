@@ -39,17 +39,33 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
     try {
       setError(null);
       setConflict(null);
-      setPayload(await fetchKnowledgePreview(versionId));
+      const data = await fetchKnowledgePreview(versionId);
+      setPayload(data);
+      // 以最新版本状态同步会话里的草稿回执，避免发布/放弃后卡片仍停在“待确认”
+      updateDraftStatus(data.version.id, data.version.status);
     } catch (exc) {
       setError((exc as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [versionId]);
+  }, [versionId, updateDraftStatus]);
 
   useEffect(() => {
     setLoading(true);
     void load();
+  }, [load]);
+
+  // 若在别的标签页完成了发布，回到当前页面时刷新预览状态，避免仍停留在待确认
+  useEffect(() => {
+    const reloadWhenVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    window.addEventListener("focus", reloadWhenVisible);
+    document.addEventListener("visibilitychange", reloadWhenVisible);
+    return () => {
+      window.removeEventListener("focus", reloadWhenVisible);
+      document.removeEventListener("visibilitychange", reloadWhenVisible);
+    };
   }, [load]);
 
   const doPublish = async () => {
@@ -169,21 +185,54 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
         )}
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-light-outline-variant bg-light-surface px-gutter-md py-2 dark:border-dark-outline-variant dark:bg-dark-surface">
+      <div
+        className={`flex shrink-0 flex-col gap-2 border-t px-gutter-md py-3 ${
+          isPending
+            ? "border-light-primary/40 bg-light-primary-container/70 dark:border-dark-primary/45 dark:bg-dark-primary-container/55"
+            : "border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface"
+        }`}
+      >
         {isPending ? (
           <>
-            <span className="min-w-0 flex-1 font-label text-label-sm text-light-outline dark:text-dark-outline">
-              确认发布前不会更新线上内容与 RAG
-            </span>
-            <Button variant="ghost" size="xs" className="text-light-error dark:text-dark-error" disabled={busy} onClick={() => setConfirmDiscard(true)}>
-              放弃
-            </Button>
-            <Button variant="primary" size="xs" disabled={busy || !preflight.can_publish || Boolean(conflict) || preflight.conflict} onClick={() => setConfirmPublish(true)}>
-              <span className="flex items-center gap-1"><Icon name="check" size={14} />确认发布</span>
-            </Button>
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary">
+                <Icon name="priority_high" size={14} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-label text-label-md font-medium text-light-on-surface dark:text-dark-on-surface">
+                  v{version.version_no} 待确认发布
+                </p>
+                <p className="font-body text-label-xs leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  确认发布前不会更新线上内容与 RAG
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-gutter-sm">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="!h-9 !rounded !px-3 !font-label !text-label-md text-light-error hover:!bg-light-error/10 dark:text-dark-error dark:hover:!bg-dark-error/10"
+                disabled={busy}
+                onClick={() => setConfirmDiscard(true)}
+              >
+                放弃
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                className="!h-9 !rounded !px-gutter-md !font-label !text-label-md !font-medium shadow-sm"
+                disabled={busy || !preflight.can_publish || Boolean(conflict) || preflight.conflict}
+                onClick={() => setConfirmPublish(true)}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Icon name="check" size={16} />
+                  确认发布
+                </span>
+              </Button>
+            </div>
           </>
         ) : (
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 flex-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {version.status === "published" ? "当前线上版本" : version.status === "discarded" ? "已放弃的版本" : "历史版本"}
             </span>
@@ -195,18 +244,8 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
             >
               打开阅读页
             </Link>
-          </>
+          </div>
         )}
-        <Link
-          to={`/knowledge/preview/${version.id}?from=chat`}
-          target="_blank"
-          rel="noreferrer"
-          title="在新标签页打开全屏预览（视口切换）"
-          aria-label="在新标签页打开全屏预览"
-          className="inline-flex items-center justify-center rounded-sm p-1 text-light-outline hover:bg-light-surface-container-high hover:text-light-on-surface dark:text-dark-outline dark:hover:bg-dark-surface-container-high dark:hover:text-dark-on-surface"
-        >
-          <Icon name="open_in_full" size={15} />
-        </Link>
       </div>
 
       <ConfirmDialog

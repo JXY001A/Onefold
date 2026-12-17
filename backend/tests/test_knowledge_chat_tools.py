@@ -408,3 +408,75 @@ def test_preview_html_theme_and_layout_sync():
             assert "color-scheme: light" in light
     finally:
         _cleanup(owner)
+
+
+def test_draft_receipt_status_synced_on_publish_and_discard(monkeypatch):
+    import asyncio
+    import json
+    from uuid import uuid4
+
+    _fake_embed(monkeypatch)
+    owner = "user:kb-receipt-status"
+    _cleanup(owner)
+    scope = ToolScope(owner_key=owner, conversation_id="conv-receipt", run_id="run-receipt", role="member")
+    tool_ids: list[str] = []
+    try:
+        _, _, ok, _, draft = asyncio.run(
+            kp.run_save_knowledge_page_draft(
+                {"title": "发布回执", "markdown_content": "# 回执\n\n第一版内容"},
+                scope,
+            )
+        )
+        assert ok
+        publish_tc_id = str(uuid4())
+        with SessionLocal() as db:
+            db.add(
+                ToolCall(
+                    id=publish_tc_id,
+                    run_id="run-receipt",
+                    tool_name="save_knowledge_page_draft",
+                    args_json="{}",
+                    result_summary="",
+                    data_json=json.dumps(draft, ensure_ascii=False),
+                    status="ok",
+                    elapsed_ms=0,
+                )
+            )
+            db.commit()
+            publish_service.publish_version(db, owner, draft["page_id"], draft["version_id"])
+            row = db.get(ToolCall, publish_tc_id)
+            assert json.loads(row.data_json)["version_status"] == "published"
+        tool_ids.append(publish_tc_id)
+
+        _, _, ok, _, dropped = asyncio.run(
+            kp.run_save_knowledge_page_draft(
+                {"title": "放弃回执", "markdown_content": "# 回执\n\n待放弃内容"},
+                scope,
+            )
+        )
+        assert ok
+        discard_tc_id = str(uuid4())
+        with SessionLocal() as db:
+            db.add(
+                ToolCall(
+                    id=discard_tc_id,
+                    run_id="run-receipt",
+                    tool_name="save_knowledge_page_draft",
+                    args_json="{}",
+                    result_summary="",
+                    data_json=json.dumps(dropped, ensure_ascii=False),
+                    status="ok",
+                    elapsed_ms=0,
+                )
+            )
+            db.commit()
+            publish_service.discard_pending(db, owner, dropped["page_id"], dropped["version_id"])
+            row = db.get(ToolCall, discard_tc_id)
+            assert json.loads(row.data_json)["version_status"] == "discarded"
+        tool_ids.append(discard_tc_id)
+    finally:
+        if tool_ids:
+            with SessionLocal() as db:
+                db.query(ToolCall).filter(ToolCall.id.in_(tool_ids)).delete(synchronize_session=False)
+                db.commit()
+        _cleanup(owner)
