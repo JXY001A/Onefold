@@ -9,8 +9,8 @@ import SkillList from "../components/skills/SkillList";
 import Button from "../components/ui/button";
 import Chip from "../components/ui/chip";
 import Icon from "../components/ui/Icon";
-import { PageHeader } from "../components/ui/kit";
 import SelectField from "../components/ui/select";
+import { TextInput } from "../components/ui/form";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import {
@@ -31,6 +31,7 @@ export default function Skills() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<SkillVisibility>("personal");
+  const [filter, setFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -58,9 +59,14 @@ export default function Skills() {
 
   useEffect(() => { if (guest) setTab("public"); }, [guest]);
   const visible = skills.filter((skill) => skill.visibility === tab);
+  const keyword = filter.trim().toLowerCase();
+  const filtered = keyword
+    ? visible.filter((skill) => `${skill.name} ${skill.description}`.toLowerCase().includes(keyword))
+    : visible;
+  const enabledCount = visible.filter((skill) => skill.enabled).length;
   const personalCount = skills.filter((skill) => skill.visibility === "personal").length;
-  const activeId = visible.some((skill) => skill.id === selectedId) ? selectedId : visible[0]?.id ?? null;
-  const selected = visible.find((skill) => skill.id === activeId) ?? null;
+  const activeId = filtered.some((skill) => skill.id === selectedId) ? selectedId : filtered[0]?.id ?? null;
+  const selected = filtered.find((skill) => skill.id === activeId) ?? null;
   const toggle = async (skill: Skill) => {
     if (busyId) return;
     setBusyId(skill.id);
@@ -87,6 +93,7 @@ export default function Skills() {
       toast.push("success", `已导入「${skill.name}」`);
       setTab(skill.visibility);
       setSelectedId(skill.id);
+      setFilter("");
       await load();
     } catch (exc) {
       toast.push("error", (exc as Error).message);
@@ -109,69 +116,135 @@ export default function Skills() {
       setBusyId(null);
     }
   };
-  return (
-    <PageWorkspace aside={<SkillInspector skill={selected} />}>
-      <div className="flex flex-col gap-gutter-lg">
-        <PageHeader
-          title="Skill 管理"
-          desc="个人 Skill 仅自己可用；公共 Skill 由管理员发布，所有用户和游客可选择使用。"
-          actions={
-            !guest ? (
-              <div className="flex flex-wrap items-center gap-gutter-sm">
-                {canPublic && (
-                  <SelectField
-                    label="导入范围"
-                    value={importVisibility}
-                    options={[{ value: "personal", label: "个人 Skill" }, { value: "public", label: "公共 Skill" }]}
-                    onChange={(value) => setImportVisibility(value as SkillVisibility)}
-                  />
-                )}
-                <Button size="sm" onClick={chooseFile} disabled={importing}>
-                  <Icon name="upload_file" size={16} />
-                  {importing ? "导入中…" : "导入 Skill"}
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => setGithubOpen(true)}>
-                  <Icon name="link" size={16} />
-                  GitHub
-                </Button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".md,.markdown,.zip"
-                  className="hidden"
-                  onChange={(event) => void onFile(event.target.files?.[0] ?? null)}
-                />
-              </div>
-            ) : null
-          }
-        />
+  const emptyText = keyword
+    ? "没有匹配的 Skill。"
+    : tab === "personal"
+      ? "还没有个人 Skill，点击右上角导入。"
+      : "还没有公共 Skill。";
 
-        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-1">
-            {!guest && <Chip active={tab === "personal"} onClick={() => setTab("personal")}>我的 Skill</Chip>}
-            <Chip active={tab === "public"} onClick={() => setTab("public")}>公共 Skill</Chip>
+  return (
+    <PageWorkspace width="full">
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-gutter-lg">
+        <header className="flex flex-wrap items-start justify-between gap-gutter-lg border-b border-light-outline-variant pb-gutter-md dark:border-dark-outline-variant">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-gutter-md">
+              <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Skill 管理</h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-light-primary-container px-2 py-0.5 font-label text-label-sm text-light-on-primary-container dark:bg-dark-primary-container dark:text-dark-on-primary-container">
+                <span className="h-1.5 w-1.5 rounded-full bg-light-primary dark:bg-dark-primary" />
+                {enabledCount} 个已启用
+              </span>
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              个人 Skill 仅自己可用；公共 Skill 由管理员发布，所有用户和游客可选择使用。
+            </p>
           </div>
           {!guest && (
-            <span className="font-mono text-mono-sm text-light-outline dark:text-dark-outline">
-              {canPublic ? "个人 Skill 不限量" : `个人 Skill ${personalCount}/10`}
-            </span>
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              {canPublic && (
+                <SelectField
+                  label="导入范围"
+                  value={importVisibility}
+                  options={[{ value: "personal", label: "个人 Skill" }, { value: "public", label: "公共 Skill" }]}
+                  onChange={(value) => setImportVisibility(value as SkillVisibility)}
+                  className="!h-9 !rounded !px-3 !font-label !text-label-md"
+                />
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setGithubOpen(true)}
+                className="!h-9 !rounded !px-3 !font-label !text-label-md"
+              >
+                <Icon name="link" size={16} />
+                GitHub
+              </Button>
+              <Button
+                size="sm"
+                onClick={chooseFile}
+                disabled={importing}
+                className="!h-9 !rounded !px-gutter-lg !font-label !text-label-md !font-medium"
+              >
+                <Icon name="upload_file" size={16} />
+                {importing ? "导入中…" : "导入 Skill"}
+              </Button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".md,.markdown,.zip"
+                className="hidden"
+                onChange={(event) => void onFile(event.target.files?.[0] ?? null)}
+              />
+            </div>
           )}
-        </div>
+        </header>
 
-        {loading && <ListSkeleton rows={5} />}
-        {!loading && error && <p className="py-section text-center font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>}
-        {!loading && !error && (
-          <SkillList
-            skills={visible}
-            selectedId={activeId}
-            busyId={busyId}
-            emptyText={tab === "personal" ? "还没有个人 Skill，点击右上角导入。" : "还没有公共 Skill。"}
-            onSelect={setSelectedId}
-            onToggle={(skill) => void toggle(skill)}
-            onDelete={setDeleting}
-          />
-        )}
-        {!guest && <SkillImportConstraints />}
+        <div className="grid items-start gap-gutter-lg lg:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="flex min-w-0 flex-col gap-gutter-lg">
+            <div className="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div className="inline-flex items-center gap-1 rounded-md border border-light-outline-variant bg-light-surface p-1 dark:border-dark-outline-variant dark:bg-dark-surface">
+                {!guest && (
+                  <Chip
+                    active={tab === "personal"}
+                    onClick={() => setTab("personal")}
+                    className="!rounded !px-3 !py-1.5 !font-label !text-label-md"
+                  >
+                    我的 Skill
+                  </Chip>
+                )}
+                <Chip
+                  active={tab === "public"}
+                  onClick={() => setTab("public")}
+                  className="!rounded !px-3 !py-1.5 !font-label !text-label-md"
+                >
+                  公共 Skill
+                </Chip>
+              </div>
+              <div className="flex flex-wrap items-center gap-gutter-md">
+                <div className="relative hidden sm:block">
+                  <Icon
+                    name="search"
+                    size={16}
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline"
+                  />
+                  <TextInput
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value)}
+                    placeholder="筛选 Skill..."
+                    aria-label="筛选 Skill"
+                    type="search"
+                    className="!h-8 !w-48 !rounded !border-light-outline-variant !pl-8 !pr-3 !text-label-sm dark:!border-dark-outline-variant"
+                  />
+                </div>
+                {!guest && (
+                  <span className="font-label text-label-sm text-light-outline dark:text-dark-outline">
+                    {canPublic ? "个人 Skill · 不限量" : `个人 Skill ${personalCount}/10`}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {loading && <ListSkeleton rows={5} />}
+            {!loading && error && (
+              <p className="py-section text-center font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>
+            )}
+            {!loading && !error && (
+              <SkillList
+                skills={filtered}
+                selectedId={activeId}
+                busyId={busyId}
+                emptyText={emptyText}
+                onSelect={setSelectedId}
+                onToggle={(skill) => void toggle(skill)}
+                onDelete={setDeleting}
+              />
+            )}
+            {!guest && <SkillImportConstraints />}
+          </section>
+
+          <aside className="overflow-hidden rounded-md border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface">
+            <SkillInspector skill={selected} onDelete={(skill) => setDeleting(skill)} />
+          </aside>
+        </div>
       </div>
       {githubOpen && (
         <SkillGitHubImportDialog
@@ -181,6 +254,7 @@ export default function Skills() {
             setGithubOpen(false);
             setTab(skill.visibility);
             setSelectedId(skill.id);
+            setFilter("");
             toast.push("success", `已安装「${skill.name}」，下一轮生效`);
             void load();
           }}
