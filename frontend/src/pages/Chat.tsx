@@ -166,6 +166,7 @@ export default function Chat() {
         <div className="lg:min-h-0 lg:flex-1">
           <MessageList
             messages={messages}
+            loading={loading}
             plan={plan}
             status={loading ? "加载历史…" : ""}
             activity={activity}

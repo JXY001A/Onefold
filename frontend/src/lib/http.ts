@@ -35,9 +35,16 @@ export async function responseErrorText(res: Response): Promise<string> {
   return apiErrorText(data, res.status);
 }
 
+/** 非认证接口返回 401 时通知全局弹出重新登录；排除登录/注册接口，避免登录失败触发循环。 */
+export function notifyUnauthorized(url: string): void {
+  if (typeof window === "undefined" || url.startsWith("/api/auth/")) return;
+  window.dispatchEvent(new CustomEvent("onefold:unauthorized"));
+}
+
 /** 统一请求：自动带 Cookie，失败时抛出可直接展示给用户的文案。 */
 export async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { credentials: "include", ...init });
+  if (res.status === 401) notifyUnauthorized(url);
   if (!res.ok) throw new Error(await responseErrorText(res));
   return (await res.json()) as T;
 }

@@ -23,7 +23,7 @@ export default function NavRail() {
   const items = visibleNav(me?.role, canUseAdmin(me?.role), me?.capabilities);
 
   return (
-    <aside className="chat-nav flex w-[60px] shrink-0 flex-col items-center justify-between border-r border-light-outline-variant bg-light-surface-container-low py-gutter-md dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+    <div className="flex h-full w-full flex-col items-center justify-between py-gutter-md">
       <div className="flex flex-col items-center gap-gutter-md">
         <div className="flex flex-col items-center gap-gutter-sm">
           <Tooltip content="返回欢迎页" side="right">
@@ -98,6 +98,6 @@ export default function NavRail() {
       <div className="flex flex-col items-center gap-gutter-sm">
         <UserMenu rail />
       </div>
-    </aside>
+    </div>
   );
 }

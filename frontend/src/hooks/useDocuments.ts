@@ -23,6 +23,7 @@ export function useDocuments() {
   const [scope, setScope] = useState<DocScope>("personal");
   const [personal, setPersonal] = useState<Doc[]>([]);
   const [publicDocs, setPublicDocs] = useState<Doc[]>([]);
+  const [loading, setLoading] = useState(true);
   // 记住上次弹过的错误：轮询失败时不重复打扰
   const lastError = useRef<string | null>(null);
 
@@ -38,6 +39,8 @@ export function useDocuments() {
         if (silent || lastError.current === message) return;
         lastError.current = message;
         toast.push("error", message);
+      } finally {
+        setLoading(false);
       }
     },
     [toast],
@@ -83,6 +86,7 @@ export function useDocuments() {
     /** 2.0 知识库需要同时展示个人与公共列表（只读派生，不改变原契约） */
     personalDocs: personal,
     publicDocs,
+    loading,
     upload,
     remove: (doc: Doc) => run(() => deleteDoc(doc), "已删除"),
     collect: (id: string) => run(() => collectDoc(id), "已收藏到个人知识库"),

@@ -6,6 +6,7 @@ import KnowledgeDialog from "../components/knowledge/KnowledgeDialog";
 import MetaEditDialog from "../components/knowledge/MetaEditDialog";
 import VersionHistoryDialog from "../components/knowledge/VersionHistoryDialog";
 import { FormatBadge, StatusBadge } from "../components/knowledge/KnowledgeBits";
+import { KnowledgeDetailSkeleton } from "../components/knowledge/KnowledgeSkeleton";
 import Button from "../components/ui/button";
 import Icon from "../components/ui/Icon";
 import { Card, EmptyText } from "../components/ui/kit";
@@ -59,8 +60,8 @@ export default function KnowledgeReader() {
   if (loading) {
     return (
       <div className="px-gutter-xl py-gutter-lg">
-        <div className="mx-auto max-w-[900px]">
-          <EmptyText>正在加载知识页…</EmptyText>
+        <div className="mx-auto max-w-[900px] rounded-md border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface">
+          <KnowledgeDetailSkeleton />
         </div>
       </div>
     );

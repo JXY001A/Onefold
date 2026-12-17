@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { KnowledgeSearchHit, KnowledgeSearchResponse } from "../../lib/knowledge";
 import { Badge } from "../ui/kit";
 import Button from "../ui/button";
+import ListSkeleton from "../ui/list-skeleton";
 import Icon from "../ui/Icon";
 
 type Props = {
@@ -289,8 +290,8 @@ export default function KnowledgeSearchPanel({ query, loading, error, data, clie
             </div>
           </div>
         ) : loading && !items.length ? (
-          <div className="flex h-full items-center justify-center p-6 font-label text-label-sm text-light-outline dark:text-dark-outline">
-            正在检索知识库…
+          <div className="p-3">
+            <ListSkeleton rows={4} />
           </div>
         ) : !items.length ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">

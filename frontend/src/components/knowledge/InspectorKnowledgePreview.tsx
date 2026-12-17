@@ -14,6 +14,7 @@ import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import ConfirmDialog from "./ConfirmDialog";
+import { KnowledgeDetailSkeleton } from "./KnowledgeSkeleton";
 import { FormatBadge, StatusBadge } from "./KnowledgeBits";
 
 type Props = {
@@ -88,8 +89,8 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
 
   if (loading && !payload) {
     return (
-      <div className="flex h-full items-center justify-center p-gutter-md font-label text-label-sm text-light-outline dark:text-dark-outline">
-        正在加载预览…
+      <div className="h-full overflow-y-auto">
+        <KnowledgeDetailSkeleton />
       </div>
     );
   }

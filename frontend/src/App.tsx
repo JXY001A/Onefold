@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Outlet, Route, Routes } from "react-router-dom";
+import AuthExpiredDialog from "./components/auth/AuthExpiredDialog";
 import SideNav from "./components/layout/SideNav";
 import { useAuth } from "./context/AuthContext";
 import { useVisitTracker } from "./hooks/useVisitTracker";
@@ -49,7 +50,9 @@ export default function App() {
   }, [identity, init, loading]);
 
   return (
-    <Routes>
+    <>
+      <AuthExpiredDialog />
+      <Routes>
       {/* 品牌落地页：独立整页，不套应用外壳 */}
       <Route path="/" element={<Landing />} />
       <Route path="/knowledge/preview/:versionId" element={<KnowledgePreview />} />
@@ -68,6 +71,7 @@ export default function App() {
         {/* 未匹配路径维持原行为：外壳 + 空白主区 */}
         <Route path="*" element={null} />
       </Route>
-    </Routes>
+      </Routes>
+    </>
   );
 }

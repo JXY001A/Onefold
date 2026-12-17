@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { useMinimumLoading } from "../../hooks/useMinimumLoading";
 import { useToast } from "../../context/ToastContext";
 import { useTheme } from "../../context/ThemeContext";
 import {
@@ -14,6 +15,7 @@ import {
   restoreKnowledgePage,
   syncPublicKnowledgePage,
   unpublishPublicKnowledgePage,
+  updateKnowledgePage,
   type KnowledgePageDetail,
   type KnowledgeScope,
   type KnowledgeVersion,
@@ -23,12 +25,13 @@ import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import { Card, EmptyText } from "../ui/kit";
-import { Field, Textarea } from "../ui/form";
+import { Field, TextInput, Textarea } from "../ui/form";
 import ConfirmDialog from "./ConfirmDialog";
 import KnowledgeDialog from "./KnowledgeDialog";
 import MetaEditDialog from "./MetaEditDialog";
 import VersionHistoryDialog from "./VersionHistoryDialog";
 import { FormatBadge, IndexStatusBadge, StatusBadge } from "./KnowledgeBits";
+import { KnowledgeDetailSkeleton } from "./KnowledgeSkeleton";
 
 type Props = {
   pageId: string;
@@ -61,6 +64,11 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
   const [confirmPublicUnpublish, setConfirmPublicUnpublish] = useState(false);
   const [busy, setBusy] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [renamingTitle, setRenamingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [savingTitle, setSavingTitle] = useState(false);
+  const savingTitleRef = useRef(false);
+  const cancelTitleBlurRef = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const markdownRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -128,6 +136,8 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
   useEffect(() => {
     setLoading(true);
     setPage(null);
+    setRenamingTitle(false);
+    setTitleDraft("");
     setMetaOpen(false);
     setVersionsOpen(false);
     setEditOpen(false);
@@ -138,8 +148,10 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
     void load();
   }, [load]);
 
-  if (loading && !page) {
-    return <div className="p-gutter-md font-label text-label-sm text-light-outline dark:text-dark-outline">正在加载预览…</div>;
+  // 详情骨架至少保持 2s，避免接口很快时一闪而过
+  const showSkeleton = useMinimumLoading(loading && !page);
+  if (showSkeleton) {
+    return <KnowledgeDetailSkeleton />;
   }
 
   if (error || !page) {
@@ -158,6 +170,46 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
   const pending = page.pending;
   const isArchived = page.status === "archived";
   const readOnly = scope === "public" || page.readonly;
+
+  const startRename = () => {
+    if (readOnly || savingTitleRef.current) return;
+    cancelTitleBlurRef.current = false;
+    setTitleDraft(page.title);
+    setRenamingTitle(true);
+  };
+
+  const cancelRename = () => {
+    cancelTitleBlurRef.current = true;
+    setRenamingTitle(false);
+    setTitleDraft("");
+  };
+
+  const saveRename = async () => {
+    if (savingTitleRef.current) return;
+    const next = titleDraft.trim();
+    if (!next) {
+      toast.push("error", "知识页标题不能为空");
+      return;
+    }
+    if (next === page.title) {
+      setRenamingTitle(false);
+      return;
+    }
+    savingTitleRef.current = true;
+    setSavingTitle(true);
+    try {
+      await updateKnowledgePage(page.id, { title: next });
+      setPage((prev) => (prev ? { ...prev, title: next } : prev));
+      toast.push("success", "已重命名");
+      setRenamingTitle(false);
+      onChanged?.();
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    } finally {
+      savingTitleRef.current = false;
+      setSavingTitle(false);
+    }
+  };
   const publication = page.publication;
 
   const openEditMarkdown = () => {
@@ -301,15 +353,59 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
       {!isFullscreen && (
         <div className="flex shrink-0 items-center gap-2 border-b border-light-outline-variant px-3 py-1.5 dark:border-dark-outline-variant">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <h2
-              className="min-w-0 truncate font-label text-label-md font-medium text-light-on-surface dark:text-dark-on-surface"
-              title={`${page.title}${page.summary ? `\n${page.summary}` : ""}`}
-            >
-              {page.title}
-            </h2>
+            {renamingTitle ? (
+              <TextInput
+                autoFocus
+                value={titleDraft}
+                onChange={(event) => setTitleDraft(event.target.value)}
+                maxLength={255}
+                aria-label="知识页标题"
+                disabled={savingTitle}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void saveRename();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    cancelRename();
+                  }
+                }}
+                onBlur={() => {
+                  if (cancelTitleBlurRef.current) {
+                    cancelTitleBlurRef.current = false;
+                    return;
+                  }
+                  void saveRename();
+                }}
+                className="!h-7 max-w-[260px] min-w-[140px] flex-1 !rounded-sm !px-2 !py-0 !text-label-md"
+              />
+            ) : (
+              <span className="flex min-w-0 items-center gap-1">
+                <h2
+                  className="min-w-0 truncate font-label text-label-md font-medium text-light-on-surface dark:text-dark-on-surface"
+                  title={`${page.title}${page.summary ? `\n${page.summary}` : ""}`}
+                  onDoubleClick={() => startRename()}
+                >
+                  {page.title}
+                </h2>
+                {!readOnly && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="重命名知识页"
+                    title="重命名（或双击标题）"
+                    disabled={savingTitle}
+                    onClick={startRename}
+                    className="!h-5 !w-5 shrink-0 text-light-outline hover:text-light-on-surface dark:text-dark-outline dark:hover:text-dark-on-surface"
+                  >
+                    <Icon name="edit" size={12} />
+                  </Button>
+                )}
+                <IndexStatusBadge status={page.index_status} variant="layers" />
+              </span>
+            )}
             <FormatBadge format={page.format} />
             <StatusBadge status={page.status} />
-            <IndexStatusBadge status={page.index_status} />
             {readOnly && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-light-brand-purple/35 bg-light-brand-purple/10 px-1.5 py-0.5 font-label text-label-xs font-medium text-light-brand-purple dark:border-dark-context-1/45 dark:bg-dark-context-1/15 dark:text-dark-context-1">
                 <Icon name="public" size={12} />

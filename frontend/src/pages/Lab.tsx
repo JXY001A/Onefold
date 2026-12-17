@@ -3,6 +3,7 @@ import DiffView from "../components/lab/DiffView";
 import RunDetail from "../components/lab/RunDetail";
 import RunList from "../components/lab/RunList";
 import PageWorkspace from "../components/pages/PageWorkspace";
+import ListSkeleton from "../components/ui/list-skeleton";
 import { PageHeader, EmptyText } from "../components/ui/kit";
 import { useAuth } from "../context/AuthContext";
 import { fetchDiff, fetchRun, fetchRuns, type LabDetail, type LabDiff, type LabRun } from "../lib/lab";
@@ -18,14 +19,18 @@ export default function Lab() {
   const [diff, setDiff] = useState<LabDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadingRuns, setLoadingRuns] = useState(false);
 
   const allowed = Boolean(me?.capabilities?.includes("lab_view_own"));
 
   const loadRuns = useCallback(async () => {
+    setLoadingRuns(true);
     try {
       setRuns(await fetchRuns());
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setLoadingRuns(false);
     }
   }, []);
 
@@ -77,7 +82,13 @@ export default function Lab() {
   return (
     <PageWorkspace
       width="wide"
-      aside={detail ? <div className="p-gutter-md"><RunDetail detail={detail} /></div> : undefined}
+      aside={
+        focus && !detail ? (
+          <div className="p-gutter-md"><ListSkeleton rows={3} /></div>
+        ) : detail ? (
+          <div className="p-gutter-md"><RunDetail detail={detail} /></div>
+        ) : undefined
+      }
     >
       <div className="flex flex-col gap-gutter-lg">
         <PageHeader
@@ -95,7 +106,11 @@ export default function Lab() {
           }
         />
         {error && <p className="font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>}
-        <RunList runs={runs} selected={selected} onToggle={toggle} onFocus={setFocus} />
+        {loadingRuns && runs.length === 0 ? (
+          <ListSkeleton rows={5} />
+        ) : (
+          <RunList runs={runs} selected={selected} onToggle={toggle} onFocus={setFocus} />
+        )}
         {diff && <DiffView diff={diff} />}
         {!diff && selected.length === 2 && (
           <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">

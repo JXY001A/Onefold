@@ -7,8 +7,12 @@ type AuthState = {
   me: Me | null;
   /** 首次身份加载中：此时角色未知，页面别急着判断权限 */
   loading: boolean;
+  /** 登录态失效：全局登录弹窗据此打开 */
+  sessionExpired: boolean;
   /** 登录/注册/退出后直接写入，省一次请求 */
   setMe: (me: Me) => void;
+  /** 关闭失效弹窗（未重新登录时下一次 401 会再次打开） */
+  clearSessionExpired: () => void;
   /** 重新拉取（配额变化、角色被改后调用） */
   refresh: () => Promise<void>;
 };
@@ -16,20 +20,33 @@ type AuthState = {
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [me, setMe] = useState<Me | null>(null);
+  const [me, setMeState] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  const setMe = useCallback((next: Me) => {
+    setSessionExpired(false);
+    setMeState(next);
+  }, []);
+  const clearSessionExpired = useCallback(() => setSessionExpired(false), []);
+
+  useEffect(() => {
+    const onUnauthorized = () => setSessionExpired(true);
+    window.addEventListener("onefold:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("onefold:unauthorized", onUnauthorized);
+  }, []);
 
   // 先确保有身份（登录态或访客），再取角色与配额
   const refresh = useCallback(async () => {
     await ensureSession();
-    setMe(await fetchMe());
+    setMeState(await fetchMe());
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     refresh()
       .catch(() => {
-        if (!cancelled) setMe(null);
+        if (!cancelled) setMeState(null);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -39,7 +56,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  return <Ctx.Provider value={{ me, loading, setMe, refresh }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ me, loading, sessionExpired, setMe, clearSessionExpired, refresh }}>
+      {children}
+    </Ctx.Provider>
+  );
 }
 
 export function useAuth(): AuthState {

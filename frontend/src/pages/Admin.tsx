@@ -3,6 +3,7 @@ import NoAccess from "../components/admin/NoAccess";
 import UsageTable from "../components/admin/UsageTable";
 import UserTable from "../components/admin/UserTable";
 import PageWorkspace from "../components/pages/PageWorkspace";
+import ListSkeleton from "../components/ui/list-skeleton";
 import { PageHeader, Tabs } from "../components/ui/kit";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -80,7 +81,7 @@ export default function Admin() {
           }
         />
 
-        {loading && <p className="py-section text-center font-label text-label-sm text-light-outline dark:text-dark-outline">加载中…</p>}
+        {loading && <ListSkeleton rows={6} />}
         {!loading && !allowed && <NoAccess role={me?.role} />}
 
         {!loading && allowed && (

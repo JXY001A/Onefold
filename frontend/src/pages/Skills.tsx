@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PageWorkspace from "../components/pages/PageWorkspace";
+import ListSkeleton from "../components/ui/list-skeleton";
 import SkillDeleteDialog from "../components/skills/SkillDeleteDialog";
 import SkillGitHubImportDialog from "../components/skills/SkillGitHubImportDialog";
 import SkillImportConstraints from "../components/skills/SkillImportConstraints";
@@ -157,7 +158,7 @@ export default function Skills() {
           )}
         </div>
 
-        {loading && <p className="py-section text-center font-label text-label-sm text-light-outline dark:text-dark-outline">加载中…</p>}
+        {loading && <ListSkeleton rows={5} />}
         {!loading && error && <p className="py-section text-center font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>}
         {!loading && !error && (
           <SkillList

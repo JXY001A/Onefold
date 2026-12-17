@@ -39,7 +39,9 @@ export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
   return (
     <aside
       style={{ "--inspector-width": `${width}px` } as CSSProperties}
-      className="relative flex w-full shrink-0 flex-col border-t border-light-outline-variant bg-light-surface-container-low dark:border-dark-outline-variant dark:bg-dark-surface-container-low lg:h-full lg:w-[var(--inspector-width)] lg:border-l lg:border-t-0"
+      className={`relative flex w-full shrink-0 flex-col border-t border-light-outline-variant bg-light-surface-container-low animate-drawer-in dark:border-dark-outline-variant dark:bg-dark-surface-container-low lg:h-full lg:w-[var(--inspector-width)] lg:border-l lg:border-t-0 ${
+        dragging ? "" : "transition-[width] duration-200 ease-out motion-reduce:transition-none"
+      }`}
     >
       <InspectorResizeHandle
         width={width}

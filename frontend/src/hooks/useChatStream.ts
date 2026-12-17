@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { appendFileParts, appendTextPart, cancelRun, toolFiles, type ChatMessage, type ToolRun } from "../lib/chat";
 import type { ActivityPatch, ActivityState, ActivityTool, RunActivity } from "../lib/activity";
 import type { FileRef } from "../lib/files";
-import { isQuotaError, streamChat } from "../lib/sse";
+import { HttpError, isQuotaError, streamChat } from "../lib/sse";
 import { toolLabel, toolTarget } from "../lib/tools";
 
 type Options = {
@@ -328,6 +328,11 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
           setQuotaExceeded(true);
           rollback();
           clearActivity();
+        } else if (err instanceof HttpError && err.status === 401) {
+          // 登录态失效：回滚本轮占位消息，保留草稿；全局弹窗负责重新登录
+          rollback();
+          clearActivity();
+          setError(null);
         } else if (err.name !== "AbortError") {
           flush(true);
           setError(err.message);
