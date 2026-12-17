@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ...knowledge_status import (
@@ -9,12 +12,43 @@ from ...knowledge_status import (
     PageStatus,
     VersionStatus,
 )
-from ...models import KnowledgePageVersion, now
+from ...models import KnowledgePageVersion, ToolCall, now
 from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 from . import preview, store
 from .serializers import serialize_page, serialize_version
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
 from .rag_sync import defer_published_page_sync, remove_page_shadows, sync_published_page
+
+
+def _sync_draft_tool_status(db: Session, version_statuses: dict[str, str]) -> None:
+    """把版本最新状态回写到工具审计 data_json，保证刷新/重开会话时草稿回执状态一致。"""
+    version_ids = [vid for vid in version_statuses if vid]
+    if not version_ids:
+        return
+    rows = db.execute(
+        select(ToolCall).where(
+            ToolCall.tool_name == "save_knowledge_page_draft",
+            or_(*(ToolCall.data_json.contains(vid) for vid in version_ids)),
+        )
+    ).scalars().all()
+    changed = False
+    for row in rows:
+        if not row.data_json:
+            continue
+        try:
+            data = json.loads(row.data_json)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("kind") != "knowledge_page_draft":
+            continue
+        status = version_statuses.get(str(data.get("version_id") or ""))
+        if not status or data.get("version_status") == status:
+            continue
+        data["version_status"] = status
+        row.data_json = json.dumps(data, ensure_ascii=False)
+        changed = True
+    if changed:
+        db.commit()
 
 
 def publish_version(
@@ -41,11 +75,13 @@ def publish_version(
         messages = "；".join(c["text"] for c in result["checks"] if c["level"] == "error")
         raise KnowledgeError(f"发布前检查未通过：{messages}")
     timestamp = now()
+    superseded_id: str | None = None
     if page.current_published_version_id:
         old = db.get(KnowledgePageVersion, page.current_published_version_id)
         if old is not None and old.status == VersionStatus.PUBLISHED.value:
             old.status = VersionStatus.SUPERSEDED.value
             old.updated_at = timestamp
+            superseded_id = old.id
     version.status = VersionStatus.PUBLISHED.value
     version.confirmed_by = confirmed_by
     version.confirmed_at = timestamp
@@ -57,6 +93,10 @@ def publish_version(
     page.archived_at = None
     page.updated_at = timestamp
     db.commit()
+    draft_statuses = {version.id: VersionStatus.PUBLISHED.value}
+    if superseded_id:
+        draft_statuses[superseded_id] = VersionStatus.SUPERSEDED.value
+    _sync_draft_tool_status(db, draft_statuses)
     if defer_index:
         sync = defer_published_page_sync(db, page)
     else:
@@ -79,6 +119,7 @@ def discard_pending(db: Session, owner_key: str, page_id: str, version_id: str) 
         page.status = PageStatus.DRAFT.value
     page.updated_at = timestamp
     db.commit()
+    _sync_draft_tool_status(db, {version.id: VersionStatus.DISCARDED.value})
     return {"page": serialize_page(db, page), "version": serialize_version(version)}
 
 

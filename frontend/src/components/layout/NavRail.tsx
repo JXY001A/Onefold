@@ -1,6 +1,5 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { canUseAdmin } from "../../lib/roles";
 import { visibleNav } from "../../lib/nav";
 import { useWorkspace } from "../../store/workspace";
 import Button from "../ui/button";
@@ -20,7 +19,7 @@ export default function NavRail() {
   const toggleNav = useWorkspace((s) => s.toggleNav);
   const startNew = useWorkspace((s) => s.startNew);
   const running = useWorkspace((s) => s.running);
-  const items = visibleNav(me?.role, canUseAdmin(me?.role), me?.capabilities);
+  const items = visibleNav(me?.capabilities);
 
   return (
     <div className="flex h-full w-full flex-col items-center justify-between py-gutter-md">

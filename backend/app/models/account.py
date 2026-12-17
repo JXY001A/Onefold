@@ -127,9 +127,20 @@ class Visit(Base):
     duration_s: Mapped[int | None] = mapped_column(Integer)
 
 
-class UsageDaily(Base):
-    __tablename__ = "usage_daily"
+class IpGeoCache(Base):
+    """IP 归属地缓存：管理员后台展示注册/访问 IP 地址，避免重复请求外部接口。"""
 
+    __tablename__ = "ip_geo_cache"
+
+    ip: Mapped[str] = mapped_column(String(64), primary_key=True)
+    location: Mapped[str] = mapped_column(String(255), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class UsageDaily(Base):
+    """每日用量汇总：按用户 + 自然日一行。"""
+
+    __tablename__ = "usage_daily"
     user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     day: Mapped[str] = mapped_column(String(10), primary_key=True)
     messages: Mapped[int] = mapped_column(Integer, default=0)

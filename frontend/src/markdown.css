@@ -143,21 +143,188 @@
   white-space: nowrap;
 }
 
-/* Mermaid 图表：svg 随卡片宽度缩放，超高时在卡片内滚动；源码沿用代码块排版但去掉外层间距 */
-.mermaid-block .mermaid-canvas > svg {
+/* Mermaid 主题：深浅与预设色板由 mermaidTheme.ts 注入 CSS 变量，这里只消费变量与形状规范 */
+.mermaid-block {
+  background: var(--mermaid-surface, var(--of-surface));
+  border-color: var(--mermaid-border, var(--of-outline));
+  color: var(--mermaid-text, var(--of-fg));
+}
+.mermaid-block .mermaid-header {
+  background: var(--mermaid-header-bg, var(--of-container));
+  border-bottom: 1px solid var(--mermaid-border-subtle, var(--of-outline));
+}
+.mermaid-block .mermaid-source {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--mermaid-border-subtle, var(--of-outline));
+  border-radius: 0;
+  background: var(--mermaid-code-bg, var(--of-container));
+  color: var(--mermaid-text, var(--of-fg));
+}
+.mermaid-block .mermaid-source code {
+  color: inherit;
+}
+.mermaid-zoom-canvas {
+  background: var(--mermaid-surface, transparent);
+  border-radius: 8px;
+}
+
+/* 形状/字号规范取自 Stitch「Mermaid 样式规范」深浅两稿 */
+.mermaid-stage svg {
   display: block;
+  max-width: 100%;
+  height: auto;
   margin: 0 auto;
+}
+.mermaid-stage foreignObject {
+  overflow: visible !important;
+}
+.mermaid-stage .node:nth-child(5n+1) {
+  --mermaid-node-fill: var(--mermaid-tone-sky-fill);
+  --mermaid-node-stroke: var(--mermaid-tone-sky-stroke);
+  --mermaid-node-text: var(--mermaid-tone-sky-text);
+}
+.mermaid-stage .node:nth-child(5n+2) {
+  --mermaid-node-fill: var(--mermaid-tone-butter-fill);
+  --mermaid-node-stroke: var(--mermaid-tone-butter-stroke);
+  --mermaid-node-text: var(--mermaid-tone-butter-text);
+}
+.mermaid-stage .node:nth-child(5n+3) {
+  --mermaid-node-fill: var(--mermaid-tone-indigo-fill);
+  --mermaid-node-stroke: var(--mermaid-tone-indigo-stroke);
+  --mermaid-node-text: var(--mermaid-tone-indigo-text);
+}
+.mermaid-stage .node:nth-child(5n+4) {
+  --mermaid-node-fill: var(--mermaid-tone-lavender-fill);
+  --mermaid-node-stroke: var(--mermaid-tone-lavender-stroke);
+  --mermaid-node-text: var(--mermaid-tone-lavender-text);
+}
+.mermaid-stage .node:nth-child(5n) {
+  --mermaid-node-fill: var(--mermaid-tone-mint-fill);
+  --mermaid-node-stroke: var(--mermaid-tone-mint-stroke);
+  --mermaid-node-text: var(--mermaid-tone-mint-text);
+}
+.mermaid-stage .node rect,
+.mermaid-stage .node polygon,
+.mermaid-stage .node circle {
+  rx: 12px !important;
+  ry: 12px !important;
+  stroke-width: 1px !important;
+  fill: var(--mermaid-node-fill, var(--mermaid-main-bkg)) !important;
+  stroke: var(--mermaid-node-stroke, var(--mermaid-node-border)) !important;
+}
+.mermaid-stage .node text {
+  font-weight: 500 !important;
+  font-size: 13px !important;
+  fill: var(--mermaid-node-text, var(--mermaid-main-text)) !important;
+}
+/* 时序图参与者按 sky → indigo → mint 轮换，呼应设计稿的多角色配色 */
+.mermaid-stage .participant:nth-child(3n+1) rect.actor {
+  fill: var(--mermaid-tone-sky-fill) !important;
+  stroke: var(--mermaid-tone-sky-stroke) !important;
+}
+.mermaid-stage .participant:nth-child(3n+1) text.actor {
+  fill: var(--mermaid-tone-sky-text) !important;
+}
+.mermaid-stage .participant:nth-child(3n+2) rect.actor {
+  fill: var(--mermaid-tone-indigo-fill) !important;
+  stroke: var(--mermaid-tone-indigo-stroke) !important;
+}
+.mermaid-stage .participant:nth-child(3n+2) text.actor {
+  fill: var(--mermaid-tone-indigo-text) !important;
+}
+.mermaid-stage .participant:nth-child(3n) rect.actor {
+  fill: var(--mermaid-tone-mint-fill) !important;
+  stroke: var(--mermaid-tone-mint-stroke) !important;
+}
+.mermaid-stage .participant:nth-child(3n) text.actor {
+  fill: var(--mermaid-tone-mint-text) !important;
+}
+.mermaid-stage .edge path:not(.marker) {
+  stroke-width: 1.25px !important;
+}
+.mermaid-stage .edgeLabel,
+.mermaid-stage .edgeLabel text {
+  font-weight: 500 !important;
+  font-size: 11.5px !important;
+}
+.mermaid-stage .edgeLabel rect {
+  rx: 6px !important;
+  ry: 6px !important;
+}
+.mermaid-stage .cluster rect {
+  rx: 14px !important;
+  ry: 14px !important;
+  stroke-dasharray: 4 3 !important;
+  stroke-width: 1px !important;
+}
+.mermaid-stage .cluster-label,
+.mermaid-stage .cluster-label span {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+}
+.mermaid-stage rect.actor {
+  rx: 10px !important;
+  ry: 10px !important;
+  stroke-width: 1px !important;
+}
+.mermaid-stage text.actor,
+.mermaid-stage text.actor > tspan {
+  font-weight: 600 !important;
+  font-size: 13px !important;
+}
+.mermaid-stage line.actor-line {
+  stroke-dasharray: 4 4 !important;
+  stroke-width: 1.1px !important;
+  stroke: var(--mermaid-actor-line) !important;
+}
+.mermaid-stage rect[class^="activation"] {
+  rx: 4px !important;
+  ry: 4px !important;
+  fill: var(--mermaid-activation-bg) !important;
+  stroke: var(--mermaid-activation-border) !important;
+  stroke-width: 1px !important;
+}
+.mermaid-stage .note {
+  rx: 8px !important;
+  ry: 8px !important;
+  stroke-width: 1px !important;
+}
+.mermaid-stage .noteText,
+.mermaid-stage .noteText > tspan {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+.mermaid-stage .messageText {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+.mermaid-stage .loopLine {
+  stroke-width: 1px !important;
+  stroke-dasharray: 4 3 !important;
+  stroke: var(--mermaid-loop-line) !important;
+}
+.mermaid-stage .labelBox {
+  rx: 6px !important;
+  ry: 6px !important;
+  stroke-width: 1px !important;
+}
+.mermaid-stage .labelText,
+.mermaid-stage .labelText > tspan,
+.mermaid-stage .loopText,
+.mermaid-stage .loopText > tspan {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+}
+.mermaid-stage .sequenceNumber {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
 }
 .mermaid-zoom-canvas > svg {
   display: block;
   width: 100% !important;
   max-width: none !important;
-  height: auto !important;
-  margin: 0 auto;
-}
-.mermaid-block .mermaid-source {
+  height: 100% !important;
   margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }

@@ -1,12 +1,22 @@
 import { useEffect, useId, useState } from "react";
 import { useTheme } from "../../context/ThemeContext";
 import { renderMermaid, type MermaidRenderResult } from "../../lib/mermaid";
+import {
+  DEFAULT_MERMAID_PRESET,
+  mermaidThemeVars,
+  type MermaidThemePreset,
+} from "../../lib/mermaidTheme";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import CopyButton from "./CopyButton";
 import MermaidZoom from "./MermaidZoom";
 
-type Props = { code: string; defer?: boolean };
+type Props = {
+  code: string;
+  defer?: boolean;
+  /** 配色预设；后续主题设置面板可直接传入，默认使用设计稿的马卡龙色板 */
+  preset?: MermaidThemePreset;
+};
 
 type RenderState =
   | { kind: "loading" }
@@ -19,19 +29,20 @@ function firstLine(error: unknown): string {
 }
 
 /** Mermaid 代码块：首次出现时懒加载 mermaid；失败或流式未完成时退回源码。 */
-export default function MermaidDiagram({ code, defer = false }: Props) {
+export default function MermaidDiagram({ code, defer = false, preset = DEFAULT_MERMAID_PRESET }: Props) {
   const { theme } = useTheme();
   const reactId = useId();
   const renderId = `mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [state, setState] = useState<RenderState>({ kind: "loading" });
   const [showSource, setShowSource] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const themeVars = mermaidThemeVars(theme, preset);
 
   useEffect(() => {
     if (defer) return;
     let cancelled = false;
     setState({ kind: "loading" });
-    renderMermaid(code, renderId, theme)
+    renderMermaid(code, renderId, theme, preset)
       .then((result) => {
         if (!cancelled) setState({ kind: "ready", result });
       })
@@ -41,7 +52,7 @@ export default function MermaidDiagram({ code, defer = false }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [code, renderId, theme, defer]);
+  }, [code, renderId, theme, preset, defer]);
 
   if (defer) {
     return (
@@ -54,9 +65,14 @@ export default function MermaidDiagram({ code, defer = false }: Props) {
   const ready = state.kind === "ready";
   const showCode = showSource || state.kind === "error";
   return (
-    <figure className="mermaid-block my-gutter-md overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-low dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
-      <figcaption className="flex items-center gap-gutter-xs border-b border-light-outline-variant px-gutter-sm py-1.5 dark:border-dark-outline-variant">
-        <span className="flex min-w-0 items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+    <figure
+      className="mermaid-block my-gutter-md overflow-hidden rounded-md border"
+      style={themeVars}
+      data-mermaid-theme={theme}
+      data-mermaid-preset={preset}
+    >
+      <figcaption className="mermaid-header flex items-center gap-gutter-xs px-gutter-sm py-1.5">
+        <span className="flex min-w-0 items-center gap-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
           <Icon name="schema" size={16} />
           <span className="truncate">Mermaid 图表</span>
         </span>
@@ -90,7 +106,7 @@ export default function MermaidDiagram({ code, defer = false }: Props) {
       )}
       {ready && !showSource && !zoomed && (
         <div
-          className="mermaid-canvas max-h-[560px] overflow-auto px-gutter-sm py-gutter-md"
+          className="mermaid-canvas mermaid-stage max-h-[560px] overflow-auto px-gutter-sm py-gutter-md"
           dangerouslySetInnerHTML={{ __html: state.result.svg }}
         />
       )}
@@ -99,7 +115,16 @@ export default function MermaidDiagram({ code, defer = false }: Props) {
           <code>{code}</code>
         </pre>
       )}
-      {zoomed && ready && <MermaidZoom svg={state.result.svg} code={code} onClose={() => setZoomed(false)} />}
+      {zoomed && ready && (
+        <MermaidZoom
+          svg={state.result.svg}
+          code={code}
+          width={state.result.width}
+          height={state.result.height}
+          themeVars={themeVars}
+          onClose={() => setZoomed(false)}
+        />
+      )}
     </figure>
   );
 }

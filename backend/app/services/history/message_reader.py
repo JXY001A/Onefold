@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 from sqlalchemy import select
 
 from ...db import SessionLocal
-from ...models import Conversation, Message, Run, ToolCall
+from ...models import Conversation, KnowledgePageVersion, Message, Run, ToolCall
 from ..files.refs import attachment_file_ref, build_file_ref
 from ..sandbox import workspace
 from ..sandbox.path_safety import PathSafetyError
@@ -224,4 +224,31 @@ def load_conversation_messages(conversation_id: str, limit: int = 1000) -> list[
             except ValueError:
                 row["citations"] = []
         out.append(row)
+
+    # 草稿回执以版本表当前状态为准，避免发布/放弃后历史会话仍显示“待确认”
+    draft_version_ids: set[str] = set()
+    for row in out:
+        data = row.get("tool_data")
+        if (
+            isinstance(data, dict)
+            and data.get("kind") == "knowledge_page_draft"
+            and data.get("version_id")
+        ):
+            draft_version_ids.add(str(data["version_id"]))
+    if draft_version_ids:
+        with SessionLocal() as db:
+            statuses = dict(
+                db.execute(
+                    select(KnowledgePageVersion.id, KnowledgePageVersion.status).where(
+                        KnowledgePageVersion.id.in_(draft_version_ids)
+                    )
+                ).all()
+            )
+        for row in out:
+            data = row.get("tool_data")
+            if not isinstance(data, dict) or data.get("kind") != "knowledge_page_draft":
+                continue
+            status = statuses.get(str(data.get("version_id") or ""))
+            if status:
+                data["version_status"] = status
     return out
