@@ -17,7 +17,7 @@ type Props = {
   dragging: boolean;
 };
 
-/** 输入卡顶部上下文区与拖拽浮层：已选 Skill + 待发送附件。 */
+/** 输入卡顶部上下文区与拖拽浮层：文档 / Skill / 知识页统一为语义芯片。 */
 export default function ComposerContextArea({
   skills,
   selectedSkillIds,
@@ -31,46 +31,32 @@ export default function ComposerContextArea({
   return (
     <>
       {(attachments.length > 0 || selectedSkillIds.length > 0 || knowledge.length > 0) && (
-        <div className="flex flex-col gap-gutter-sm px-gutter-md pt-gutter-md">
-          {selectedSkillIds.length > 0 && (
-            <div className="flex flex-wrap items-center gap-gutter-sm">
-              <span className="shrink-0 font-label text-label-sm text-light-outline dark:text-dark-outline">
-                已选 Skill
-              </span>
-              <SkillSlots skills={skills} selectedIds={selectedSkillIds} onRemove={onToggleSkill} />
-            </div>
-          )}
-          {knowledge.length > 0 && (
-            <div className="flex flex-wrap items-center gap-gutter-sm">
-              <span className="shrink-0 font-label text-label-sm text-light-outline dark:text-dark-outline">
-                引用知识页
-              </span>
-              {knowledge.map((page) => (
-                <span
-                  key={page.id}
-                  className="inline-flex max-w-[260px] items-center gap-1 rounded-sm border border-light-primary/40 bg-light-primary-container/40 py-0.5 pl-2 pr-0.5 font-label text-label-sm text-light-on-primary-container dark:border-dark-primary/40 dark:bg-dark-primary-container/40 dark:text-dark-on-primary-container"
-                >
-                  <Icon name={page.format === "html" ? "html" : "article"} size={14} className="shrink-0" />
-                  <span className="truncate">{page.title}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`移除引用 ${page.title}`}
-                    onClick={() => onRemoveKnowledge(page.id)}
-                    className="!h-5 !w-5 shrink-0"
-                  >
-                    <Icon name="close" size={13} />
-                  </Button>
-                </span>
-              ))}
-            </div>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
           <AttachmentChips attachments={attachments} onRemove={onRemoveAttachment} />
+          <SkillSlots skills={skills} selectedIds={selectedSkillIds} onRemove={onToggleSkill} />
+          {knowledge.map((page) => (
+            <span
+              key={page.id}
+              className="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded bg-light-chip-knowledge-bg pl-2 pr-1 font-label text-[12.5px] font-medium leading-none text-light-chip-knowledge-fg dark:bg-dark-chip-knowledge-bg dark:text-dark-chip-knowledge-fg"
+            >
+              <Icon name="menu_book" size={13} className="shrink-0" />
+              <span className="truncate">{page.title}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`移除引用 ${page.title}`}
+                onClick={() => onRemoveKnowledge(page.id)}
+                className="!h-4 !w-4 shrink-0 !rounded-sm !p-0 !text-current opacity-70 hover:!bg-black/5 hover:!text-current hover:opacity-100 dark:hover:!bg-white/10"
+              >
+                <Icon name="close" size={11} />
+              </Button>
+            </span>
+          ))}
         </div>
       )}
 
       {dragging && (
-        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-light-primary bg-light-primary-container/90 text-light-on-primary-container dark:border-dark-primary dark:bg-dark-primary-container/90 dark:text-dark-on-primary-container">
+        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-1 rounded-composer border border-dashed border-light-primary bg-light-primary-container/95 text-light-on-primary-container dark:border-dark-primary dark:bg-dark-primary-container/95 dark:text-dark-on-primary-container">
           <Icon name="upload_file" size={22} />
           <span className="font-label text-label-md">松开添加图片或文档</span>
           <span className="font-label text-label-sm opacity-80">

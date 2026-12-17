@@ -105,7 +105,7 @@ export default function Lab() {
             </Button>
           }
         />
-        {error && <p className="font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>}
+        {error && <p className="font-label text-label-sm text-light-error-strong dark:text-dark-error">{error}</p>}
         {loadingRuns && runs.length === 0 ? (
           <ListSkeleton rows={5} />
         ) : (

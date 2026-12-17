@@ -15,7 +15,7 @@ const CONTENT =
 
 type Props = { rail?: boolean; compact?: boolean };
 
-/** 头像身份菜单：消息盒子、记忆中心、退出/登录。 */
+/** 头像身份菜单：消息盒子、记忆中心、后台、退出/登录。 */
 export default function UserMenu({ rail = false, compact = false }: Props) {
   const { me, loading, setMe } = useAuth();
   const unread = useInbox((state) => state.unread);

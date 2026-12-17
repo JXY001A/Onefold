@@ -107,7 +107,7 @@ function Group({ tool }: { tool: ToolRun }) {
       <div className="mb-2 flex items-baseline gap-1.5 font-label text-label-sm">
         <span className="shrink-0 font-medium text-light-on-surface dark:text-dark-on-surface">{toolLabel(tool.name, data)}</span>
         {target && <span className="min-w-0 truncate text-light-outline dark:text-dark-outline">「{target}」</span>}
-        {tool.status === "error" && <span className="shrink-0 text-light-warning dark:text-dark-warning">{tool.summary || "未成功"}</span>}
+        {tool.status === "error" && <span className="shrink-0 text-light-warning-strong dark:text-dark-warning">{tool.summary || "未成功"}</span>}
       </div>
 
       {hasDetailedBody && <ResultBody tool={tool} data={data} kind={kind} />}

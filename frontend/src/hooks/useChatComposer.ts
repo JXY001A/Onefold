@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useMemo,
+  useRef,
   useState,
   type ClipboardEvent,
   type DragEvent,
@@ -9,7 +11,6 @@ import type { KnowledgeCategory, KnowledgePageSummary } from "../lib/knowledge";
 import {
   MENTION_ROOT_KNOWLEDGE,
   MENTION_ROOT_PUBLIC_KNOWLEDGE,
-  MENTION_ROOT_SKILLS,
   buildMentionRows,
   type MentionRow,
 } from "../lib/mentionTree";
@@ -36,10 +37,9 @@ type Options = {
 
 export type MentionState = { start: number; query: string };
 
-const defaultExpanded = () =>
-  new Set<string>([MENTION_ROOT_SKILLS, MENTION_ROOT_KNOWLEDGE, MENTION_ROOT_PUBLIC_KNOWLEDGE]);
+const defaultExpanded = () => new Set<string>([MENTION_ROOT_KNOWLEDGE, MENTION_ROOT_PUBLIC_KNOWLEDGE]);
 
-/** 输入区交互控制：@ 级联树菜单、中文输入法保护、粘贴与拖拽附件。 */
+/** 输入区交互控制：@ 引用选择菜单（Skill + 知识页树）、中文输入法保护、粘贴与拖拽附件。 */
 export function useChatComposer({
   value,
   onChange,
@@ -58,9 +58,10 @@ export function useChatComposer({
   onPickKnowledge,
 }: Options) {
   const [mention, setMention] = useState<MentionState | null>(null);
-  const [mentionIndex, setMentionIndex] = useState(0);
   const [expanded, setExpanded] = useState<Set<string>>(defaultExpanded);
   const [dragging, setDragging] = useState(false);
+  // 记录被手动关闭（点击外部 / Esc）的 @ 位置：继续在该 token 后输入时不反复弹窗
+  const dismissedAtRef = useRef<number | null>(null);
 
   const rows = useMemo(
     () =>
@@ -77,25 +78,38 @@ export function useChatComposer({
         : [],
     [mention, skills, knowledgePages, knowledgeCategories, publicKnowledgePages, publicKnowledgeCategories, expanded],
   );
-  const activeIndex = Math.min(mentionIndex, Math.max(0, rows.length - 1));
 
-  const closeMention = () => setMention(null);
+  const closeMention = useCallback(() => {
+    dismissedAtRef.current = null;
+    setMention(null);
+  }, []);
+
+  /** 点击弹窗外或按 Esc 关闭：保留输入框里的 @ 文本，并记住该位置不再自动唤起。 */
+  const dismissMention = useCallback(() => {
+    dismissedAtRef.current = mention?.start ?? null;
+    setMention(null);
+  }, [mention]);
 
   const handleChange = (next: string) => {
     const limited = next.slice(0, maxChars);
     onChange(limited);
-    const match = limited.match(/(?:^|\s)@([^\s@]*)$/);
-    if (match) {
+    // 任意位置的 @ 都可唤起引用浮层：仅要求 @ 后到结尾不含空白或新的 @
+    const start = limited.lastIndexOf("@");
+    const tail = start >= 0 ? limited.slice(start + 1) : null;
+    const match = tail !== null && !/[\s@]/.test(tail) ? tail : null;
+    if (match !== null) {
+      if (dismissedAtRef.current === start) return;
       if (!mention) setExpanded(defaultExpanded());
-      setMention({ start: limited.lastIndexOf("@"), query: match[1] });
+      setMention({ start, query: match });
     } else {
+      dismissedAtRef.current = null;
       setMention(null);
     }
-    setMentionIndex(0);
   };
 
   const clearMentionText = () => {
     if (!mention) return;
+    dismissedAtRef.current = null;
     onChange(value.slice(0, mention.start) + value.slice(mention.start + 1 + mention.query.length));
     setMention(null);
   };
@@ -126,48 +140,25 @@ export function useChatComposer({
 
   const openMention = () => {
     if (locked) return;
+    dismissedAtRef.current = null;
     const prefix = value && !/\s$/.test(value) ? " " : "";
     const next = (value + prefix + "@").slice(0, maxChars);
     onChange(next);
     setExpanded(defaultExpanded());
     setMention({ start: next.length - 1, query: "" });
-    setMentionIndex(0);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // 中文/日文输入法组合态下 Enter 只用于确认候选词，不能发送或选中
+    // 中文/日文输入法组合态下 Enter 只用于确认候选词，不能发送
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-    if (mention) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMention(null);
-        return;
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const delta = event.key === "ArrowDown" ? 1 : -1;
-        setMentionIndex((index) => (index + delta + rows.length) % Math.max(1, rows.length));
-        return;
-      }
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-        const current = rows[activeIndex];
-        if (current?.kind === "folder") {
-          event.preventDefault();
-          if (event.key === "ArrowRight" && !current.expanded) toggleFolder(current.id);
-          if (event.key === "ArrowLeft" && current.expanded) toggleFolder(current.id);
-        }
-        return;
-      }
-      if (event.key === "Enter") {
-        event.preventDefault();
-        const current = rows[activeIndex];
-        if (current) pickRow(current);
-        return;
-      }
+    if (mention && event.key === "Escape") {
+      event.preventDefault();
+      dismissMention();
+      return;
     }
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      setMention(null);
+      closeMention();
       onSend();
     }
   };
@@ -205,10 +196,11 @@ export function useChatComposer({
 
   return {
     mention,
-    mentionIndex: activeIndex,
     rows,
     pickRow,
     openMention,
+    closeMention,
+    dismissMention,
     dragging,
     handleChange,
     handleKeyDown,
@@ -216,6 +208,5 @@ export function useChatComposer({
     dragOver,
     dragLeave,
     drop,
-    closeMention,
   };
 }

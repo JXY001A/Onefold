@@ -33,7 +33,6 @@ export default function KnowledgePreview() {
   const [error, setError] = useState<string | null>(null);
   const [viewport, setViewport] = useState<Viewport>("desktop");
   const [busy, setBusy] = useState(false);
-  const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
 
@@ -91,7 +90,6 @@ export default function KnowledgePreview() {
   ];
 
   const doPublish = async () => {
-    setConfirmPublish(false);
     setBusy(true);
     try {
       const result = await publishKnowledgeVersion(page.id, version.id);
@@ -173,27 +171,29 @@ export default function KnowledgePreview() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to={`/knowledge/pages/${page.id}${fromQuery}`}
-              className="inline-flex items-center gap-1 rounded-sm border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high"
-            >
-              {fromChat ? "打开阅读页" : "打开阅读页"}
-            </Link>
+            {!isPending && (
+              <Link
+                to={`/knowledge/pages/${page.id}${fromQuery}`}
+                className="inline-flex items-center gap-1 rounded-sm border border-light-outline-variant px-3 py-1.5 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high"
+              >
+                打开阅读页
+              </Link>
+            )}
             {canRollback && (
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => void doRollback()}>回滚为此版本</Button>
             )}
             {isPending && (
               <>
-                <Button variant="ghost" size="sm" className="text-light-error dark:text-dark-error" disabled={busy} onClick={() => setConfirmDiscard(true)}>放弃</Button>
-                <Button variant="primary" size="sm" disabled={busy || !preflight.can_publish || Boolean(conflict)} onClick={() => setConfirmPublish(true)}>
-                  <span className="flex items-center gap-1"><Icon name="check" size={15} />确认保存并发布</span>
+                <Button variant="ghost" size="sm" className="text-light-error-strong dark:text-dark-error" disabled={busy} onClick={() => setConfirmDiscard(true)}>放弃</Button>
+                <Button variant="primary" size="sm" disabled={busy || !preflight.can_publish || Boolean(conflict)} onClick={() => void doPublish()}>
+                  <span className="flex items-center gap-1"><Icon name="check" size={15} />{busy ? "发布中…" : "确认发布"}</span>
                 </Button>
               </>
             )}
           </div>
         </div>
         {conflict && (
-          <div className="border-t border-light-error/30 bg-light-error/10 px-gutter-md py-gutter-xs font-body text-body-sm text-light-error dark:border-dark-error/30 dark:bg-dark-error/10 dark:text-dark-error">
+          <div className="border-t border-light-error/30 bg-light-error/10 px-gutter-md py-gutter-xs font-body text-body-sm text-light-error-strong dark:border-dark-error/30 dark:bg-dark-error/10 dark:text-dark-error">
             {conflict}
             <button type="button" onClick={() => void load()} className="ml-2 underline">重新加载预览</button>
           </div>
@@ -234,7 +234,7 @@ export default function KnowledgePreview() {
                       <Icon
                         name={check.level === "ok" ? "check_circle" : check.level === "warn" ? "info" : "error"}
                         size={15}
-                        className={check.level === "ok" ? "mt-0.5 shrink-0 text-light-success dark:text-dark-success" : check.level === "warn" ? "mt-0.5 shrink-0 text-light-warning dark:text-dark-warning" : "mt-0.5 shrink-0 text-light-error dark:text-dark-error"}
+                        className={check.level === "ok" ? "mt-0.5 shrink-0 text-light-success dark:text-dark-success" : check.level === "warn" ? "mt-0.5 shrink-0 text-light-warning-strong dark:text-dark-warning" : "mt-0.5 shrink-0 text-light-error-strong dark:text-dark-error"}
                       />
                       <span>{check.text}</span>
                     </li>
@@ -273,15 +273,6 @@ export default function KnowledgePreview() {
         </aside>
       </div>
 
-      <ConfirmDialog
-        open={confirmPublish}
-        title="确认保存并发布"
-        desc={`发布后将更新「${page.title}」的线上阅读内容，并同步 v${version.version_no} 到 RAG 索引。`}
-        confirmText="确认发布"
-        danger={false}
-        onCancel={() => setConfirmPublish(false)}
-        onConfirm={() => void doPublish()}
-      />
       <ConfirmDialog
         open={confirmDiscard}
         title="放弃待确认版本"

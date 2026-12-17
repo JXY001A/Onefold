@@ -2,13 +2,12 @@ import type { KnowledgeCategory, KnowledgePageSummary } from "./knowledge";
 import type { Skill } from "./skills";
 import { skillBrief } from "./skills";
 
-export const MENTION_ROOT_SKILLS = "__mention_skills__";
 export const MENTION_ROOT_KNOWLEDGE = "__mention_knowledge__";
 export const MENTION_ROOT_PUBLIC_KNOWLEDGE = "__mention_public_knowledge__";
 export const MENTION_UNCATEGORIZED = "__mention_uncategorized__";
 export const MENTION_PUBLIC_UNCATEGORIZED = "__mention_public_uncategorized__";
 
-export type MentionFolderType = "skills" | "knowledge" | "public_knowledge" | "category" | "uncategorized";
+export type MentionFolderType = "knowledge" | "public_knowledge" | "category" | "uncategorized";
 
 export type MentionRow =
   | {
@@ -97,7 +96,7 @@ function buildKnowledgeSection({
     id: `page:${page.id}`,
     page,
     label: page.title,
-    description: `${readonlyLabel ? "公共只读" : page.category_path || "未分类"} · v${page.version_no}`,
+    description: readonlyLabel ? "公共只读" : `v${page.version_no}`,
     depth,
   });
 
@@ -165,14 +164,12 @@ function buildKnowledgeSection({
       expanded: open,
       count: uncategorized.length,
     });
-    if (open) {
-      uncategorized.forEach((page) => rows.push(pageRow(page, 2)));
-    }
+    if (open) uncategorized.forEach((page) => rows.push(pageRow(page, 2)));
   }
   return rows;
 }
 
-/** 构建 @ 选择器级联树：技能 / 我的知识库 / 公共知识库 -> 分类 -> 文档。 */
+/** 构建引用选择器：Skill 扁平分组 + 知识页（我的 / 公共）分类树。 */
 export function buildMentionRows({
   skills,
   pages,
@@ -190,31 +187,14 @@ export function buildMentionRows({
     .filter((skill) => !q || `${skill.name} ${skill.description}`.toLowerCase().includes(q))
     .slice(0, 30);
 
-  const rows: MentionRow[] = [];
-  if (matchedSkills.length > 0) {
-    const open = isExpanded(MENTION_ROOT_SKILLS);
-    rows.push({
-      kind: "folder",
-      id: MENTION_ROOT_SKILLS,
-      folderType: "skills",
-      label: "技能",
-      depth: 0,
-      expanded: open,
-      count: matchedSkills.length,
-    });
-    if (open) {
-      matchedSkills.forEach((skill) =>
-        rows.push({
-          kind: "skill",
-          id: `skill:${skill.id}`,
-          skill,
-          label: skill.name,
-          description: skillBrief(skill),
-          depth: 1,
-        }),
-      );
-    }
-  }
+  const rows: MentionRow[] = matchedSkills.map((skill) => ({
+    kind: "skill",
+    id: `skill:${skill.id}`,
+    skill,
+    label: skill.name,
+    description: skillBrief(skill),
+    depth: 0,
+  }));
 
   rows.push(
     ...buildKnowledgeSection({
@@ -228,8 +208,6 @@ export function buildMentionRows({
       uncategorizedId: MENTION_UNCATEGORIZED,
       readonlyLabel: false,
     }),
-  );
-  rows.push(
     ...buildKnowledgeSection({
       pages: publicPages,
       categories: publicCategories,

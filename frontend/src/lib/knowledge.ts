@@ -518,6 +518,39 @@ export function pageAssetUrl(
   return `${base}/${pageId}/assets/${encoded}`;
 }
 
+export function knowledgeDownloadUrl(pageId: string, scope: KnowledgeScope = "personal"): string {
+  const base = scope === "public" ? "/api/knowledge/public/pages" : "/api/knowledge/pages";
+  return `${base}/${pageId}/download`;
+}
+
+export type SharedKnowledge = {
+  token: string;
+  title: string;
+  summary: string;
+  format: KnowledgeFormat;
+  version_no: number;
+  category_path: string;
+  tags: string[];
+  published_at: string | null;
+  updated_at: string | null;
+  content_type: KnowledgeFormat;
+  markdown_content: string | null;
+  html_url: string | null;
+  download_url: string;
+};
+
+export function createKnowledgeShare(
+  pageId: string,
+  scope: KnowledgeScope = "personal",
+): Promise<{ token: string; share_path: string }> {
+  const base = scope === "public" ? "/api/knowledge/public/pages" : "/api/knowledge/pages";
+  return request(`${base}/${pageId}/share`, { method: "POST" });
+}
+
+export function fetchSharedKnowledge(token: string): Promise<SharedKnowledge> {
+  return request(`/api/knowledge/share/${encodeURIComponent(token)}`);
+}
+
 export type PublicPublishResult = {
   page: KnowledgePageSummary;
   version: KnowledgeVersion;

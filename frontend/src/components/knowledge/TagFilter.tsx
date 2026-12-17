@@ -53,7 +53,7 @@ export default function TagFilter({ tags, value, onChange }: Props) {
           variant="secondary"
           size="sm"
           title="按标签筛选"
-          className="!h-7 min-w-[96px] max-w-[160px] !justify-between gap-1.5 !rounded-sm !py-0 !pl-2 !pr-1.5 !text-label-sm"
+          className="!h-8 min-w-[96px] max-w-[160px] !justify-between gap-1.5 !rounded-sm !py-0 !pl-2.5 !pr-2 !text-label-sm"
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <Icon name="label" size={14} className="shrink-0 text-light-outline dark:text-dark-outline" />

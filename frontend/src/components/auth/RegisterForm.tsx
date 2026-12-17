@@ -41,7 +41,7 @@ export default function RegisterForm({ onDone }: Props) {
       <Field label="设置密码（至少 8 位）">
         <TextInput value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="至少 8 位" autoComplete="new-password" />
       </Field>
-      {error && <p className="font-body text-body-sm text-light-error dark:text-dark-error">{error}</p>}
+      {error && <p className="font-body text-body-sm text-light-error-strong dark:text-dark-error">{error}</p>}
       <Button type="submit" disabled={busy || code.length !== 6 || password.length < 8} className="w-full">
         {busy ? "注册中…" : "注册并登录"}
       </Button>

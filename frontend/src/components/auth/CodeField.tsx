@@ -96,7 +96,7 @@ export default function CodeField({
           <span className="ml-1 font-mono">{devCode}</span>
         </p>
       )}
-      {error && <p className="font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>}
+      {error && <p className="font-label text-label-sm text-light-error-strong dark:text-dark-error">{error}</p>}
     </div>
   );
 }

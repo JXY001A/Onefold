@@ -130,7 +130,7 @@ export default function SkillList({
                   </span>
                 )}
                 {skill.unsupported_scripts > 0 && (
-                  <span className="rounded border border-light-warning/30 bg-light-warning-container px-2 py-0.5 font-label text-label-xs text-light-warning dark:border-dark-warning/30 dark:bg-dark-warning-container dark:text-dark-on-warning-container">
+                  <span className="rounded border border-light-warning/30 bg-light-warning-container px-2 py-0.5 font-label text-label-xs text-light-warning-strong dark:border-dark-warning/30 dark:bg-dark-warning-container dark:text-dark-on-warning-container">
                     仅资源脚本 {skill.unsupported_scripts}
                   </span>
                 )}
@@ -143,7 +143,7 @@ export default function SkillList({
                     event.stopPropagation();
                     onDelete(skill);
                   }}
-                  className="!px-2 !py-0.5 !font-label !text-label-sm text-light-outline opacity-100 transition-opacity duration-state-change hover:!bg-light-surface-container-high hover:!text-light-error lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 dark:text-dark-outline dark:hover:!bg-dark-surface-container-high dark:hover:!text-dark-error"
+                  className="!px-2 !py-0.5 !font-label !text-label-sm text-light-outline opacity-100 transition-opacity duration-state-change hover:!bg-light-surface-container-high hover:!text-light-error-strong lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 dark:text-dark-outline dark:hover:!bg-dark-surface-container-high dark:hover:!text-dark-error"
                 >
                   删除
                 </Button>

@@ -36,21 +36,21 @@ export default function MemoryToolbar({ filters, onChange }: Props) {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="flex flex-col gap-gutter-sm rounded border border-dark-outline-variant bg-dark-surface-container-low p-gutter-md">
+    <div className="flex flex-col gap-gutter-sm rounded border border-light-outline-variant bg-light-surface-container-low p-gutter-md dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
       {/* 第一行：搜索 + 类型/排序下拉 */}
       <div className="flex flex-col gap-gutter-sm md:flex-row md:items-center">
         <div className="relative min-w-[200px] flex-1">
           <Icon
             name="search"
             size={18}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dark-outline"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline"
           />
           <TextInput
             type="text"
             value={filters.search}
             onChange={(e) => onChange({ search: e.target.value })}
             placeholder="搜索记忆内容..."
-            className="!h-auto !border-dark-outline-variant !bg-dark-surface !py-1.5 pl-9 pr-3"
+            className="!h-auto !border-light-outline-variant !bg-light-surface !py-1.5 pl-9 pr-3 dark:!border-dark-outline-variant dark:!bg-dark-surface"
           />
         </div>
 
@@ -92,7 +92,7 @@ export default function MemoryToolbar({ filters, onChange }: Props) {
 
       {/* 「更多」展开：细分原分类 */}
       {expanded && (
-        <div className="flex flex-wrap items-center gap-gutter-xs border-t border-dark-outline-variant pt-gutter-sm">
+        <div className="flex flex-wrap items-center gap-gutter-xs border-t border-light-outline-variant pt-gutter-sm dark:border-dark-outline-variant">
           {SUBCATEGORY_FILTERS.map((sub) => (
             <Chip key={sub} active={filters.category === sub} onClick={() => onChange({ category: sub })}>
               {sub}

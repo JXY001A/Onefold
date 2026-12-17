@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { RunActivity as RunActivityState } from "../../lib/activity";
 import type { PendingAttachment } from "../../lib/attachments";
 import { MAX_MESSAGE_CHARS } from "../../lib/chat";
@@ -35,9 +36,11 @@ type Props = {
   selectedKnowledge?: KnowledgePageSummary[];
   onPickKnowledge?: (page: KnowledgePageSummary) => void;
   onRemoveKnowledge?: (pageId: string) => void;
+  /** 游客配额：展示在输入底座下方辅助行，不再单独占一行 */
+  quota?: { used: number; limit: number; exhausted: boolean } | null;
 };
 
-/** 研究输入区：上下文区 + 正文 + 工具栏 + 提示行；支持附件拖拽/粘贴、@ Skill 与统一运行状态。 */
+/** 研究输入区：上下文引用芯片 + 自适应正文 + 工具栏 + 底部辅助提示行。 */
 export default function ChatInput({
   value,
   onChange,
@@ -62,10 +65,12 @@ export default function ChatInput({
   selectedKnowledge = [],
   onPickKnowledge,
   onRemoveKnowledge,
+  quota = null,
 }: Props) {
   const inline = variant !== "main";
   const width = variant === "focus" ? "max-w-[820px]" : variant === "expanded" ? "max-w-[740px]" : "max-w-[800px]";
   const locked = running || disabled;
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { uploadingCount, failedCount, readyCount, blocked } = attachmentProgress(attachments);
   const canSend = !locked && !blocked && (Boolean(value.trim()) || readyCount > 0 || selectedKnowledge.length > 0);
   const sendTitle = composerSendTitle(locked, failedCount, uploadingCount, canSend);
@@ -91,22 +96,29 @@ export default function ChatInput({
 
   const placeholder = composerPlaceholder(locked, running, disabledReason);
 
+  // 正文随内容纵向自适应撑开，超过上限后内部滚动，底部工具栏始终贴底对齐
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxHeight = inline ? 120 : 220;
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+  }, [value, inline]);
+
   const cardTone = composer.dragging
-    ? "border-dashed border-light-primary bg-light-primary-container/30 dark:border-dark-primary dark:bg-dark-primary-container/30"
-    : running
-      ? "border-light-primary/40 dark:border-dark-primary/40"
-      : "border-light-outline-variant focus-within:border-light-primary dark:border-dark-outline-variant dark:focus-within:border-dark-primary";
+    ? "border-dashed border-light-primary dark:border-dark-primary"
+    : "border-light-composer-border focus-within:border-light-composer-focus focus-within:shadow-composer-focus dark:border-dark-composer-border dark:focus-within:border-dark-composer-focus dark:focus-within:shadow-composer-focus-dark";
 
   return (
-    <div className="shrink-0 border-t border-light-outline-variant bg-light-background px-gutter-xl py-gutter-md dark:border-dark-outline-variant dark:bg-dark-background">
+    <div className="shrink-0 bg-light-surface px-gutter-xl pb-gutter-lg pt-gutter-sm dark:bg-dark-background">
       <div className={`mx-auto w-full ${width}`}>
         <div
           onDragOver={composer.dragOver}
           onDragLeave={composer.dragLeave}
           onDrop={composer.drop}
-          className={`relative flex w-full flex-col rounded-md border bg-light-surface transition-colors duration-state-change dark:bg-dark-surface ${cardTone} ${
-            disabled && !running ? "opacity-70" : ""
-          }`}
+          className={`relative flex w-full flex-col rounded-composer border bg-light-surface shadow-composer transition-[border-color,box-shadow] duration-state-change dark:bg-dark-surface dark:shadow-composer-dark ${
+            inline ? "gap-1.5 px-4 py-2.5" : "min-h-[118px] gap-2.5 px-[18px] pb-3 pt-4"
+          } ${cardTone} ${disabled && !running ? "opacity-70" : ""}`}
         >
           <ComposerContextArea
             skills={skills}
@@ -120,17 +132,18 @@ export default function ChatInput({
           />
 
           <Textarea
+            ref={textareaRef}
             variant="bare"
             value={value}
             maxLength={MAX_MESSAGE_CHARS}
-            rows={inline ? 1 : 2}
+            rows={1}
             onChange={(event) => composer.handleChange(event.target.value)}
             onKeyDown={composer.handleKeyDown}
             onPaste={composer.handlePaste}
             disabled={locked}
             placeholder={placeholder}
-            className={`px-gutter-md font-body text-light-on-surface placeholder:text-light-outline dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
-              inline ? "py-gutter-sm text-body-sm" : "py-gutter-md text-body-md"
+            className={`overflow-y-auto ${
+              inline ? "min-h-[24px] text-body-sm leading-6" : "min-h-[44px] text-[16px] leading-[1.65]"
             }`}
           />
 
@@ -140,8 +153,8 @@ export default function ChatInput({
               selectedSkillIds={selectedSkillIds}
               selectedKnowledgeIds={selectedKnowledge.map((page) => page.id)}
               query={composer.mention.query}
-              activeIndex={composer.mentionIndex}
               onPick={composer.pickRow}
+              onDismiss={composer.dismissMention}
             />
           )}
 
@@ -153,9 +166,6 @@ export default function ChatInput({
             sendTitle={sendTitle}
             valueLength={value.length}
             maxChars={MAX_MESSAGE_CHARS}
-            skills={skills}
-            selectedSkillIds={selectedSkillIds}
-            onToggleSkill={onToggleSkill}
             onAddFiles={onAddFiles}
             onOpenKnowledge={composer.openMention}
             onSend={() => {
@@ -173,7 +183,7 @@ export default function ChatInput({
           uploadingCount={uploadingCount}
           failedCount={failedCount}
           canAttach={canAttach}
-          mentionOpen={Boolean(composer.mention)}
+          quota={quota}
         />
       </div>
     </div>

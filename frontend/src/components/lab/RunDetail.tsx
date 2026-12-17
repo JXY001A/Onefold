@@ -60,7 +60,7 @@ export default function RunDetail({ detail }: Props) {
                 </span>
                 <Badge tone={step.error ? "warning" : "neutral"}>{step.error ? "降级" : `${step.elapsed_ms}ms`}</Badge>
               </div>
-              {step.error && <p className="mt-0.5 font-body text-body-sm text-light-error dark:text-dark-error">{step.error}</p>}
+              {step.error && <p className="mt-0.5 font-body text-body-sm text-light-error-strong dark:text-dark-error">{step.error}</p>}
             </div>
           ))
         )}

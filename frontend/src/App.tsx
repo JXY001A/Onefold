@@ -14,6 +14,7 @@ import Knowledge from "./pages/Knowledge";
 import KnowledgeReader from "./pages/KnowledgeReader";
 import KnowledgePreview from "./pages/KnowledgePreview";
 import KnowledgeImport from "./pages/KnowledgeImport";
+import Share from "./pages/Share";
 import Lab from "./pages/Lab";
 import Memory from "./pages/Memory";
 import Skills from "./pages/Skills";
@@ -56,6 +57,7 @@ export default function App() {
       {/* 品牌落地页：独立整页，不套应用外壳 */}
       <Route path="/" element={<Landing />} />
       <Route path="/knowledge/preview/:versionId" element={<KnowledgePreview />} />
+      <Route path="/share/:token" element={<Share />} />
       <Route element={<AppShell />}>
         <Route path="/chat" element={<Chat />} />
         <Route path="/lab" element={<Lab />} />

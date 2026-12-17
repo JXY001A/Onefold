@@ -59,7 +59,7 @@ export default function RunActivity({ activity, running }: Props) {
       aria-live="polite"
       className={`flex min-w-0 flex-1 items-center gap-gutter-sm ${
         failed
-          ? "text-light-error dark:text-dark-error"
+          ? "text-light-error-strong dark:text-dark-error"
           : finished
             ? "text-light-on-surface-variant dark:text-dark-on-surface-variant"
             : "text-light-on-surface dark:text-dark-on-surface"
@@ -73,7 +73,7 @@ export default function RunActivity({ activity, running }: Props) {
           size={18}
           className={`shrink-0 ${
             failed
-              ? "text-light-error dark:text-dark-error"
+              ? "text-light-error-strong dark:text-dark-error"
               : "text-light-primary dark:text-dark-primary"
           }`}
         />

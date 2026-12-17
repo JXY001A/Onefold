@@ -83,7 +83,7 @@ export default function SkillGitHubImportDialog({ canPublic, onClose, onImported
                 onChange={(value) => setVisibility(value as SkillVisibility)}
               />
             )}
-            {error && <p className="font-body text-body-sm text-light-error dark:text-dark-error">{error}</p>}
+            {error && <p className="font-body text-body-sm text-light-error-strong dark:text-dark-error">{error}</p>}
             <div className="flex justify-end gap-gutter-sm">
               <Button variant="ghost" size="sm" onClick={onClose}>
                 取消

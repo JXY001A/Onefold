@@ -16,20 +16,20 @@ export default function MemoryConfirmModal({ title, desc, confirmText, onCancel,
   return (
     <AlertDialog.Root open onOpenChange={(open) => !open && onCancel()}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-dark-background/80 data-[state=open]:animate-overlay-in" />
+        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/45 data-[state=open]:animate-overlay-in dark:bg-dark-background/80" />
         <AlertDialog.Content
           onEscapeKeyDown={(e) => {
             e.preventDefault();
             onCancel();
           }}
-          className="fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-32px)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 flex-col gap-gutter-md rounded-lg border border-dark-outline-variant bg-dark-surface p-gutter-lg focus:outline-none data-[state=open]:animate-modal-in">
+          className="fixed left-1/2 top-1/2 z-50 flex w-[calc(100%-32px)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 flex-col gap-gutter-md rounded-lg border border-light-outline-variant bg-light-surface p-gutter-lg focus:outline-none data-[state=open]:animate-modal-in dark:border-dark-outline-variant dark:bg-dark-surface">
           <div className="flex items-start gap-gutter-sm">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-dark-surface-container text-dark-error">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-light-surface-container text-light-error-strong dark:bg-dark-surface-container dark:text-dark-error">
               <Icon name="warning" size={20} />
             </span>
             <div className="flex flex-col gap-gutter-xs">
-              <AlertDialog.Title className="font-headline text-headline-md text-dark-on-surface">{title}</AlertDialog.Title>
-              <AlertDialog.Description className="font-body text-body-sm text-dark-on-surface-variant">{desc}</AlertDialog.Description>
+              <AlertDialog.Title className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">{title}</AlertDialog.Title>
+              <AlertDialog.Description className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{desc}</AlertDialog.Description>
             </div>
           </div>
           <div className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">

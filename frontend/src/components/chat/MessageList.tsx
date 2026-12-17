@@ -117,7 +117,7 @@ export default function MessageList({
             </p>
           )}
           {error && (
-            <p className="text-center font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>
+            <p className="text-center font-label text-label-sm text-light-error-strong dark:text-dark-error">{error}</p>
           )}
 
           {list.showJump && (

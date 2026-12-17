@@ -107,7 +107,7 @@ export default function KnowledgeNavPageRow({
     ? "bg-light-primary-container/70 text-light-on-primary-container dark:bg-dark-primary-container/70 dark:text-dark-on-primary-container"
     : active
       ? "bg-light-primary-container text-light-on-primary-container dark:bg-dark-primary-container dark:text-dark-on-primary-container"
-      : `text-light-on-surface-variant hover:bg-light-surface-container-high hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:hover:text-dark-on-surface ${
+      : `text-light-on-surface hover:bg-light-surface-container-high dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high ${
           actionCount > 0 ? "lg:group-focus-within:bg-light-surface-container-high dark:lg:group-focus-within:bg-dark-surface-container-high" : ""
         }`;
 
@@ -192,7 +192,7 @@ export default function KnowledgeNavPageRow({
                 event.stopPropagation();
                 onDeletePage?.(page);
               }}
-              className="!h-5 !w-5 !rounded-sm !p-0 text-current opacity-80 hover:bg-light-surface-container hover:text-light-error hover:opacity-100 dark:hover:bg-dark-surface-container dark:hover:text-dark-error"
+              className="!h-5 !w-5 !rounded-sm !p-0 text-current opacity-80 hover:bg-light-surface-container hover:text-light-error-strong hover:opacity-100 dark:hover:bg-dark-surface-container dark:hover:text-dark-error"
             >
               <Icon name="delete" size={14} />
             </Button>

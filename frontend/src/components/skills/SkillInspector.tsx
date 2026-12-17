@@ -80,7 +80,7 @@ export default function SkillInspector({ skill, onDelete }: Props) {
               {skill.unsupported_scripts > 0 && (
                 <div className="flex items-start justify-between gap-gutter-md px-gutter-md py-3">
                   <span className="shrink-0 font-label text-label-sm text-light-outline dark:text-dark-outline">兼容性</span>
-                  <span className="text-right font-body text-label-sm text-light-error dark:text-dark-error">
+                  <span className="text-right font-body text-label-sm text-light-error-strong dark:text-dark-error">
                     {skill.unsupported_scripts} 个脚本当前运行时不支持，仅作为只读资源保留。
                   </span>
                 </div>
@@ -100,7 +100,7 @@ export default function SkillInspector({ skill, onDelete }: Props) {
                   variant="secondary"
                   size="sm"
                   onClick={() => onDelete(skill)}
-                  className="!h-9 !rounded !px-gutter-md !font-label !text-label-md hover:!border-light-error/50 hover:!text-light-error dark:hover:!border-dark-error/50 dark:hover:!text-dark-error"
+                  className="!h-9 !rounded !px-gutter-md !font-label !text-label-md hover:!border-light-error/50 hover:!text-light-error-strong dark:hover:!border-dark-error/50 dark:hover:!text-dark-error"
                 >
                   <Icon name="delete" size={15} />
                   删除 Skill

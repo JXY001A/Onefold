@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { useToast } from "../../context/ToastContext";
 import { useTheme } from "../../context/ThemeContext";
 import {
@@ -32,7 +31,6 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
-  const [confirmPublish, setConfirmPublish] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const load = useCallback(async () => {
@@ -70,7 +68,6 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
 
   const doPublish = async () => {
     if (!payload) return;
-    setConfirmPublish(false);
     setBusy(true);
     try {
       const result = await publishKnowledgeVersion(payload.page.id, payload.version.id);
@@ -114,7 +111,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
   if (error || !payload) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-gutter-sm p-gutter-lg text-center">
-        <Icon name="error" size={28} className="text-light-warning dark:text-dark-warning" />
+        <Icon name="error" size={28} className="text-light-warning-strong dark:text-dark-warning" />
         <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{error ?? "版本不存在或无权访问"}</p>
         <Button variant="secondary" size="sm" onClick={() => void load()}>重试</Button>
       </div>
@@ -145,13 +142,13 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
           </p>
         )}
         {conflict && (
-          <div className="rounded-sm bg-light-error/10 px-2 py-1.5 font-body text-label-sm text-light-error dark:bg-dark-error/10 dark:text-dark-error">
+          <div className="rounded-sm bg-light-error/10 px-2 py-1.5 font-body text-label-sm text-light-error-strong dark:bg-dark-error/10 dark:text-dark-error">
             {conflict}
             <button type="button" onClick={() => void load()} className="ml-2 underline">重新加载</button>
           </div>
         )}
         {preflight.conflict && !conflict && (
-          <div className="rounded-sm bg-light-error/10 px-2 py-1.5 font-body text-label-sm text-light-error dark:bg-dark-error/10 dark:text-dark-error">
+          <div className="rounded-sm bg-light-error/10 px-2 py-1.5 font-body text-label-sm text-light-error-strong dark:bg-dark-error/10 dark:text-dark-error">
             页面已更新，当前预览基于旧版本，请重新生成后再确认。
           </div>
         )}
@@ -159,7 +156,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
           <ul className="flex flex-col gap-0.5">
             {warnings.slice(0, 3).map((check, index) => (
               <li key={`${check.text}-${index}`} className="flex items-start gap-1 font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <Icon name={check.level === "error" ? "error" : "info"} size={13} className={check.level === "error" ? "mt-0.5 shrink-0 text-light-error dark:text-dark-error" : "mt-0.5 shrink-0 text-light-warning dark:text-dark-warning"} />
+                <Icon name={check.level === "error" ? "error" : "info"} size={13} className={check.level === "error" ? "mt-0.5 shrink-0 text-light-error-strong dark:text-dark-error" : "mt-0.5 shrink-0 text-light-warning-strong dark:text-dark-warning"} />
                 <span>{check.text}</span>
               </li>
             ))}
@@ -211,7 +208,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
               <Button
                 variant="ghost"
                 size="sm"
-                className="!h-9 !rounded !px-3 !font-label !text-label-md text-light-error hover:!bg-light-error/10 dark:text-dark-error dark:hover:!bg-dark-error/10"
+                className="text-light-error-strong hover:!bg-light-error/10 dark:text-dark-error dark:hover:!bg-dark-error/10"
                 disabled={busy}
                 onClick={() => setConfirmDiscard(true)}
               >
@@ -220,43 +217,24 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
               <Button
                 variant="primary"
                 size="sm"
-                className="!h-9 !rounded !px-gutter-md !font-label !text-label-md !font-medium shadow-sm"
+                className="!font-medium shadow-sm"
                 disabled={busy || !preflight.can_publish || Boolean(conflict) || preflight.conflict}
-                onClick={() => setConfirmPublish(true)}
+                onClick={() => void doPublish()}
               >
                 <span className="flex items-center gap-1.5">
                   <Icon name="check" size={16} />
-                  确认发布
+                  {busy ? "发布中…" : "确认发布"}
                 </span>
               </Button>
             </div>
           </>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {version.status === "published" ? "当前线上版本" : version.status === "discarded" ? "已放弃的版本" : "历史版本"}
-            </span>
-            <Link
-              to={`/knowledge?page=${page.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center rounded-sm border border-light-outline-variant px-2 py-1 font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high"
-            >
-              打开阅读页
-            </Link>
-          </div>
+          <span className="min-w-0 flex-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {version.status === "published" ? "当前线上版本" : version.status === "discarded" ? "已放弃的版本" : "历史版本"}
+          </span>
         )}
       </div>
 
-      <ConfirmDialog
-        open={confirmPublish}
-        title="确认保存并发布"
-        desc={`发布后将更新「${page.title}」的线上阅读内容，并同步 v${version.version_no} 到 RAG 索引。`}
-        confirmText="确认发布"
-        danger={false}
-        onCancel={() => setConfirmPublish(false)}
-        onConfirm={() => void doPublish()}
-      />
       <ConfirmDialog
         open={confirmDiscard}
         title="放弃待确认版本"

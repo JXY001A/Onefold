@@ -186,6 +186,18 @@ class KnowledgePageVersion(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class KnowledgeShare(Base):
+    """知识页固定分享链接：仅指向正式发布的当前版本，一个页面复用同一个 token。"""
+
+    __tablename__ = "knowledge_shares"
+    __table_args__ = (Index("uq_knowledge_shares_page", "page_id", unique=True),)
+
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    page_id: Mapped[str] = mapped_column(String(36))
+    owner_key: Mapped[str] = mapped_column(String(80), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class KnowledgeBundle(Base):
     __tablename__ = "knowledge_bundles"
     __table_args__ = (Index("ix_knowledge_bundles_owner", "owner_key"),)

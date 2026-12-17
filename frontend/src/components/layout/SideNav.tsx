@@ -5,7 +5,6 @@ import { visibleNav } from "../../lib/nav";
 import { useWorkspace } from "../../store/workspace";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
-import Soon from "../ui/Soon";
 import BrandMark from "./BrandMark";
 import ConversationGroups from "./ConversationGroups";
 import NavUser from "./NavUser";
@@ -67,7 +66,7 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
           </Button>
         </div>
 
-        {/* 新建研究 + 快速检索 */}
+        {/* 新建研究 */}
         <div className="flex flex-col gap-1">
           <Button
             variant="ghost"
@@ -82,13 +81,6 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
             {!compact && <span className="font-mono text-mono-sm text-light-outline dark:text-dark-outline">⌘N</span>}
           </Button>
 
-          <Soon tip="快速检索随后开放" className="w-full">
-            <span className="flex w-full items-center gap-2 rounded px-2 py-1.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <Icon name="search" size={15} />
-              <span className="flex-1 text-left">快速检索</span>
-              <span className="font-mono text-mono-sm text-light-outline dark:text-dark-outline">⌘K</span>
-            </span>
-          </Soon>
         </div>
       </div>
 
@@ -101,14 +93,14 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
             className={({ isActive }) =>
               `flex items-center gap-2 rounded px-2 py-1.5 font-label text-label-md transition-colors duration-state-change ${
                 isActive
-                  ? "bg-light-surface-container-high text-light-on-surface dark:bg-dark-surface-container-high dark:text-dark-on-surface"
+                  ? "bg-light-primary-container text-light-on-primary-container dark:bg-dark-surface-container-high dark:text-dark-on-surface"
                   : "text-light-on-surface-variant hover:bg-light-surface-container-high dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high"
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <Icon name={n.icon} size={16} className={isActive ? "text-light-primary dark:text-dark-primary" : ""} />
+                <Icon name={n.icon} size={16} className={isActive ? "text-light-on-primary-container dark:text-dark-primary" : ""} />
                 {n.label}
               </>
             )}

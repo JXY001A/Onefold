@@ -12,8 +12,10 @@ from app.knowledge_status import CreatorType, PageFormat
 from app.services.knowledge import publish as publish_service
 from app.services.documents.knowledge_access import public_read_allowed
 from app.services.knowledge import preview, search as search_service, store
+from app.services.knowledge import share as share_service
 from app.services.knowledge.bundles import bundle_text, find_bundle_file, render_html_with_inlined_assets, save_bundle
 from app.services.knowledge.errors import KnowledgeError, KnowledgeNotFound
+from app.services.knowledge.export import build_download_response
 from ..core.deps import Principal, current_principal
 
 router = APIRouter()
@@ -189,6 +191,31 @@ def get_page(
     db: Session = Depends(get_db),
 ):
     return store.get_page_detail(db, principal.owner_key, page_id)
+
+
+@router.post("/pages/{page_id}/share")
+def create_page_share(
+    page_id: str,
+    principal: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    page = store.get_page(db, principal.owner_key, page_id)
+    token = share_service.create_share_link(db, page)
+    return {"token": token, "share_path": f"/share/{token}"}
+
+
+@router.get("/pages/{page_id}/download")
+def download_page(
+    page_id: str,
+    principal: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    page = store.get_page(db, principal.owner_key, page_id)
+    version_id = page.current_published_version_id or page.pending_version_id
+    if not version_id:
+        raise KnowledgeNotFound("页面还没有可下载的内容")
+    version = store.get_version(db, principal.owner_key, page_id, version_id)
+    return build_download_response(db, page, version)
 
 
 @router.patch("/pages/{page_id}")

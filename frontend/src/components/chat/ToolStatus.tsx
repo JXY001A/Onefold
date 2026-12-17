@@ -16,7 +16,7 @@ export default function ToolStatus({ tools, onClick }: { tools: ToolRun[]; onCli
   const tone = running
     ? "border-light-primary text-light-primary dark:border-dark-primary dark:text-dark-primary"
     : failed
-      ? "border-light-warning text-light-warning dark:border-dark-warning dark:text-dark-warning"
+      ? "border-light-warning text-light-warning-strong dark:border-dark-warning dark:text-dark-warning"
       : "border-light-outline-variant text-light-on-surface-variant dark:border-dark-outline-variant dark:text-dark-on-surface-variant";
 
   return (

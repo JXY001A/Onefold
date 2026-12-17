@@ -225,7 +225,7 @@ export default function Skills() {
 
             {loading && <ListSkeleton rows={5} />}
             {!loading && error && (
-              <p className="py-section text-center font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>
+              <p className="py-section text-center font-label text-label-sm text-light-error-strong dark:text-dark-error">{error}</p>
             )}
             {!loading && !error && (
               <SkillList

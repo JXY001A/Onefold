@@ -315,18 +315,19 @@ export default function Knowledge() {
   return (
     <div className="flex min-w-0 flex-col px-gutter-md py-gutter-md lg:h-full lg:min-h-0 lg:overflow-hidden">
       <div className="mx-auto flex w-full min-w-0 max-w-none flex-1 flex-col gap-gutter-sm lg:min-h-0">
+        <div className="flex shrink-0 flex-col gap-gutter-sm transition-opacity duration-200 ease-out motion-reduce:transition-none lg:opacity-60 lg:hover:opacity-100 lg:focus-within:opacity-100">
         <PageHeader
           title="知识库"
           desc={isPublic ? "管理员发布的公共知识页，所有人可只读检索与引用。" : undefined}
           actions={
-            <>
-              <div className="inline-flex items-center rounded-sm border border-light-outline-variant bg-light-surface-container-low p-0.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <div className="inline-flex h-8 items-center rounded-sm border border-light-outline-variant bg-light-surface-container-low p-0.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
                 <Button
                   variant={scope === "personal" ? "primary" : "ghost"}
                   size="xs"
                   aria-pressed={scope === "personal"}
                   onClick={() => changeScope("personal")}
-                  className="!h-6 !rounded-sm !px-2 !py-0 !text-label-xs"
+                  className="!h-6 !rounded-sm !px-2.5 !py-0 !text-label-md"
                 >
                   我的知识库
                 </Button>
@@ -335,32 +336,32 @@ export default function Knowledge() {
                   size="xs"
                   aria-pressed={scope === "public"}
                   onClick={() => changeScope("public")}
-                  className="!h-6 !rounded-sm !px-2 !py-0 !text-label-xs"
+                  className="!h-6 !rounded-sm !px-2.5 !py-0 !text-label-md"
                 >
                   公共知识库
                 </Button>
               </div>
               {!isPublic && (
                 <>
-                  <Button variant="secondary" size="sm" onClick={() => setManageOpen(true)} className="!h-7 !rounded-sm !px-2 !py-0 !text-label-sm">
+                  <Button variant="secondary" size="sm" onClick={() => setManageOpen(true)}>
                     <span className="flex items-center gap-1.5"><Icon name="account_tree" size={14} />管理分类</span>
                   </Button>
-                  <Link to="/knowledge/import" className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-light-outline-variant bg-light-surface px-2 font-label text-label-sm text-light-on-surface transition-colors hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high">
+                  <Link to="/knowledge/import" className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-light-outline-variant bg-light-surface px-3 font-label text-label-md text-light-on-surface transition-colors hover:bg-light-surface-container-high dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high">
                     <Icon name="upload_file" size={14} />
                     导入
                   </Link>
-                  <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)} className="!h-7 !rounded-sm !px-2 !py-0 !text-label-sm">
+                  <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
                     <span className="flex items-center gap-1.5"><Icon name="add" size={15} />新建页面</span>
                   </Button>
                 </>
               )}
-            </>
+            </div>
           }
         />
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {sidebarCollapsed && (
-            <Button variant="secondary" size="sm" onClick={() => setSidebarCollapsed(false)} title="展开分类目录" aria-label="展开分类目录" className="!h-7 shrink-0 !rounded-sm !px-2 !py-0 !text-label-sm">
+            <Button variant="secondary" size="sm" onClick={() => setSidebarCollapsed(false)} title="展开分类目录" aria-label="展开分类目录" className="shrink-0">
               <span className="flex items-center gap-1.5">
                 <Icon name="chevron_right" size={14} />
                 分类目录
@@ -374,7 +375,7 @@ export default function Knowledge() {
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="搜索知识页内容（RAG 检索）…"
               type="search"
-              className="!h-7 !rounded-sm !pl-7 !pr-7 !text-label-sm"
+              className="!h-8 !rounded-sm !pl-7 !pr-7 !text-label-sm"
               aria-label="搜索知识页"
             />
             {searchInput && (
@@ -396,7 +397,7 @@ export default function Knowledge() {
               value={status || "all"}
               options={STATUS_OPTIONS}
               onChange={(value) => setStatus(value === "all" ? "" : (value as KnowledgeStatus))}
-              className="!h-7 min-w-[96px] shrink-0 justify-between !rounded-sm !py-0 !pl-2 !pr-1.5 !text-label-sm"
+              className="!h-8 min-w-[96px] shrink-0 justify-between !rounded-sm !py-0 !pl-2 !pr-1.5 !text-label-sm"
             />
           )}
           {collections.length > 0 && (
@@ -406,23 +407,24 @@ export default function Knowledge() {
               value={collectionId || "all"}
               options={[{ value: "all", label: "全部专题集" }, ...collections.map((c) => ({ value: c.id, label: c.title }))]}
               onChange={(value) => setCollectionId(value === "all" ? "" : value)}
-              className="!h-7 min-w-[96px] shrink-0 justify-between !rounded-sm !py-0 !pl-2 !pr-1.5 !text-label-sm"
+              className="!h-8 min-w-[96px] shrink-0 justify-between !rounded-sm !py-0 !pl-2 !pr-1.5 !text-label-sm"
             />
           )}
           {tags.length > 0 && <TagFilter tags={tags} value={tag} onChange={setTag} />}
           {hasFilter && (
-            <Button variant="ghost" size="sm" onClick={clearFilters} className="!h-7 shrink-0 !rounded-sm !px-2 !py-0 !text-label-sm">
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="shrink-0">
               清除筛选
             </Button>
           )}
           {!isPublic && (
-            <Button variant={selectMode ? "primary" : "secondary"} size="sm" onClick={toggleSelectMode} aria-pressed={selectMode} className="!h-7 shrink-0 !rounded-sm !px-2 !py-0 !text-label-sm">
+            <Button variant={selectMode ? "primary" : "secondary"} size="sm" onClick={toggleSelectMode} aria-pressed={selectMode} className="shrink-0">
               <span className="flex items-center gap-1.5">
                 <Icon name={selectMode ? "close" : "checklist"} size={13} />
                 {selectMode ? "退出批量" : "批量删除"}
               </span>
             </Button>
           )}
+        </div>
         </div>
 
         {!isPublic && selectMode && (
@@ -455,7 +457,7 @@ export default function Knowledge() {
             className={`min-h-0 min-w-0 overflow-hidden transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
               sidebarCollapsed
                 ? "pointer-events-none max-lg:hidden lg:-translate-x-2 lg:opacity-0"
-                : "translate-x-0 opacity-100"
+                : "translate-x-0 opacity-100 lg:opacity-60 lg:hover:opacity-100 lg:focus-within:opacity-100"
             }`}
           >
             <Card className="flex h-[46vh] min-h-[300px] flex-col overflow-hidden lg:h-full lg:min-h-0">

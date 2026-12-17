@@ -40,15 +40,15 @@ export default function DocTable({ docs, scope, isAdmin, onDelete, onCollect, on
               {doc.status === "ready" && (
                 <div className="font-label text-label-sm text-light-outline dark:text-dark-outline">{doc.chunk_count} 块{doc.page_count ? ` · ${doc.page_count} 页` : ""}</div>
               )}
-              {doc.error && <div className="max-w-[220px] truncate font-label text-label-sm text-light-error dark:text-dark-error" title={doc.error}>{doc.error}</div>}
+              {doc.error && <div className="max-w-[220px] truncate font-label text-label-sm text-light-error-strong dark:text-dark-error" title={doc.error}>{doc.error}</div>}
             </Td>
             <Td className="font-mono text-mono-sm tabular-nums">{Math.round(doc.size / 1024)} KB</Td>
             <Td className="text-right">
               <div className="flex justify-end gap-gutter-sm">
-                {doc.status === "failed" && (scope === "personal" || isAdmin) && <Button variant="text" size="xs" className="text-light-warning underline underline-offset-2 dark:text-dark-warning" onClick={() => onRetry(doc)}>重试</Button>}
+                {doc.status === "failed" && (scope === "personal" || isAdmin) && <Button variant="text" size="xs" className="text-light-warning-strong underline underline-offset-2 dark:text-dark-warning" onClick={() => onRetry(doc)}>重试</Button>}
                 {scope === "personal" && isAdmin && doc.status === "ready" && <Button variant="text" size="xs" className="text-light-primary underline underline-offset-2 dark:text-dark-primary" onClick={() => onPublish(doc.id)}>发布到公共</Button>}
                 {scope === "personal" && doc.kind === "temp" && <Button variant="text" size="xs" className="text-light-on-surface-variant underline underline-offset-2 dark:text-dark-on-surface-variant" onClick={() => onCollect(doc.id)}>收藏</Button>}
-                {(scope === "personal" || isAdmin) && <Button variant="text" size="xs" className="text-light-error underline underline-offset-2 dark:text-dark-error" onClick={() => onDelete(doc)}>删除</Button>}
+                {(scope === "personal" || isAdmin) && <Button variant="text" size="xs" className="text-light-error-strong underline underline-offset-2 dark:text-dark-error" onClick={() => onDelete(doc)}>删除</Button>}
               </div>
             </Td>
           </tr>

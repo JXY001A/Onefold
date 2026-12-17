@@ -40,7 +40,7 @@ export default function ResetForm({ onDone }: Props) {
       <Field label="新密码（至少 8 位）">
         <TextInput value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="至少 8 位" autoComplete="new-password" />
       </Field>
-      {error && <p className="font-body text-body-sm text-light-error dark:text-dark-error">{error}</p>}
+      {error && <p className="font-body text-body-sm text-light-error-strong dark:text-dark-error">{error}</p>}
       <Button type="submit" disabled={busy || code.length !== 6 || password.length < 8} className="w-full">
         {busy ? "提交中…" : "重置密码"}
       </Button>

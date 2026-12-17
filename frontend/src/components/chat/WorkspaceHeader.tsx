@@ -47,7 +47,7 @@ export default function WorkspaceHeader() {
         : "px-gutter-lg py-gutter-sm";
 
   return (
-    <header className={`flex items-center justify-between gap-gutter-md border-b border-light-outline-variant bg-light-background dark:border-dark-outline-variant dark:bg-dark-background ${frame}`}>
+    <header className={`flex items-center justify-between gap-gutter-md border-b border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-background ${frame}`}>
       <div className="flex min-w-0 flex-1 items-center gap-gutter-sm">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-gutter-sm gap-y-0.5">
           <h1

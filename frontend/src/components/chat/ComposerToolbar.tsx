@@ -1,6 +1,6 @@
 import type { Skill } from "../../lib/skills";
+import { COMPOSER_TOOL_BTN, COMPOSER_TOOL_TONE } from "../../lib/composerStyles";
 import AttachFileButton from "./AttachFileButton";
-import SkillPickerMenu from "../skills/SkillPickerMenu";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 
@@ -12,19 +12,20 @@ type Props = {
   sendTitle?: string;
   valueLength: number;
   maxChars: number;
-  skills: Skill[];
-  selectedSkillIds: string[];
-  onToggleSkill: (skill: Skill) => void;
   onAddFiles: (files: File[]) => void;
   onOpenKnowledge: () => void;
   onSend: () => void;
   onStop: () => void;
 };
 
-const GHOST_ACTION =
-  "inline-flex items-center gap-1 py-1 font-label text-label-sm text-light-outline dark:text-dark-outline";
+const SEND_BTN =
+  "!h-9 !w-9 shrink-0 !rounded-md !p-0 disabled:!opacity-100 disabled:hover:!bg-light-composer-send-disabled-bg dark:disabled:hover:!bg-dark-composer-send-disabled-bg";
+const SEND_READY =
+  "!bg-light-primary !text-white hover:!bg-light-primary-hover active:!bg-light-primary-active dark:!bg-dark-primary dark:!text-dark-on-primary dark:hover:!bg-dark-primary dark:active:!bg-dark-primary";
+const SEND_DISABLED =
+  "!bg-light-composer-send-disabled-bg !text-light-composer-send-disabled-fg dark:!bg-dark-composer-send-disabled-bg dark:!text-dark-composer-send-disabled-fg";
 
-/** 输入卡底部工具栏：附件 / Skill / 知识库，以及字数、发送与停止按钮。 */
+/** 输入卡底部工具栏：附件 + 引用（Skill / 知识库），右侧字数与紧凑发送/停止按钮。 */
 export default function ComposerToolbar({
   locked,
   running,
@@ -33,44 +34,36 @@ export default function ComposerToolbar({
   sendTitle,
   valueLength,
   maxChars,
-  skills,
-  selectedSkillIds,
-  onToggleSkill,
   onAddFiles,
   onOpenKnowledge,
   onSend,
   onStop,
 }: Props) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-gutter-sm border-t border-light-outline-variant px-gutter-md py-gutter-sm dark:border-dark-outline-variant">
-      <div className="flex min-w-0 flex-wrap items-center gap-gutter-xs">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-0.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         <AttachFileButton onFiles={onAddFiles} disabled={locked} canAttach={canAttach} />
-        <SkillPickerMenu
-          skills={skills}
-          selectedIds={selectedSkillIds}
-          onToggle={onToggleSkill}
-          disabled={locked}
-        />
         <Button
           variant="ghost"
           size="sm"
           onClick={onOpenKnowledge}
           disabled={locked}
-          className={`!h-auto !px-1 !py-1 ${GHOST_ACTION}`}
-          title="@ 引用个人知识页"
+          aria-label="引用 Skill 或知识库内容"
+          className={`${COMPOSER_TOOL_BTN} ${COMPOSER_TOOL_TONE}`}
+          title="引用 Skill 或知识库内容"
         >
-          <Icon name="alternate_email" size={15} />
-          知识页
+          <Icon name="alternate_email" size={17} />
+          引用
         </Button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-gutter-sm">
+      <div className="flex shrink-0 items-center gap-2.5">
         {valueLength > 0 && (
           <span
             className={`font-mono text-mono-sm tabular-nums ${
               valueLength >= maxChars
-                ? "text-light-warning dark:text-dark-warning"
-                : "text-light-outline dark:text-dark-outline"
+                ? "text-light-warning-strong dark:text-dark-warning"
+                : "text-light-composer-placeholder dark:text-dark-composer-placeholder"
             }`}
           >
             {valueLength}/{maxChars}
@@ -78,27 +71,26 @@ export default function ComposerToolbar({
         )}
         {running ? (
           <Button
-            variant="secondary"
-            size="sm"
-            aria-label="停止生成"
+            variant="ghost"
+            size="icon"
+            aria-label="停止 Agent 执行"
             title="停止生成"
-            className="w-24 shrink-0 justify-center gap-1 border-light-error/45 bg-light-error/10 text-light-error hover:bg-light-error/15 dark:border-dark-error/45 dark:bg-dark-error/10 dark:text-dark-error dark:hover:bg-dark-error/15"
+            className={`${SEND_BTN} ${SEND_READY}`}
             onClick={onStop}
           >
-            <Icon name="stop" size={14} filled />
-            停止
+            <Icon name="stop" size={15} filled />
           </Button>
         ) : (
           <Button
-            variant="primary"
-            size="sm"
-            className="w-24 shrink-0 justify-center gap-1"
+            variant="ghost"
+            size="icon"
+            aria-label="发送消息"
+            title={sendTitle}
+            className={`${SEND_BTN} ${canSend ? SEND_READY : `${SEND_DISABLED} cursor-not-allowed`}`}
             onClick={onSend}
             disabled={!canSend}
-            title={sendTitle}
           >
-            <Icon name="arrow_upward" size={15} />
-            发送
+            <Icon name="arrow_upward" size={18} />
           </Button>
         )}
       </div>

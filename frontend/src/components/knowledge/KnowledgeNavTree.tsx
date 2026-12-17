@@ -48,11 +48,7 @@ function FolderRow({
       aria-expanded={hasItems ? expanded : undefined}
       className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left transition-colors duration-state-change ${
         hasItems ? "hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high" : ""
-      } ${
-        rootGroup
-          ? "text-light-on-surface dark:text-dark-on-surface"
-          : "text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface"
-      }`}
+      } text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface`}
     >
       <span className="flex min-w-0 items-center gap-1">
         <span
@@ -71,7 +67,7 @@ function FolderRow({
               : "text-light-outline dark:text-dark-outline"
           }`}
         />
-        <span className="min-w-0 truncate font-label text-label-md">{label}</span>
+        <span className="min-w-0 truncate font-label text-label-md font-normal">{label}</span>
       </span>
       <span className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
         {count}

@@ -2,21 +2,24 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import MarkdownContent from "../components/common/MarkdownContent";
 import ConfirmDialog from "../components/knowledge/ConfirmDialog";
-import KnowledgeDialog from "../components/knowledge/KnowledgeDialog";
 import MetaEditDialog from "../components/knowledge/MetaEditDialog";
 import VersionHistoryDialog from "../components/knowledge/VersionHistoryDialog";
 import { FormatBadge, StatusBadge } from "../components/knowledge/KnowledgeBits";
+import MarkdownEditor from "../components/knowledge/MarkdownEditor";
 import { KnowledgeDetailSkeleton } from "../components/knowledge/KnowledgeSkeleton";
 import Button from "../components/ui/button";
 import Icon from "../components/ui/Icon";
 import { Card, EmptyText } from "../components/ui/kit";
-import { Field, Textarea } from "../components/ui/form";
+import { TextInput } from "../components/ui/form";
 import { useToast } from "../context/ToastContext";
 import { useTheme } from "../context/ThemeContext";
+import { copyText } from "../lib/clipboard";
 import {
   archiveKnowledgePage,
+  createKnowledgeShare,
   createKnowledgeVersion,
   fetchKnowledgePage,
+  knowledgeDownloadUrl,
   pageAssetUrl,
   restoreKnowledgePage,
   type KnowledgePageDetail,
@@ -93,6 +96,18 @@ export default function KnowledgeReader() {
     setEditOpen(true);
   };
 
+  const cancelEditMarkdown = () => {
+    if (saving) return;
+    setEditOpen(false);
+    setEditSummary("");
+  };
+
+  const askAgentToEdit = () => {
+    navigate("/chat", {
+      state: { knowledgeEditTarget: { pageId: page.id, title: page.title } },
+    });
+  };
+
   const submitMarkdown = async () => {
     if (!editContent.trim()) {
       toast.push("error", "Markdown 正文不能为空");
@@ -100,15 +115,15 @@ export default function KnowledgeReader() {
     }
     setSaving(true);
     try {
-      const result = await createKnowledgeVersion(page.id, {
+      await createKnowledgeVersion(page.id, {
         content_type: "markdown",
         markdown_content: editContent,
         change_summary: editSummary.trim() || "手动编辑 Markdown",
         created_by_type: "user",
       });
-      toast.push("success", "已生成待确认版本，请预览后确认发布");
+      toast.push("success", "已保存为待确认版本，预览确认后生效");
       setEditOpen(false);
-      navigate(`/knowledge/preview/${result.version.id}${fromChat ? "?from=chat" : ""}`);
+      await load();
     } catch (exc) {
       toast.push("error", (exc as Error).message);
     } finally {
@@ -137,6 +152,30 @@ export default function KnowledgeReader() {
     }
   };
 
+  const canShare = page.status === "published" && Boolean(page.content);
+  const copyShareLink = async () => {
+    if (!canShare) {
+      toast.push("error", "仅正式发布后的内容可以分享");
+      return;
+    }
+    try {
+      const result = await createKnowledgeShare(page.id);
+      await copyText(`${window.location.origin}${result.share_path}`);
+      toast.push("success", "分享链接已复制");
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    }
+  };
+
+  const downloadDocument = () => {
+    const anchor = document.createElement("a");
+    anchor.href = knowledgeDownloadUrl(page.id);
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  };
+
   return (
     <div className="flex min-w-0 flex-col lg:h-full lg:overflow-y-auto">
       <div className="px-gutter-xl py-gutter-lg">
@@ -147,15 +186,35 @@ export default function KnowledgeReader() {
               {fromChat ? "返回会话" : "返回知识库"}
             </Link>
             <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!canShare}
+                title={canShare ? "复制分享链接" : "仅正式发布后的内容可以分享"}
+                onClick={() => void copyShareLink()}
+              >
+                <Icon name="share" size={14} />
+                分享
+              </Button>
+              <Button variant="secondary" size="sm" onClick={downloadDocument}>
+                <Icon name="download" size={14} />
+                下载
+              </Button>
               <Button variant="secondary" size="sm" onClick={() => setVersionsOpen(true)}>版本历史</Button>
               <Button variant="secondary" size="sm" onClick={() => setMetaOpen(true)} disabled={isArchived}>编辑信息</Button>
-              {page.format === "markdown" && !isArchived && (
+              {!isArchived && (
+                <Button variant="secondary" size="sm" onClick={askAgentToEdit}>
+                  <Icon name="auto_fix_high" size={14} />
+                  让 Agent 修改
+                </Button>
+              )}
+              {page.format === "markdown" && !isArchived && !editOpen && (
                 <Button variant="secondary" size="sm" onClick={openEditMarkdown}>编辑 Markdown</Button>
               )}
               {isArchived ? (
                 <Button variant="secondary" size="sm" onClick={() => void doRestore()}>恢复</Button>
               ) : (
-                <Button variant="ghost" size="sm" className="text-light-error dark:text-dark-error" onClick={() => setConfirmArchive(true)}>归档</Button>
+                <Button variant="ghost" size="sm" className="text-light-error-strong dark:text-dark-error" onClick={() => setConfirmArchive(true)}>归档</Button>
               )}
             </div>
           </div>
@@ -201,14 +260,50 @@ export default function KnowledgeReader() {
                   {pending.change_summary || "等待预览确认；确认前线上内容与 RAG 索引不会改变。"}
                 </p>
               </div>
-              <Link to={`/knowledge/preview/${pending.id}${fromChat ? "?from=chat" : ""}`} className="inline-flex items-center gap-1 rounded-sm bg-light-primary px-3 py-1.5 font-label text-label-sm text-light-on-primary hover:opacity-90 dark:bg-dark-primary dark:text-dark-on-primary">
+              <Link to={`/knowledge/preview/${pending.id}${fromChat ? "?from=chat" : ""}`} className="inline-flex h-8 items-center gap-1 rounded-sm bg-light-primary px-3 font-label text-label-md font-medium text-light-on-primary hover:opacity-90 dark:bg-dark-primary dark:text-dark-on-primary">
                 <Icon name="visibility" size={14} />
                 预览并确认
               </Link>
             </Card>
           )}
 
-          {page.format === "html" ? (
+          {editOpen && page.format === "markdown" && !isArchived ? (
+            <div className="flex flex-col overflow-hidden rounded-md border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface">
+              <div className="flex items-center justify-between gap-2 border-b border-light-outline-variant px-3 py-2 dark:border-dark-outline-variant">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <Icon name="edit_note" size={16} className="shrink-0 text-light-primary dark:text-dark-primary" />
+                  <span className="shrink-0 font-label text-label-md font-medium text-light-on-surface dark:text-dark-on-surface">编辑 Markdown</span>
+                  <span className="min-w-0 truncate font-label text-label-sm text-light-outline dark:text-dark-outline">{page.title}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button variant="ghost" size="sm" onClick={cancelEditMarkdown} disabled={saving}>取消</Button>
+                  <Button variant="primary" size="sm" onClick={() => void submitMarkdown()} disabled={saving}>
+                    {saving ? "保存中…" : "保存草稿"}
+                  </Button>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 border-b border-light-outline-variant bg-light-surface-container-low/60 px-3 py-1.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low/60">
+                <label className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="shrink-0 font-label text-label-xs text-light-outline dark:text-dark-outline">变更说明</span>
+                  <TextInput
+                    value={editSummary}
+                    onChange={(event) => setEditSummary(event.target.value)}
+                    placeholder="选填，例如：修正公式说明，补充示例"
+                    maxLength={200}
+                    aria-label="变更说明"
+                    className="!h-8 min-w-0 flex-1 !rounded-sm !px-2.5 !text-label-sm"
+                  />
+                </label>
+              </div>
+              <div className="h-[60vh] min-h-[420px]">
+                <MarkdownEditor value={editContent} onChange={setEditContent} ariaLabel="Markdown 正文" placeholder="开始编写 Markdown…" />
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-light-outline-variant px-3 py-1.5 font-label text-label-xs text-light-outline dark:border-dark-outline-variant dark:text-dark-outline">
+                <span>保存后生成待确认草稿；预览确认后生效。</span>
+                <span className="shrink-0 tabular-nums">{editContent.length} 字符</span>
+              </div>
+            </div>
+          ) : page.format === "html" ? (
             <div className="flex flex-col gap-gutter-sm">
               <Card className="flex flex-wrap items-center justify-between gap-gutter-sm p-gutter-sm">
                 <p className="min-w-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -254,24 +349,6 @@ export default function KnowledgeReader() {
         onOpenChange={setVersionsOpen}
         onChanged={() => void load()}
       />
-      <KnowledgeDialog
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        title="编辑 Markdown"
-        desc="保存后生成待确认版本；预览确认前线上内容不变。"
-        wide
-        footer={
-          <>
-            <Button variant="ghost" size="sm" onClick={() => setEditOpen(false)} disabled={saving}>取消</Button>
-            <Button variant="primary" size="sm" onClick={() => void submitMarkdown()} disabled={saving}>{saving ? "保存中…" : "保存并预览"}</Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-gutter-md">
-          <Field label="变更说明"><Textarea value={editSummary} onChange={(e) => setEditSummary(e.target.value)} rows={2} placeholder="例如：修正公式说明，补充示例" /></Field>
-          <Field label="Markdown 正文"><Textarea value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={16} className="font-mono text-mono-sm" /></Field>
-        </div>
-      </KnowledgeDialog>
       <ConfirmDialog
         open={confirmArchive}
         title="归档知识页"

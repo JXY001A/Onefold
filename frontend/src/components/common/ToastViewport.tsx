@@ -12,7 +12,7 @@ const STYLE: Record<ToastKind, string> = {
   success:
     "border-light-primary bg-light-primary-container text-light-on-primary-container dark:border-dark-primary dark:bg-dark-primary-container dark:text-dark-on-primary-container",
   error:
-    "border-light-error bg-light-surface text-light-error dark:border-dark-error dark:bg-dark-surface dark:text-dark-error",
+    "border-light-error bg-light-surface text-light-error-strong dark:border-dark-error dark:bg-dark-surface dark:text-dark-error",
 };
 
 /** Radix Toast：aria-live 播报、悬停暂停由无头层管理；自动消失仍由 ToastContext 的定时器驱动。 */

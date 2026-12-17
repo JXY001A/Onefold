@@ -25,15 +25,15 @@ export function IndexStatusBadge({
   const title =
     status === "ready" ? "已建立索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
   if (variant === "layers") {
-    // 目录树与详情标题统一使用绿色 layers 图标（Onefold 暗色 success 为青色，这里固定用 light-success 保持绿色）
+    // 目录树与详情标题统一使用绿色 layers 图标（Crystal Light 的 success 绿色；暗色主题下同样保留绿色语义）
     const layerTitle =
       status === "ready" ? "已建立向量索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
     const layerTone =
       status === "ready"
         ? "text-light-success"
         : status === "pending"
-          ? "text-light-warning dark:text-dark-warning"
-          : "text-light-error dark:text-dark-error";
+          ? "text-light-warning-strong dark:text-dark-warning"
+          : "text-light-error-strong dark:text-dark-error";
     return (
       <span
         title={layerTitle}
@@ -52,8 +52,8 @@ export function IndexStatusBadge({
     status === "ready"
       ? "text-light-primary dark:text-dark-primary"
       : status === "pending"
-        ? "text-light-warning dark:text-dark-warning"
-        : "text-light-error dark:text-dark-error";
+        ? "text-light-warning-strong dark:text-dark-warning"
+        : "text-light-error-strong dark:text-dark-error";
   return (
     <span
       title={title}
@@ -110,7 +110,7 @@ export function KnowledgeCard({
         {page.has_pending && (
           <>
             <span>·</span>
-            <span className="text-light-warning dark:text-dark-warning">有待确认草稿</span>
+            <span className="text-light-warning-strong dark:text-dark-warning">有待确认草稿</span>
           </>
         )}
       </div>

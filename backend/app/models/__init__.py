@@ -28,6 +28,7 @@ from .knowledge import (
     KnowledgePageSource,
     KnowledgePageTag,
     KnowledgePageVersion,
+    KnowledgeShare,
     KnowledgeTag,
 )
 from .memory import MemoryEvent, MemoryItem, MemoryJob, MemorySetting, MemoryUpdate
@@ -60,6 +61,7 @@ __all__ = [
     "KnowledgePageSource",
     "KnowledgePageTag",
     "KnowledgePageVersion",
+    "KnowledgeShare",
     "KnowledgeTag",
     "GuestSession",
     "IpGeoCache",

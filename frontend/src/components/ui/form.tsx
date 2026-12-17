@@ -1,9 +1,9 @@
 import clsx from "clsx";
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import type { InputHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from "react";
 
 /** 表单输入统一样式：40px 高、聚焦主色描边，暗亮通用。 */
 export const fieldClass =
-  "h-10 w-full rounded border border-light-outline-variant bg-light-surface px-gutter-md py-2 font-body text-body-sm text-light-on-surface outline-none transition-colors duration-state-change placeholder:text-light-outline focus:border-light-primary disabled:opacity-60 dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary";
+  "h-10 w-full rounded border border-light-outline-variant bg-light-surface px-gutter-md py-2 font-body text-body-sm text-light-on-surface outline-none transition-colors duration-state-change placeholder:text-light-placeholder focus:border-light-primary disabled:opacity-60 dark:border-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary";
 
 /** 多行输入统一样式：与 TextInput 同一套描边/聚焦规则，固定最小高度。 */
 export const textareaClass = clsx(
@@ -28,19 +28,21 @@ export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputE
 export function Textarea({
   className,
   variant = "default",
+  ref,
   ...rest
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { variant?: "default" | "bare" }) {
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { variant?: "default" | "bare"; ref?: Ref<HTMLTextAreaElement> }) {
   if (variant === "bare") {
-    // 裸输入：无边框/底/内边距，聚焦态由外层卡片（focus-within）表达
+    // 裸输入：无边框/底/内边距，聚焦态由输入底座（focus-within）表达
     return (
       <textarea
+        ref={ref}
         {...rest}
         className={clsx(
-          "w-full resize-none border-0 bg-transparent p-0 text-light-on-surface outline-none placeholder:text-light-outline focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-60 dark:text-dark-on-surface dark:placeholder:text-dark-outline",
+          "w-full resize-none border-0 bg-transparent p-0 text-light-composer-text outline-none placeholder:text-light-composer-placeholder focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-60 dark:text-dark-composer-text dark:placeholder:text-dark-composer-placeholder",
           className,
         )}
       />
     );
   }
-  return <textarea {...rest} className={clsx(textareaClass, className)} />;
+  return <textarea ref={ref} {...rest} className={clsx(textareaClass, className)} />;
 }
