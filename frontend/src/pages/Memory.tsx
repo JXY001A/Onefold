@@ -98,14 +98,14 @@ export default function Memory() {
   const confirmBody = buildConfirm(confirm, removeItem, clearAllItems, () => setConfirm(null));
 
   return (
-    <div className="dark flex-1 overflow-y-auto bg-dark-background">
-      <main className="mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-gutter-md px-gutter-lg py-gutter-lg text-dark-on-background">
+    <div className="flex-1 overflow-y-auto bg-light-background dark:bg-dark-background">
+      <main className="mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-gutter-md px-gutter-lg py-gutter-lg text-light-on-background dark:text-dark-on-background">
         <MemoryHeader enabled={enabled} onToggleGlobal={toggle} onClearAll={() => setConfirm({ type: "clearAll" })} />
 
         {!loading && !enabled && (
-          <div className="flex items-center justify-between gap-gutter-md rounded border border-dark-outline-variant bg-dark-surface-container-low px-gutter-md py-gutter-sm text-dark-on-surface-variant">
+          <div className="flex items-center justify-between gap-gutter-md rounded border border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm text-light-on-surface-variant dark:border-dark-outline-variant dark:bg-dark-surface-container-low dark:text-dark-on-surface-variant">
             <div className="flex items-center gap-gutter-sm">
-              <Icon name="pause_circle" size={18} className="text-dark-outline" />
+              <Icon name="pause_circle" size={18} className="text-light-outline dark:text-dark-outline" />
               <p className="font-body text-body-sm">
                 全局记忆已关闭。所有记忆暂时不参与后续 AI 对话，重新开启后恢复。
               </p>
@@ -133,16 +133,16 @@ export default function Memory() {
             <div className="flex min-w-0 flex-col gap-gutter-md">
               <MemoryToolbar filters={filters} onChange={(patch) => setFilters((f) => ({ ...f, ...patch }))} />
               <div className="flex items-center justify-between px-1">
-                <span className="font-label text-label-sm tabular-nums text-dark-on-surface-variant">
+                <span className="font-label text-label-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   共 {filtered.length} 条记忆
                 </span>
-                <span className="font-mono text-mono-sm text-dark-outline">点击记忆查看详情 · 内容可编辑</span>
+                <span className="font-mono text-mono-sm text-light-outline dark:text-dark-outline">点击记忆查看详情 · 内容可编辑</span>
               </div>
               <div className="memory-scroll flex flex-col gap-gutter-sm pr-1 lg:max-h-[640px] lg:overflow-y-auto">
                 {filtered.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center gap-gutter-sm rounded border border-dark-outline-variant bg-dark-surface px-gutter-xl py-section text-center">
-                    <Icon name="inbox" size={28} className="text-dark-outline" />
-                    <p className="font-body text-body-sm text-dark-on-surface-variant">当前筛选条件下暂无记忆</p>
+                  <div className="flex flex-col items-center justify-center gap-gutter-sm rounded border border-light-outline-variant bg-light-surface px-gutter-xl py-section text-center dark:border-dark-outline-variant dark:bg-dark-surface">
+                    <Icon name="inbox" size={28} className="text-light-outline dark:text-dark-outline" />
+                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">当前筛选条件下暂无记忆</p>
                   </div>
                 ) : (
                   filtered.map((item) => (
@@ -169,12 +169,12 @@ export default function Memory() {
             ) : (
               <aside
                 aria-label="记忆详情"
-                className="flex min-h-[360px] flex-col items-center justify-center gap-gutter-sm rounded border border-dark-outline-variant bg-dark-surface p-gutter-xl text-center lg:sticky lg:top-gutter-lg"
+                className="flex min-h-[360px] flex-col items-center justify-center gap-gutter-sm rounded border border-light-outline-variant bg-light-surface p-gutter-xl text-center dark:border-dark-outline-variant dark:bg-dark-surface lg:sticky lg:top-gutter-lg"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-dark-surface-container text-dark-outline">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-light-surface-container text-light-outline dark:bg-dark-surface-container dark:text-dark-outline">
                   <Icon name="psychology" size={22} />
                 </span>
-                <p className="font-body text-body-sm text-dark-on-surface-variant">选择一条记忆，查看详细信息</p>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">选择一条记忆，查看详细信息</p>
               </aside>
             )}
           </section>

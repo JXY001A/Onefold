@@ -137,7 +137,7 @@ export default function CategoryManageDialog({ open, categories, onOpenChange, o
                             <span className="font-mono text-mono-sm text-light-outline dark:text-dark-outline">{cat.page_count} 页</span>
                             <Button variant="ghost" size="xs" onClick={() => { setEditingId(cat.id); setEditingName(cat.name); }}>重命名</Button>
                             <Button variant="ghost" size="xs" onClick={() => { setMergeSource(cat); setMergeTargetId(""); }}>合并</Button>
-                            <Button variant="ghost" size="xs" className="text-light-error dark:text-dark-error" onClick={() => setDeleteTarget(cat)}>删除</Button>
+                            <Button variant="ghost" size="xs" className="text-light-error-strong dark:text-dark-error" onClick={() => setDeleteTarget(cat)}>删除</Button>
                           </>
                         )}
                       </div>

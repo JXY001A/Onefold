@@ -99,7 +99,7 @@ export default function MermaidDiagram({ code, defer = false, preset = DEFAULT_M
         <div
           role="alert"
           title={state.message}
-          className="border-b border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-sm text-light-error dark:border-dark-outline-variant dark:text-dark-error"
+          className="border-b border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-sm text-light-error-strong dark:border-dark-outline-variant dark:text-dark-error"
         >
           图表渲染失败，已显示源码：{state.message}
         </div>

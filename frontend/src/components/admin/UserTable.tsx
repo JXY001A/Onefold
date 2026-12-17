@@ -36,7 +36,7 @@ function UserActions({ user, canManage, busy, onRole, onStatus }: { user: AdminU
         onClick={() => onStatus(user.id, user.status === "active" ? "disabled" : "active")}
         className={
           user.status === "active"
-            ? "whitespace-nowrap !px-0 font-label text-label-sm text-light-error underline underline-offset-2 dark:text-dark-error"
+            ? "whitespace-nowrap !px-0 font-label text-label-sm text-light-error-strong underline underline-offset-2 dark:text-dark-error"
             : "whitespace-nowrap !px-0 font-label text-label-sm text-light-primary underline underline-offset-2 dark:text-dark-primary"
         }
       >
@@ -83,7 +83,7 @@ export default function UserTable({ users, canManage, busy, onRole, onStatus }: 
                 <Td className="whitespace-nowrap">{u.username}</Td>
                 <Td className="max-w-[220px] truncate text-light-on-surface-variant dark:text-dark-on-surface-variant" title={u.email ?? undefined}>{u.email ?? "—"}</Td>
                 <Td className="whitespace-nowrap"><Badge>{ROLE_LABEL[u.role] ?? u.role}</Badge></Td>
-                <Td className={`whitespace-nowrap ${u.status === "active" ? "" : "text-light-error dark:text-dark-error"}`}>{u.status === "active" ? "正常" : "已停用"}</Td>
+                <Td className={`whitespace-nowrap ${u.status === "active" ? "" : "text-light-error-strong dark:text-dark-error"}`}>{u.status === "active" ? "正常" : "已停用"}</Td>
                 <Td><IpCell ip={u.created_ip} location={u.created_location} /></Td>
                 <Td className="whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant">{formatDate(u.created_at)}</Td>
                 <Td className="whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant">{formatDateTime(u.last_active_at)}</Td>
@@ -110,7 +110,7 @@ export default function UserTable({ users, canManage, busy, onRole, onStatus }: 
             <div className="flex flex-wrap items-center gap-gutter-sm font-label text-label-sm text-light-outline dark:text-dark-outline">
               <span>{u.email ?? "—"}</span>
               <span>·</span>
-              <span className={u.status === "active" ? "" : "text-light-error dark:text-dark-error"}>{u.status === "active" ? "正常" : "已停用"}</span>
+              <span className={u.status === "active" ? "" : "text-light-error-strong dark:text-dark-error"}>{u.status === "active" ? "正常" : "已停用"}</span>
               <span>·</span>
               <span>注册 {formatDate(u.created_at)}</span>
             </div>

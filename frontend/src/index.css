@@ -2,22 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 主题变量：供 Markdown / 滚动条等非 Tailwind 场景取色；当前固定暗色，亮色主题暂停 */
+/* 主题变量：供 Markdown / 滚动条等非 Tailwind 场景取色；当前固定亮色 Crystal Light */
 :root {
-  --of-bg: #f7f8f6;
-  --of-fg: #202522;
+  --of-bg: #f7f9fc;
+  --of-fg: #293244;
   --of-surface: #ffffff;
-  --of-container: #f0f2ee;
-  --of-container-high: #e9ede7;
-  --of-outline: #e5e9e3;
-  --of-variant: #5c655e;
-  --of-primary: #668fff;
-  --of-primary-container: #e7edff;
-  --of-on-primary-container: #1a3a8f;
-  --of-warning-container: #f5efe2;
-  --of-scrollbar: #cdd4cb;
-  --of-scrollbar-hover: #b3bcb1;
-  --of-shimmer: rgba(255, 255, 255, 0.75);
+  --of-container: #f5f7fb;
+  --of-container-low: #f6f8fc;
+  --of-container-high: #edf1f7;
+  --of-outline: #e3e8f0;
+  --of-variant: #606d83;
+  --of-primary: #4f5bd5;
+  --of-primary-container: #ecf0ff;
+  --of-on-primary-container: #3949b5;
+  --of-warning-container: #fdf7ee;
+  --of-scrollbar: #cbd3e1;
+  --of-scrollbar-hover: #b4bfd2;
+  --of-shimmer: rgba(255, 255, 255, 0.7);
   color-scheme: light;
 }
 .dark {
@@ -25,6 +26,7 @@
   --of-fg: #f1f5ff;
   --of-surface: #111a2b;
   --of-container: #152036;
+  --of-container-low: #0b1020;
   --of-container-high: #1c2a45;
   --of-outline: #1e2c47;
   --of-variant: #a3aec4;

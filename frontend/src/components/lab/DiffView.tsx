@@ -59,7 +59,7 @@ export default function DiffView({ diff }: Props) {
           {diff.comparable ? "两次 Run 的任务指纹一致。" : "任务指纹不一致，不能做单变量对比。"}
         </p>
         {diff.confounders.length > 0 && (
-          <p className="mt-1 font-label text-label-sm text-light-warning dark:text-dark-warning">
+          <p className="mt-1 font-label text-label-sm text-light-warning-strong dark:text-dark-warning">
             未受控变量：{diff.confounders.join("、")}；结论仅作参考。
           </p>
         )}

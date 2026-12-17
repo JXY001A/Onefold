@@ -236,8 +236,8 @@ def render_html_with_inlined_assets(
         )
     if 'id="knowledge-theme-sync"' not in html:
         # 为没有暗色变量的旧页面提供兜底；有主题变量的页面继续使用自身 [data-theme] 样式
-        bg = "#0f1216" if selected_theme == "dark" else "#f4f5f7"
-        fg = "#e7ebf0" if selected_theme == "dark" else "#1b1f24"
+        bg = "#0f1216" if selected_theme == "dark" else "#f7f9fc"
+        fg = "#e7ebf0" if selected_theme == "dark" else "#293244"
         head_styles.append(
             '<style id="knowledge-theme-sync">\n'
             f'html[data-theme="{selected_theme}"] {{ color-scheme: {selected_theme}; background: {bg}; }}\n'

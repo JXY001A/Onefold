@@ -22,7 +22,7 @@ export default function DocInspector({ doc }: { doc: Doc | null }) {
               {doc.status === "ready" ? ` · ${doc.chunk_count} 块` : ""}
               {doc.page_count ? ` · ${doc.page_count} 页` : ""}
             </p>
-            {doc.error && <p className="font-label text-label-sm text-light-error dark:text-dark-error">{doc.error}</p>}
+            {doc.error && <p className="font-label text-label-sm text-light-error-strong dark:text-dark-error">{doc.error}</p>}
           </div>
 
           <section className="flex flex-col gap-2 border-t border-light-outline-variant pt-gutter-md dark:border-dark-outline-variant">

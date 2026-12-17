@@ -46,10 +46,10 @@ export default function ContextItemDetail({ item, detail, loading, error }: Prop
     return <p className="font-label text-label-sm text-light-outline dark:text-dark-outline">加载正文…</p>;
   }
   if (error) {
-    return <p className="font-label text-label-sm text-light-error dark:text-dark-error">{error}</p>;
+    return <p className="font-label text-label-sm text-light-error-strong dark:text-dark-error">{error}</p>;
   }
   const warning = detail && !detail.source_alive ? (
-    <p className="font-label text-label-sm text-light-warning dark:text-dark-warning">
+    <p className="font-label text-label-sm text-light-warning-strong dark:text-dark-warning">
       来源已删除，仅显示快照预览
     </p>
   ) : null;

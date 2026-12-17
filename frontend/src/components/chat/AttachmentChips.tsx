@@ -6,14 +6,14 @@ type Props = {
   onRemove: (localId: string) => void;
 };
 
-/** 输入区待发送附件列表：图片缩略图/文件卡、上传解析状态与移除。 */
+/** 输入区待发送附件列表：与 Skill / 知识页统一为紧凑语义芯片。 */
 export default function AttachmentChips({ attachments, onRemove }: Props) {
   if (attachments.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-gutter-sm">
+    <span className="contents">
       {attachments.map((item) => (
         <AttachmentChip key={item.localId} item={item} onRemove={onRemove} />
       ))}
-    </div>
+    </span>
   );
 }

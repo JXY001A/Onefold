@@ -99,7 +99,7 @@ export default function VersionHistoryDialog({ open, pageId, currentPublishedVer
                     {version.status === "pending" && (
                       <>
                         <Button variant="primary" size="xs" onClick={() => navigate(`/knowledge/preview/${version.id}`)}>去确认</Button>
-                        <Button variant="ghost" size="xs" className="text-light-error dark:text-dark-error" onClick={() => setDiscardTarget(version)}>放弃</Button>
+                        <Button variant="ghost" size="xs" className="text-light-error-strong dark:text-dark-error" onClick={() => setDiscardTarget(version)}>放弃</Button>
                       </>
                     )}
                     {!isCurrent && !isPending && version.status !== "discarded" && (

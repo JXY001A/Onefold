@@ -157,7 +157,7 @@ export default function KnowledgeSearchPanel({ query, loading, error, data, clie
                 : ""}
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={onClear} className="!h-7 shrink-0 !rounded-sm !px-2 !py-0 !text-label-sm">
+        <Button variant="ghost" size="sm" onClick={onClear} className="shrink-0">
           <span className="flex items-center gap-1"><Icon name="close" size={14} />清除搜索</span>
         </Button>
       </div>
@@ -283,7 +283,7 @@ export default function KnowledgeSearchPanel({ query, loading, error, data, clie
       <div className="min-h-0 flex-1 overflow-y-auto">
         {error ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-            <p className="font-body text-body-sm text-light-error dark:text-dark-error">搜索失败：{error}</p>
+            <p className="font-body text-body-sm text-light-error-strong dark:text-dark-error">搜索失败：{error}</p>
             <div className="flex gap-2">
               <Button variant="secondary" size="sm" onClick={onRetry}>重试</Button>
               <Button variant="ghost" size="sm" onClick={onClear}>清除搜索</Button>

@@ -19,7 +19,7 @@ export default function CitationBadges({ citations }: Props) {
         const tone = `max-w-[240px] truncate rounded-md border px-2 py-0.5 font-mono text-mono-sm ${
           citation.valid
             ? "border-light-outline-variant text-light-primary dark:border-dark-outline-variant dark:text-dark-primary"
-            : "border-light-error/40 text-light-error dark:border-dark-error/40 dark:text-dark-error"
+            : "border-light-error/40 text-light-error-strong dark:border-dark-error/40 dark:text-dark-error"
         }`;
         if (citation.valid && citation.kind === "knowledge_page" && citation.page_id) {
           const target = citation.scope === "public"

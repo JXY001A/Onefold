@@ -38,7 +38,7 @@ export default function LoginForm({ onDone, defaultAccount = "" }: Props) {
       <Field label="密码">
         <TextInput value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="输入密码" autoComplete="current-password" />
       </Field>
-      {error && <p className="font-body text-body-sm text-light-error dark:text-dark-error">{error}</p>}
+      {error && <p className="font-body text-body-sm text-light-error-strong dark:text-dark-error">{error}</p>}
       <Button type="submit" disabled={busy || !account.trim() || password.length < 8} className="w-full">
         {busy ? "登录中…" : "登录"}
       </Button>

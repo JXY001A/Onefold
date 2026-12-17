@@ -9,10 +9,10 @@
 }
 
 .memory-scroll::-webkit-scrollbar-thumb {
-  background: #1e2c47;
+  background: var(--of-scrollbar);
   border-radius: 9999px;
 }
 
 .memory-scroll::-webkit-scrollbar-thumb:hover {
-  background: #243556;
+  background: var(--of-scrollbar-hover);
 }

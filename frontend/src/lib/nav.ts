@@ -10,7 +10,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/chat", label: "研究对话", icon: "chat_bubble_outline" },
   { to: "/lab", label: "Lab", icon: "science", capability: "lab_view_own" },
   { to: "/knowledge", label: "知识库", icon: "auto_stories" },
-  { to: "/documents", label: "资料文档", icon: "folder_open" },
   { to: "/memory", label: "研究记忆", icon: "psychology" },
   { to: "/skills", label: "Skill", icon: "extension" },
 ];

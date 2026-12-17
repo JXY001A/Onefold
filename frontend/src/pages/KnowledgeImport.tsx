@@ -233,7 +233,7 @@ export default function KnowledgeImport() {
             <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
               <div className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 文件：{batch.filename} · 解析到 {batch.detected_pages} 个页面
-                {pendingPages > 0 && <span className="ml-2 text-light-warning dark:text-dark-warning">· {pendingPages} 篇待确认分类</span>}
+                {pendingPages > 0 && <span className="ml-2 text-light-warning-strong dark:text-dark-warning">· {pendingPages} 篇待确认分类</span>}
               </div>
               <Button variant="ghost" size="sm" onClick={() => { setBatch(null); setItems([]); setActiveIndex(0); setStep("upload"); }} disabled={committing}>
                 重新选择文件
@@ -284,7 +284,7 @@ export default function KnowledgeImport() {
                                     ? `将新建：${item.newCategoryName}`
                                     : category || "暂不分类"}
                             </span>
-                            {needs && <span className="shrink-0 text-light-warning dark:text-dark-warning">需确认</span>}
+                            {needs && <span className="shrink-0 text-light-warning-strong dark:text-dark-warning">需确认</span>}
                           </span>
                         </button>
                       );
@@ -349,7 +349,7 @@ export default function KnowledgeImport() {
                               <Button variant="secondary" size="xs" onClick={() => updateItem(activeIndex, { newCategoryDecision: "skip", categoryId: "" })}>
                                 暂不分类
                               </Button>
-                              <span className="font-label text-label-sm text-light-warning dark:text-dark-warning">需要你明确选择后才能导入</span>
+                              <span className="font-label text-label-sm text-light-warning-strong dark:text-dark-warning">需要你明确选择后才能导入</span>
                             </div>
                           ) : currentItem.newCategoryDecision === "accept" ? (
                             <div className="flex flex-wrap items-center gap-2">

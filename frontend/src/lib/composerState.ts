@@ -43,8 +43,8 @@ export function composerPlaceholder(
   disabledReason?: string,
 ): string {
   if (locked) {
-    if (running) return "当前轮次运行中，停止后可继续提问…";
+    if (running) return "Agent 正在处理当前任务，可随时停止或补充指令…";
     return disabledReason ?? "当前不可输入";
   }
-  return "描述你的研究问题，输入 @ 选择 Skill 或知识页，或拖拽/粘贴图片与文档…";
+  return "描述你的任务，输入 @ 引用资料或 Skill";
 }

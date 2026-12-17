@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ChatInput from "../components/chat/ChatInput";
 import MessageList from "../components/chat/MessageList";
-import QuotaBar from "../components/chat/QuotaBar";
 import SourceInspector from "../components/chat/SourceInspector";
 import WorkspaceHeader from "../components/chat/WorkspaceHeader";
 import { useAuth } from "../context/AuthContext";
@@ -161,7 +160,7 @@ export default function Chat() {
 
   return (
     <div className="chat-workspace flex min-w-0 flex-col lg:h-full lg:flex-row">
-      <section className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
+      <section className="flex min-w-0 flex-col bg-light-surface dark:bg-dark-background lg:min-h-0 lg:flex-1">
         <WorkspaceHeader />
         <div className="lg:min-h-0 lg:flex-1">
           <MessageList
@@ -179,12 +178,6 @@ export default function Chat() {
             jumpTurn={turnJump}
           />
         </div>
-
-        {me?.quota && (
-          <div className="px-gutter-xl pb-gutter-sm">
-            <QuotaBar used={me.quota.used} limit={me.quota.limit} exhausted={exhausted} />
-          </div>
-        )}
 
         <ChatInput
           value={input}
@@ -210,6 +203,7 @@ export default function Chat() {
           onPickKnowledge={pickKnowledge}
           onRemoveKnowledge={removeKnowledge}
           disabledReason={disabledReason}
+          quota={me?.quota ? { used: me.quota.used, limit: me.quota.limit, exhausted } : null}
         />
       </section>
       {inspectorOpen && !focusMode && <SourceInspector refreshKey={roundSeq} onJumpTurn={jumpToTurn} />}

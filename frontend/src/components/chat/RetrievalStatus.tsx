@@ -85,7 +85,7 @@ export default function RetrievalStatus({ tools, activity, running = false, onOp
               name={tool.status === "running" ? "progress_activity" : tool.status === "error" ? "error" : "check_circle"}
               size={14}
               className={`${tool.status === "running" ? "of-spin " : ""}${
-                tool.status === "error" ? "text-light-warning dark:text-dark-warning" : "text-light-primary dark:text-dark-primary"
+                tool.status === "error" ? "text-light-warning-strong dark:text-dark-warning" : "text-light-primary dark:text-dark-primary"
               }`}
             />
             <span className="shrink-0 text-light-on-surface dark:text-dark-on-surface">

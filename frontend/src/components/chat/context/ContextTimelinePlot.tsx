@@ -89,7 +89,7 @@ export default function ContextTimelinePlot({ points, max, mode, currentRunId, o
                   <div
                     className={`flex w-context-bar flex-col-reverse overflow-hidden rounded-t-bar transition-[height,box-shadow] duration-bar ease-material ${
                       active
-                        ? "shadow-context-active"
+                        ? "shadow-context-active dark:shadow-context-active-dark"
                         : "group-hover:ring-2 group-hover:ring-light-on-surface/30 group-focus-visible:ring-2 group-focus-visible:ring-light-primary dark:group-hover:ring-dark-on-surface/30 dark:group-focus-visible:ring-dark-primary"
                     }`}
                     style={{ height: `${height}%` }}

@@ -7,9 +7,11 @@ import { useToast } from "../../context/ToastContext";
 import { useTheme } from "../../context/ThemeContext";
 import {
   archiveKnowledgePage,
+  createKnowledgeShare,
   createKnowledgeVersion,
   deleteKnowledgePage,
   fetchKnowledgePage,
+  knowledgeDownloadUrl,
   pageAssetUrl,
   publishPublicKnowledgePage,
   restoreKnowledgePage,
@@ -20,15 +22,16 @@ import {
   type KnowledgeScope,
   type KnowledgeVersion,
 } from "../../lib/knowledge";
+import { copyText } from "../../lib/clipboard";
 import { canUseAdmin } from "../../lib/roles";
 import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import { Card, EmptyText } from "../ui/kit";
-import { Field, TextInput, Textarea } from "../ui/form";
+import { TextInput } from "../ui/form";
 import ConfirmDialog from "./ConfirmDialog";
-import KnowledgeDialog from "./KnowledgeDialog";
 import MetaEditDialog from "./MetaEditDialog";
+import MarkdownEditor from "./MarkdownEditor";
 import VersionHistoryDialog from "./VersionHistoryDialog";
 import { FormatBadge, IndexStatusBadge, StatusBadge } from "./KnowledgeBits";
 import { KnowledgeDetailSkeleton } from "./KnowledgeSkeleton";
@@ -171,6 +174,30 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
   const isArchived = page.status === "archived";
   const readOnly = scope === "public" || page.readonly;
 
+  const canShare = page.status === "published" && Boolean(page.content);
+  const copyShareLink = async () => {
+    if (!canShare) {
+      toast.push("error", "仅正式发布后的内容可以分享");
+      return;
+    }
+    try {
+      const result = await createKnowledgeShare(page.id, scope);
+      await copyText(`${window.location.origin}${result.share_path}`);
+      toast.push("success", "分享链接已复制");
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    }
+  };
+
+  const downloadDocument = () => {
+    const anchor = document.createElement("a");
+    anchor.href = knowledgeDownloadUrl(page.id, scope);
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  };
+
   const startRename = () => {
     if (readOnly || savingTitleRef.current) return;
     cancelTitleBlurRef.current = false;
@@ -217,6 +244,12 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
     setEditContent(source?.markdown_content ?? "");
     setEditSummary("");
     setEditOpen(true);
+  };
+
+  const cancelEditMarkdown = () => {
+    if (saving) return;
+    setEditOpen(false);
+    setEditSummary("");
   };
 
   const submitMarkdown = async () => {
@@ -333,6 +366,46 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
       setBusy(false);
     }
   };
+
+  if (editOpen && page.format === "markdown" && !readOnly) {
+    return (
+      <div ref={panelRef} className="knowledge-preview-panel flex h-full min-h-0 flex-col bg-light-surface dark:bg-dark-surface">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-light-outline-variant px-3 py-2 dark:border-dark-outline-variant">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Icon name="edit_note" size={16} className="shrink-0 text-light-primary dark:text-dark-primary" />
+            <span className="shrink-0 font-label text-label-md font-medium text-light-on-surface dark:text-dark-on-surface">编辑 Markdown</span>
+            <span className="min-w-0 truncate font-label text-label-sm text-light-outline dark:text-dark-outline">{page.title}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button variant="ghost" size="sm" onClick={cancelEditMarkdown} disabled={saving}>取消</Button>
+            <Button variant="primary" size="sm" onClick={() => void submitMarkdown()} disabled={saving}>
+              {saving ? "保存中…" : "保存草稿"}
+            </Button>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 border-b border-light-outline-variant bg-light-surface-container-low/60 px-3 py-1.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low/60">
+          <label className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="shrink-0 font-label text-label-xs text-light-outline dark:text-dark-outline">变更说明</span>
+            <TextInput
+              value={editSummary}
+              onChange={(event) => setEditSummary(event.target.value)}
+              placeholder="选填，例如：修正公式说明，补充示例"
+              maxLength={200}
+              aria-label="变更说明"
+              className="!h-8 min-w-0 flex-1 !rounded-sm !px-2.5 !text-label-sm"
+            />
+          </label>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <MarkdownEditor value={editContent} onChange={setEditContent} ariaLabel="Markdown 正文" placeholder="开始编写 Markdown…" />
+        </div>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-light-outline-variant px-3 py-1.5 font-label text-label-xs text-light-outline dark:border-dark-outline-variant dark:text-dark-outline">
+          <span>保存后生成待确认草稿；预览确认后生效。</span>
+          <span className="shrink-0 tabular-nums">{editContent.length} 字符</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div ref={panelRef} className="knowledge-preview-panel relative flex h-full min-h-0 flex-col bg-light-surface dark:bg-dark-surface">
@@ -453,7 +526,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
                 <Icon name="edit" size={16} />
               </Button>
             )}
-            {page.format === "html" && !isArchived && !readOnly && (
+            {!isArchived && !readOnly && (
               <Button variant="ghost" size="icon" onClick={askAgentToEdit} disabled={busy} title="让 Agent 修改" aria-label="让 Agent 修改" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 <Icon name="auto_fix_high" size={16} />
               </Button>
@@ -468,6 +541,20 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
                 <Icon name="history" size={16} />
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={!canShare}
+              onClick={() => void copyShareLink()}
+              title={canShare ? "复制分享链接" : "仅正式发布后的内容可以分享"}
+              aria-label="复制分享链接"
+              className="text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            >
+              <Icon name="share" size={16} />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={downloadDocument} title="下载文档" aria-label="下载文档" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <Icon name="download" size={16} />
+            </Button>
             <Button variant="ghost" size="icon" onClick={() => void toggleFullscreen()} title="全屏预览" aria-label="全屏预览" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <Icon name="fullscreen" size={16} />
             </Button>
@@ -524,7 +611,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
                       )}
                       <DropdownMenu.Item
                         onSelect={() => setConfirmPublicUnpublish(true)}
-                        className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-error outline-none hover:bg-light-error/10 data-[highlighted]:bg-light-error/10 dark:text-dark-error dark:hover:bg-dark-error/10 dark:data-[highlighted]:bg-dark-error/10"
+                        className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-error-strong outline-none hover:bg-light-error/10 data-[highlighted]:bg-light-error/10 dark:text-dark-error dark:hover:bg-dark-error/10 dark:data-[highlighted]:bg-dark-error/10"
                       >
                         <Icon name="public_off" size={14} />
                         从公共知识库下架
@@ -542,7 +629,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
                       </DropdownMenu.Item>
                       <DropdownMenu.Item
                         onSelect={() => setConfirmDelete(true)}
-                        className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-error outline-none hover:bg-light-error/10 data-[highlighted]:bg-light-error/10 dark:text-dark-error dark:hover:bg-dark-error/10 dark:data-[highlighted]:bg-dark-error/10"
+                        className="flex cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 font-label text-label-sm text-light-error-strong outline-none hover:bg-light-error/10 data-[highlighted]:bg-light-error/10 dark:text-dark-error dark:hover:bg-dark-error/10 dark:data-[highlighted]:bg-dark-error/10"
                       >
                         <Icon name="delete" size={14} />
                         删除
@@ -588,7 +675,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
                 <span className="ml-2 font-body text-light-on-surface-variant dark:text-dark-on-surface-variant">{pending.change_summary || "确认前线上内容与 RAG 索引不会改变。"}</span>
               </p>
             </div>
-            <Link to={`/knowledge/preview/${pending.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-light-primary px-2 py-1 font-label text-label-sm text-light-on-primary hover:opacity-90 dark:bg-dark-primary dark:text-dark-on-primary">
+            <Link to={`/knowledge/preview/${pending.id}`} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-sm bg-light-primary px-3 font-label text-label-md font-medium text-light-on-primary hover:opacity-90 dark:bg-dark-primary dark:text-dark-on-primary">
               <Icon name="visibility" size={14} />
               预览并确认
             </Link>
@@ -637,24 +724,6 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
           onChanged={() => { void load(); onChanged?.(); }}
         />
       )}
-      <KnowledgeDialog
-        open={editOpen}
-        onOpenChange={setEditOpen}
-        title="编辑 Markdown"
-        desc="保存后生成待确认版本；预览确认前线上内容不变。"
-        wide
-        footer={
-          <>
-            <Button variant="ghost" size="sm" onClick={() => setEditOpen(false)} disabled={saving}>取消</Button>
-            <Button variant="primary" size="sm" onClick={() => void submitMarkdown()} disabled={saving}>{saving ? "保存中…" : "保存"}</Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-gutter-md">
-          <Field label="变更说明"><Textarea value={editSummary} onChange={(e) => setEditSummary(e.target.value)} rows={2} placeholder="例如：修正公式说明，补充示例" /></Field>
-          <Field label="Markdown 正文"><Textarea value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={16} className="font-mono text-mono-sm" /></Field>
-        </div>
-      </KnowledgeDialog>
       <ConfirmDialog
         open={confirmArchive}
         title="归档知识页"

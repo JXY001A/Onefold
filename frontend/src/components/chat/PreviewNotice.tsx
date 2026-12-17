@@ -12,7 +12,7 @@ export function PreviewLoading() {
 export function PreviewError({ message, authExpired }: { message: string | null; authExpired: boolean }) {
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-gutter-sm p-gutter-lg text-center">
-      <Icon name="error" size={32} className="text-light-warning dark:text-dark-warning" />
+      <Icon name="error" size={32} className="text-light-warning-strong dark:text-dark-warning" />
       <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
         {message || "预览失败"}
       </p>

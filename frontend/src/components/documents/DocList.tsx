@@ -51,7 +51,7 @@ export default function DocList({ docs, selectedId, onSelect, isAdmin, busy, onD
               <span className="font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
                 {meta.join(" · ")}
               </span>
-              {doc.error && <span className="max-w-[420px] truncate font-label text-label-sm text-light-error dark:text-dark-error" title={doc.error}>{doc.error}</span>}
+              {doc.error && <span className="max-w-[420px] truncate font-label text-label-sm text-light-error-strong dark:text-dark-error" title={doc.error}>{doc.error}</span>}
             </div>
 
             <div className="flex shrink-0 flex-col items-end gap-1">
@@ -60,9 +60,9 @@ export default function DocList({ docs, selectedId, onSelect, isAdmin, busy, onD
                 {statusLabel(doc.status)}
               </span>
               <div className="flex items-center gap-gutter-sm">
-                {canRetry && <Action label="重试" tone="text-light-warning dark:text-dark-warning" disabled={busy} onClick={() => onRetry(doc)} />}
+                {canRetry && <Action label="重试" tone="text-light-warning-strong dark:text-dark-warning" disabled={busy} onClick={() => onRetry(doc)} />}
                 {canPublish && <Action label="发布到公共" tone="text-light-primary dark:text-dark-primary" disabled={busy} onClick={() => onPublish(doc.id)} />}
-                {canDelete && <Action label="删除" tone="text-light-error dark:text-dark-error" disabled={busy} onClick={() => onDelete(doc)} />}
+                {canDelete && <Action label="删除" tone="text-light-error-strong dark:text-dark-error" disabled={busy} onClick={() => onDelete(doc)} />}
               </div>
             </div>
           </SelectableRow>

@@ -1,15 +1,33 @@
 <!doctype html>
-<html lang="zh-CN" class="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>归一 · Onefold</title>
-    <meta name="theme-color" content="#070B16" />
+    <meta name="theme-color" content="#F7F9FC" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      // 首屏前应用主题偏好，避免亮暗闪烁；缺省跟随系统 prefers-color-scheme
+      (function () {
+        try {
+          var mode = localStorage.getItem("onefold-theme-mode");
+          var dark =
+            mode === "dark" ||
+            ((!mode || mode === "system") &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", !!dark);
+        } catch (e) {
+          var systemDark =
+            window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          document.documentElement.classList.toggle("dark", !!systemDark);
+        }
+      })();
+    </script>
     <!-- 设计稿字体：Inter（标题）/ Noto Sans SC（正文）/ IBM Plex Mono（数字与代码） -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

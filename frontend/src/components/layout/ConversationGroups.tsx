@@ -99,7 +99,7 @@ export default function ConversationGroups({ compact = false }: { compact?: bool
                       event.stopPropagation();
                       setPendingDelete(c);
                     }}
-                    className="absolute right-1 top-1/2 !h-6 !w-6 -translate-y-1/2 text-light-outline opacity-100 transition-opacity hover:text-light-error focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 dark:text-dark-outline dark:hover:text-dark-error"
+                    className="absolute right-1 top-1/2 !h-6 !w-6 -translate-y-1/2 text-light-outline opacity-100 transition-opacity hover:text-light-error-strong focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 dark:text-dark-outline dark:hover:text-dark-error"
                   >
                     <Icon name="delete" size={14} />
                   </Button>
