@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+from uuid import uuid4
+
 from sqlalchemy import select
 
 from app.agent.context.citation_registry import CitationRegistry
@@ -10,13 +13,14 @@ from app.agent.tools import knowledge_page_tool as kp
 from app.agent.tools.tool_context import ToolScope
 from app.config import settings
 from app.db import SessionLocal
-from app.models import ConversationKnowledgeRef, KnowledgeAction, KnowledgeCategory, KnowledgePage, ToolCall
+from app.models import Conversation, ConversationKnowledgeRef, KnowledgeAction, KnowledgeCategory, KnowledgePage, ToolCall
 from app.rag.retrieve import RetrievedChunk
 from app.services.knowledge import publish as publish_service
 from app.services.knowledge import store
 from app.services.knowledge import actions as action_service
 from app.services.knowledge import taxonomy
 from app.services.knowledge.chat_refs import KnowledgeRefError, bind_knowledge_refs
+from app.services.sandbox import workspace
 from app.services.knowledge.errors import KnowledgeConflict
 from tests.test_knowledge_base import _cleanup
 
@@ -479,4 +483,84 @@ def test_draft_receipt_status_synced_on_publish_and_discard(monkeypatch):
             with SessionLocal() as db:
                 db.query(ToolCall).filter(ToolCall.id.in_(tool_ids)).delete(synchronize_session=False)
                 db.commit()
+        _cleanup(owner)
+
+
+def test_html_read_exports_source_to_workspace_for_editing(monkeypatch):
+    """HTML 知识页读取应导出完整源码到工作区，并支持按工作区路径保存修改草稿。"""
+    import asyncio
+
+    _fake_embed(monkeypatch)
+    owner = "user:kb-html-edit"
+    conversation_id = str(uuid4())
+    _cleanup(owner)
+    try:
+        with SessionLocal() as db:
+            db.add(Conversation(id=conversation_id, owner_key=owner))
+            db.commit()
+        scope = ToolScope(
+            owner_key=owner,
+            conversation_id=conversation_id,
+            run_id="run-html-edit",
+            role="member",
+        )
+        original_html = (
+            '<html><head><style>.demo{width:1200px;margin:0 auto}</style></head>'
+            '<body><h1>Softmax 演示</h1><script>window.demo=1</script></body></html>'
+        )
+        _, _, ok, _, created = asyncio.run(
+            kp.run_save_knowledge_page_draft(
+                {
+                    "title": "可编辑 HTML",
+                    "format": "html",
+                    "html_content": original_html,
+                },
+                scope,
+            )
+        )
+        assert ok, created
+        page_id, version_id = created["page_id"], created["version_id"]
+        with SessionLocal() as db:
+            publish_service.publish_version(db, owner, page_id, version_id)
+
+        text, _, ok, error, detail = asyncio.run(
+            kp.run_read_knowledge_page({"page_id": page_id}, scope)
+        )
+        assert ok, error
+        source_path = detail["source_path"]
+        assert source_path == f"/workspace/knowledge-pages/{page_id}.html"
+        assert source_path in text
+        raw = workspace.read_bytes(owner, conversation_id, frozenset(), source_path)["data"]
+        assert raw.decode("utf-8") == original_html
+
+        # 模拟 Agent 在沙箱/工作区精确修改 CSS，避免整页 HTML 进入模型上下文
+        modified = raw.decode("utf-8").replace("width:1200px", "width:720px")
+        workspace.write_bytes(owner, conversation_id, frozenset(), source_path, modified.encode("utf-8"))
+        text, _, ok, error, saved = asyncio.run(
+            kp.run_save_knowledge_page_draft(
+                {
+                    "page_id": page_id,
+                    "base_version_id": version_id,
+                    "workspace_html_path": source_path,
+                    "change_summary": "缩窄演示区宽度",
+                },
+                scope,
+            )
+        )
+        assert ok, text or error
+        assert saved["version_status"] == "pending"
+        with SessionLocal() as db:
+            from app.models import KnowledgePageVersion
+            from app.services.knowledge.bundles import bundle_text
+
+            pending = db.get(KnowledgePageVersion, saved["version_id"])
+            html = bundle_text(db, pending.bundle_id, pending.html_entry_path)
+            assert "width:720px" in html and "window.demo=1" in html
+            assert db.get(KnowledgePage, page_id).current_published_version_id == version_id
+    finally:
+        shutil.rmtree(workspace.workspace_dir(conversation_id), ignore_errors=True)
+        with SessionLocal() as db:
+            from sqlalchemy import delete
+            db.execute(delete(Conversation).where(Conversation.id == conversation_id))
+            db.commit()
         _cleanup(owner)
