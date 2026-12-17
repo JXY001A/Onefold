@@ -11,6 +11,7 @@ import { buildConfirm, type MemoryConfirmState } from "../components/memory/memo
 import "../components/memory/memory.css";
 import Button from "../components/ui/button";
 import Icon from "../components/ui/Icon";
+import ListSkeleton from "../components/ui/list-skeleton";
 import { useMemory } from "../hooks/useMemory";
 import type { MemoryItem } from "../lib/memory";
 import { bucketOf, SUBCATEGORY_FILTERS } from "../lib/memoryCategories";
@@ -123,7 +124,10 @@ export default function Memory() {
         <MemoryStats stats={stats} />
 
         {loading ? (
-          <p className="py-section text-center font-label text-label-sm text-dark-outline">加载记忆…</p>
+          <div className="grid flex-1 grid-cols-1 items-start gap-gutter-lg lg:grid-cols-[1.85fr_1fr]">
+            <ListSkeleton rows={5} />
+            <ListSkeleton rows={3} />
+          </div>
         ) : (
           <section className="grid flex-1 grid-cols-1 items-start gap-gutter-lg lg:grid-cols-[1.85fr_1fr]">
             <div className="flex min-w-0 flex-col gap-gutter-md">

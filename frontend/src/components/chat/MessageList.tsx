@@ -6,12 +6,14 @@ import { useMessageList, type TurnJumpTarget } from "../../hooks/useMessageList"
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import MessageEmptyState from "./MessageEmptyState";
+import MessageSkeleton from "./MessageSkeleton";
 import MessageItem from "./MessageItem";
 import PlanStrip from "./PlanStrip";
 import TurnRail from "./TurnRail";
 
 type Props = {
   messages: ChatMessage[];
+  loading?: boolean;
   plan?: RunPlan | null;
   status?: string;
   activity?: RunActivityState | null;
@@ -27,6 +29,7 @@ type Props = {
 /** 研究画布：轮次分组 + 窗口化渲染 + 右侧轮次锚点，仅在用户停留底部时自动跟随。 */
 export default function MessageList({
   messages,
+  loading = false,
   plan,
   status,
   activity,
@@ -61,6 +64,16 @@ export default function MessageList({
       else window.clearTimeout(id);
     };
   }, [messages, activity, status, error, list.scrollToBottom, list.stickRef]);
+
+  if (loading) {
+    return (
+      <div className="relative lg:h-full">
+        <div className="relative lg:h-full lg:overflow-y-auto">
+          <MessageSkeleton />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative lg:h-full">

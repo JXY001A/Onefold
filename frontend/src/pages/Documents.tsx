@@ -3,6 +3,7 @@ import DocInspector from "../components/documents/DocInspector";
 import DocList from "../components/documents/DocList";
 import DocUpload, { UploadButton } from "../components/documents/DocUpload";
 import PageWorkspace from "../components/pages/PageWorkspace";
+import ListSkeleton from "../components/ui/list-skeleton";
 import { PageHeader, Tabs } from "../components/ui/kit";
 import { useAuth } from "../context/AuthContext";
 import { useDocuments } from "../hooks/useDocuments";
@@ -14,7 +15,7 @@ type Scope = "all" | "public" | "personal";
 export default function Documents() {
   const { me } = useAuth();
   const isAdmin = canUseAdmin(me?.role);
-  const { personalDocs, publicDocs, upload, remove, retry, publish } = useDocuments();
+  const { personalDocs, publicDocs, loading, upload, remove, retry, publish } = useDocuments();
   const [scope, setScope] = useState<Scope>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,17 +63,21 @@ export default function Documents() {
 
         <Tabs tabs={tabs} active={scope} onChange={(k) => setScope(k as Scope)} />
 
-        <DocList
-          docs={visible}
-          selectedId={activeId}
-          onSelect={setSelectedId}
-          isAdmin={isAdmin}
-          busy={busy}
-          onDelete={(doc) => void run(() => remove(doc))}
-          onRetry={(doc) => void run(() => retry(doc))}
-          onPublish={(id) => void run(() => publish(id))}
-          emptyText={emptyText}
-        />
+        {loading && all.length === 0 ? (
+          <ListSkeleton rows={4} />
+        ) : (
+          <DocList
+            docs={visible}
+            selectedId={activeId}
+            onSelect={setSelectedId}
+            isAdmin={isAdmin}
+            busy={busy}
+            onDelete={(doc) => void run(() => remove(doc))}
+            onRetry={(doc) => void run(() => retry(doc))}
+            onPublish={(id) => void run(() => publish(id))}
+            emptyText={emptyText}
+          />
+        )}
       </div>
     </PageWorkspace>
   );

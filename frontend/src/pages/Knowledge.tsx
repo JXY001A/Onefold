@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useToast } from "../context/ToastContext";
 import CategoryManageDialog from "../components/knowledge/CategoryManageDialog";
 import ConfirmDialog from "../components/knowledge/ConfirmDialog";
 import CreatePageDialog from "../components/knowledge/CreatePageDialog";
 import KnowledgeDetailPanel from "../components/knowledge/KnowledgeDetailPanel";
+import { KnowledgeDetailSkeleton, KnowledgeTreeSkeleton } from "../components/knowledge/KnowledgeSkeleton";
 import KnowledgeNavTree from "../components/knowledge/KnowledgeNavTree";
 import KnowledgeSearchPanel from "../components/knowledge/KnowledgeSearchPanel";
 import TagFilter from "../components/knowledge/TagFilter";
@@ -14,9 +15,14 @@ import SelectField from "../components/ui/select";
 import { Card, EmptyText, PageHeader } from "../components/ui/kit";
 import { TextInput } from "../components/ui/form";
 import { useKnowledgeHome } from "../hooks/useKnowledge";
+import { useMinimumLoading } from "../hooks/useMinimumLoading";
+import { KNOWLEDGE_NAV_MAX_WIDTH, KNOWLEDGE_NAV_MIN_WIDTH, useKnowledgeNavWidth } from "../hooks/useKnowledgeNavWidth";
 import { useKnowledgeSearch } from "../hooks/useKnowledgeSearch";
 import {
   batchDeleteKnowledgePages,
+  deleteKnowledgePage,
+  updateKnowledgePage,
+  type KnowledgePageSummary,
   type KnowledgeScope,
   type KnowledgeSearchHit,
   type KnowledgeStatus,
@@ -47,9 +53,22 @@ export default function Knowledge() {
   const [manageOpen, setManageOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // 进入页面或切换公共/个人知识库后，数据就绪时自动打开第一篇；手动关闭后不再自动弹
+  const autoSelectRef = useRef(true);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<KnowledgePageSummary | null>(null);
+  const [deletingOne, setDeletingOne] = useState(false);
+  const {
+    width: navWidth,
+    dragging: navDragging,
+    onPointerDown: onNavPointerDown,
+    onPointerMove: onNavPointerMove,
+    onPointerUp: onNavPointerUp,
+    resizeBy: resizeNavBy,
+    reset: resetNavWidth,
+  } = useKnowledgeNavWidth();
 
   // 搜索放在最上方，输入防抖后查询后端（正文关键词也能命中）
   useEffect(() => {
@@ -80,7 +99,7 @@ export default function Knowledge() {
     }),
     [status, collectionId, tag, isPublic],
   );
-  const { items, allPages, categories, collections, tags, loading, error, reload } =
+  const { items, allPages, categories, collections, tags, loading, error, dataScope, reload } =
     useKnowledgeHome(queryParams, scope);
   const activeCategories = categories.filter((c) => c.status === "active");
   const hasTreeFilter = Boolean(status || collectionId || tag);
@@ -98,6 +117,7 @@ export default function Knowledge() {
 
   const changeScope = (next: KnowledgeScope) => {
     if (next === scope) return;
+    autoSelectRef.current = true;
     const params = new URLSearchParams(searchParams);
     if (next === "public") params.set("scope", "public");
     else params.delete("scope");
@@ -117,6 +137,14 @@ export default function Knowledge() {
       window.setTimeout(() => previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
     }
   };
+
+  useEffect(() => {
+    if (loading || dataScope !== scope || !autoSelectRef.current) return;
+    autoSelectRef.current = false;
+    if (selectedPageId || searchText) return;
+    const first = visiblePages[0];
+    if (first) selectPage(first.id);
+  }, [loading, dataScope, scope, selectedPageId, searchText, visiblePages, selectPage]);
 
   const clearFilters = () => {
     setStatus("");
@@ -177,8 +205,48 @@ export default function Knowledge() {
     }
   };
 
+  // dataScope 与当前 scope 不一致时（首帧/刚切换）就展示骨架，避免闪旧 scope 数据
+  const skeletonActive = dataScope !== scope || (loading && !visiblePages.length);
+  // 骨架至少保持 1s，避免接口很快时一闪而过
+  const showTreeSkeleton = useMinimumLoading(skeletonActive);
+
+  const renamePage = async (pageId: string, title: string): Promise<boolean> => {
+    const next = title.trim();
+    if (!next) {
+      toast.push("error", "知识页标题不能为空");
+      return false;
+    }
+    try {
+      await updateKnowledgePage(pageId, { title: next });
+      toast.push("success", "已重命名");
+      await reload();
+      return true;
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+      return false;
+    }
+  };
+
+  const doDeletePage = async () => {
+    if (!deleteTarget) return;
+    const { id, title } = deleteTarget;
+    setDeleteTarget(null);
+    setDeletingOne(true);
+    try {
+      await deleteKnowledgePage(id);
+      toast.push("success", `已删除《${title}》`);
+      if (selectedPageId === id) selectPage(null);
+      await reload();
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    } finally {
+      setDeletingOne(false);
+    }
+  };
+
   const detailPanel = selectedPageId ? (
     <KnowledgeDetailPanel
+      key={selectedPageId}
       pageId={selectedPageId}
       scope={scope}
       focusAnchor={focusAnchor}
@@ -374,10 +442,26 @@ export default function Knowledge() {
           </div>
         )}
 
-        <div className={`grid min-h-0 flex-1 gap-gutter-sm ${sidebarCollapsed ? "grid-cols-1" : "lg:grid-cols-[240px_minmax(0,1fr)]"}`}>
-          {!sidebarCollapsed && (
-            <aside className="min-h-0 min-w-0">
-              <Card className="flex h-[46vh] min-h-[300px] flex-col p-gutter-sm lg:h-full lg:min-h-0">
+        <div
+          style={{ "--knowledge-nav-width": `${navWidth}px` } as CSSProperties}
+          className={`relative grid min-h-0 flex-1 transition-[grid-template-columns,gap] duration-200 ease-out motion-reduce:transition-none ${
+            navDragging ? "select-none" : ""
+          } ${sidebarCollapsed ? "grid-cols-1 gap-0 lg:grid-cols-[0px_minmax(0,1fr)]" : "gap-gutter-sm lg:grid-cols-[var(--knowledge-nav-width)_minmax(0,1fr)]"}`}
+        >
+          <aside
+            aria-label="知识库分类目录"
+            aria-hidden={sidebarCollapsed}
+            inert={sidebarCollapsed}
+            className={`min-h-0 min-w-0 overflow-hidden transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
+              sidebarCollapsed
+                ? "pointer-events-none max-lg:hidden lg:-translate-x-2 lg:opacity-0"
+                : "translate-x-0 opacity-100"
+            }`}
+          >
+            <Card className="flex h-[46vh] min-h-[300px] flex-col overflow-hidden lg:h-full lg:min-h-0">
+              {showTreeSkeleton ? (
+                <KnowledgeTreeSkeleton />
+              ) : (
                 <KnowledgeNavTree
                   categories={activeCategories}
                   pages={visiblePages}
@@ -387,10 +471,62 @@ export default function Knowledge() {
                   filtering={hasTreeFilter}
                   onSelectPage={(page) => selectPage(page.id)}
                   onToggleCheck={isPublic ? undefined : toggleCheck}
+                  onDeletePage={!isPublic ? setDeleteTarget : undefined}
+                  onRenamePage={!isPublic ? renamePage : undefined}
                   onCollapse={() => setSidebarCollapsed(true)}
                 />
-              </Card>
-            </aside>
+              )}
+            </Card>
+          </aside>
+
+          {!sidebarCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="调整分类目录宽度"
+              aria-valuemin={KNOWLEDGE_NAV_MIN_WIDTH}
+              aria-valuemax={KNOWLEDGE_NAV_MAX_WIDTH}
+              aria-valuenow={navWidth}
+              tabIndex={0}
+              title="拖拽调整宽度，双击恢复默认"
+              onPointerDown={onNavPointerDown}
+              onPointerMove={onNavPointerMove}
+              onPointerUp={onNavPointerUp}
+              onDoubleClick={resetNavWidth}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  resizeNavBy(-24);
+                } else if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  resizeNavBy(24);
+                } else if (event.key === "Home") {
+                  event.preventDefault();
+                  resetNavWidth();
+                }
+              }}
+              className="group absolute inset-y-0 z-30 hidden w-4 -translate-x-1/2 cursor-col-resize touch-none select-none items-center justify-center outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary lg:flex dark:focus-visible:outline-dark-primary"
+              style={{ left: `calc(${navWidth}px - 0.5px)` }}
+            >
+              <span
+                aria-hidden="true"
+                className={`absolute inset-y-3 left-1/2 w-px -translate-x-1/2 transition-colors duration-state-change ${
+                  navDragging
+                    ? "bg-light-primary dark:bg-dark-primary"
+                    : "bg-light-primary/35 group-hover:bg-light-primary/70 group-focus-visible:bg-light-primary/70 dark:bg-dark-primary/35 dark:group-hover:bg-dark-primary/70 dark:group-focus-visible:bg-dark-primary/70"
+                }`}
+              />
+              <span
+                aria-hidden="true"
+                className={`relative flex h-8 w-3.5 items-center justify-center rounded-full border bg-light-surface shadow-sm transition-colors duration-state-change dark:bg-dark-surface ${
+                  navDragging
+                    ? "border-light-primary text-light-primary dark:border-dark-primary dark:text-dark-primary"
+                    : "border-light-outline-variant text-light-outline group-hover:border-light-primary group-hover:text-light-primary dark:border-dark-outline-variant dark:text-dark-outline dark:group-hover:border-dark-primary dark:group-hover:text-dark-primary"
+                }`}
+              >
+                <Icon name="drag_indicator" size={12} />
+              </span>
+            </div>
           )}
 
           <section ref={previewRef} className="min-h-0 min-w-0">
@@ -406,10 +542,8 @@ export default function Knowledge() {
                   onClear={clearSearch}
                   onRetry={search.retry}
                 />
-              ) : loading && !selectedPageId && !visiblePages.length ? (
-                <div className="flex h-full items-center justify-center">
-                  <EmptyText>正在加载知识库…</EmptyText>
-                </div>
+              ) : showTreeSkeleton && !selectedPageId ? (
+                <KnowledgeDetailSkeleton />
               ) : error && !visiblePages.length ? (
                 <div className="flex h-full flex-col items-center justify-center gap-gutter-sm p-gutter-lg text-center">
                   <EmptyText>{error}</EmptyText>
@@ -442,6 +576,16 @@ export default function Knowledge() {
         confirmText="确认删除"
         onCancel={() => setBatchDeleteOpen(false)}
         onConfirm={() => void doBatchDelete()}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title={deleteTarget ? `删除知识页《${deleteTarget.title}》` : "删除知识页"}
+        desc="删除后这篇知识页的版本历史、资源包与 RAG 索引会一并删除，且无法恢复。"
+        confirmText="确认删除"
+        onCancel={() => {
+          if (!deletingOne) setDeleteTarget(null);
+        }}
+        onConfirm={() => void doDeletePage()}
       />
     </div>
   );

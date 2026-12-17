@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import type { KnowledgeCategory, KnowledgePageSummary } from "../../lib/knowledge";
 import Button from "../ui/button";
+import Collapse from "../ui/collapse";
 import Icon from "../ui/Icon";
-import { IndexStatusBadge } from "./KnowledgeBits";
+import KnowledgeNavPageRow from "./KnowledgeNavPageRow";
 
 type Props = {
   categories: KnowledgeCategory[];
@@ -13,55 +14,73 @@ type Props = {
   filtering?: boolean;
   onSelectPage: (page: KnowledgePageSummary) => void;
   onToggleCheck?: (pageId: string) => void;
+  onDeletePage?: (page: KnowledgePageSummary) => void;
+  onRenamePage?: (pageId: string, title: string) => Promise<boolean>;
   onCollapse?: () => void;
 };
 
-type PageRowProps = {
-  page: KnowledgePageSummary;
-  depth: number;
-  active: boolean;
-  selectMode: boolean;
-  checked: boolean;
-  onSelectPage: (page: KnowledgePageSummary) => void;
-  onToggleCheck?: (pageId: string) => void;
-};
+const GUIDE_CLASS =
+  "ml-3 mt-1 flex flex-col gap-1 border-l border-light-outline-variant pl-2 dark:border-dark-outline-variant";
 
-function PageRow({ page, depth, active, selectMode, checked, onSelectPage, onToggleCheck }: PageRowProps) {
+/** 分类/未分类文件夹行：左侧展开箭头与文件夹图标，右侧页面计数。 */
+function FolderRow({
+  label,
+  count,
+  expanded,
+  hasItems,
+  rootGroup = false,
+  mutedFolder = false,
+  onToggle,
+}: {
+  label: string;
+  count: number;
+  expanded: boolean;
+  hasItems: boolean;
+  rootGroup?: boolean;
+  mutedFolder?: boolean;
+  onToggle: () => void;
+}) {
+  const iconSize = rootGroup ? 16 : 15;
   return (
     <button
       type="button"
-      onClick={() => (selectMode ? onToggleCheck?.(page.id) : onSelectPage(page))}
-      aria-current={!selectMode && active ? "true" : undefined}
-      aria-pressed={selectMode ? checked : undefined}
-      style={{ paddingLeft: `${10 + depth * 16}px` }}
-      className={`flex w-full items-center gap-1.5 rounded-sm py-1.5 pr-2 text-left font-label text-label-md transition-colors ${
-        selectMode && checked
-          ? "bg-light-primary-container/70 text-light-on-primary-container dark:bg-dark-primary-container/70 dark:text-dark-on-primary-container"
-          : active
-            ? "bg-light-primary-container text-light-on-primary-container dark:bg-dark-primary-container dark:text-dark-on-primary-container"
-            : "text-light-on-surface-variant hover:bg-light-surface-container-high hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:hover:text-dark-on-surface"
+      onClick={() => hasItems && onToggle()}
+      aria-expanded={hasItems ? expanded : undefined}
+      className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left transition-colors duration-state-change ${
+        hasItems ? "hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high" : ""
+      } ${
+        rootGroup
+          ? "text-light-on-surface dark:text-dark-on-surface"
+          : "text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface"
       }`}
-      title={page.title}
     >
-      {selectMode && (
+      <span className="flex min-w-0 items-center gap-1">
+        <span
+          className={`flex h-4 w-4 shrink-0 items-center justify-center text-light-outline transition-transform duration-state-change dark:text-dark-outline ${
+            hasItems ? "" : "opacity-0"
+          } ${expanded ? "" : "-rotate-90"}`}
+        >
+          <Icon name="expand_more" size={iconSize} />
+        </span>
         <Icon
-          name={checked ? "check_box" : "check_box_outline_blank"}
-          size={16}
-          filled={checked}
-          className="shrink-0 opacity-80"
+          name={expanded && hasItems ? "folder_open" : "folder"}
+          size={iconSize}
+          className={`shrink-0 ${
+            rootGroup && !mutedFolder
+              ? "text-light-primary dark:text-dark-primary"
+              : "text-light-outline dark:text-dark-outline"
+          }`}
         />
-      )}
-      <Icon name={page.format === "html" ? "html" : "article"} size={15} className="shrink-0 opacity-70" />
-      <span className="min-w-0 flex-1 truncate">{page.title}</span>
-      <IndexStatusBadge status={page.index_status} compact />
-      {page.has_pending && (
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-light-warning dark:bg-dark-warning" aria-label="有待确认草稿" />
-      )}
+        <span className="min-w-0 truncate font-label text-label-md">{label}</span>
+      </span>
+      <span className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
+        {count}
+      </span>
     </button>
   );
 }
 
-/** 知识库目录树：参考文件树的紧凑交互，叶子分类下直接挂知识页，点击文档即预览。 */
+/** 知识库目录树：头部统计与全部折叠、带引导线的分类层级、悬停操作与底部索引汇总。 */
 export default function KnowledgeNavTree({
   categories,
   pages,
@@ -71,6 +90,8 @@ export default function KnowledgeNavTree({
   filtering = false,
   onSelectPage,
   onToggleCheck,
+  onDeletePage,
+  onRenamePage,
   onCollapse,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -138,47 +159,42 @@ export default function KnowledgeNavTree({
 
   const isExpanded = (id: string) => filtering || !collapsed.has(id);
 
-  const renderCategory = (cat: KnowledgeCategory, depth: number) => {
+  const renderPage = (page: KnowledgePageSummary) => (
+    <KnowledgeNavPageRow
+      key={page.id}
+      page={page}
+      active={selectedPageId === page.id}
+      selectMode={selectMode}
+      checked={Boolean(checkedIds?.has(page.id))}
+      onSelectPage={onSelectPage}
+      onToggleCheck={onToggleCheck}
+      onDeletePage={onDeletePage}
+      onRenamePage={onRenamePage}
+    />
+  );
+
+  const renderCategory = (cat: KnowledgeCategory, rootGroup: boolean) => {
     const children = (cat.children ?? []).filter((c) => c.status === "active");
     const ownPages = pagesByCategory.get(cat.id) ?? [];
     const hasItems = children.length > 0 || ownPages.length > 0;
     const expanded = isExpanded(cat.id);
     return (
       <div key={cat.id}>
-        <button
-          type="button"
-          onClick={() => hasItems && toggleCollapse(cat.id)}
-          aria-expanded={hasItems ? expanded : undefined}
-          style={{ paddingLeft: `${8 + depth * 16}px` }}
-          className={`flex w-full items-center gap-1 rounded-sm py-1.5 pr-2 text-left font-label text-label-md transition-colors ${
-            hasItems ? "hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high" : ""
-          } text-light-on-surface dark:text-dark-on-surface`}
-        >
-          <span className={`flex h-4 w-4 shrink-0 items-center justify-center transition-transform duration-state-change ${hasItems ? "opacity-70" : "opacity-0"} ${expanded ? "" : "-rotate-90"}`}>
-            <Icon name="expand_more" size={15} />
-          </span>
-          <Icon name={expanded && hasItems ? "folder_open" : "folder"} size={16} className="shrink-0 text-light-primary/80 dark:text-dark-primary/80" />
-          <span className="min-w-0 flex-1 truncate">{cat.name}</span>
-          <span className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
-            {subtreeCount(cat)}
-          </span>
-        </button>
-        {hasItems && expanded && (
-          <div className="flex flex-col gap-0.5">
-            {children.map((child) => renderCategory(child, depth + 1))}
-            {ownPages.map((page) => (
-              <PageRow
-                key={page.id}
-                page={page}
-                depth={depth + 1}
-                active={selectedPageId === page.id}
-                selectMode={selectMode}
-                checked={Boolean(checkedIds?.has(page.id))}
-                onSelectPage={onSelectPage}
-                onToggleCheck={onToggleCheck}
-              />
-            ))}
-          </div>
+        <FolderRow
+          label={cat.name}
+          count={subtreeCount(cat)}
+          expanded={expanded}
+          hasItems={hasItems}
+          rootGroup={rootGroup}
+          onToggle={() => toggleCollapse(cat.id)}
+        />
+        {hasItems && (
+          <Collapse open={expanded}>
+            <div className={GUIDE_CLASS}>
+              {children.map((child) => renderCategory(child, false))}
+              {ownPages.map(renderPage)}
+            </div>
+          </Collapse>
         )}
       </div>
     );
@@ -186,11 +202,12 @@ export default function KnowledgeNavTree({
 
   const roots = activeCategories.filter((c) => !c.parent_id);
   const uncategorizedExpanded = isExpanded("__uncategorized__");
+  const indexedCount = pages.filter((page) => page.index_status === "ready").length;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-1 pb-1.5">
-        <div className="flex min-w-0 items-center gap-0.5">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-light-outline-variant px-3 dark:border-dark-outline-variant">
+        <div className="flex min-w-0 items-center gap-1">
           {onCollapse && (
             <Button
               variant="ghost"
@@ -200,13 +217,15 @@ export default function KnowledgeNavTree({
               onClick={onCollapse}
               className="shrink-0 text-light-outline dark:text-dark-outline"
             >
-              <Icon name="chevron_left" size={17} />
+              <Icon name="chevron_left" size={18} />
             </Button>
           )}
-          <span className="truncate font-headline text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">分类目录</span>
+          <h2 className="truncate font-headline text-label-lg text-light-on-surface dark:text-dark-on-surface">分类目录</h2>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <span className="mr-1 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">{pages.length} 篇</span>
+        <div className="flex shrink-0 items-center gap-1">
+          <span className="px-1 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
+            {pages.length} 篇
+          </span>
           <Button
             variant="ghost"
             size="icon"
@@ -219,54 +238,46 @@ export default function KnowledgeNavTree({
             <Icon name={allCollapsed ? "unfold_more" : "unfold_less"} size={16} />
           </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
-        <div className="flex flex-col gap-0.5">
-          {roots.map((cat) => renderCategory(cat, 0))}
+      <nav aria-label="文档树" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
+        {roots.map((cat) => renderCategory(cat, true))}
 
-          {uncategorizedPages.length > 0 && (
-            <div>
-              <button
-                type="button"
-                onClick={() => toggleCollapse("__uncategorized__")}
-                aria-expanded={uncategorizedExpanded}
-                style={{ paddingLeft: "8px" }}
-                className="flex w-full items-center gap-1 rounded-sm py-1.5 pr-2 text-left font-label text-label-md text-light-on-surface transition-colors hover:bg-light-surface-container-high dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high"
-              >
-                <span className={`flex h-4 w-4 shrink-0 items-center justify-center opacity-70 transition-transform duration-state-change ${uncategorizedExpanded ? "" : "-rotate-90"}`}>
-                  <Icon name="expand_more" size={15} />
-                </span>
-                <Icon name={uncategorizedExpanded ? "folder_open" : "folder"} size={16} className="shrink-0 text-light-outline dark:text-dark-outline" />
-                <span className="min-w-0 flex-1 truncate">未分类</span>
-                <span className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">{uncategorizedPages.length}</span>
-              </button>
-              {uncategorizedExpanded && (
-                <div className="flex flex-col gap-0.5">
-                  {uncategorizedPages.map((page) => (
-                    <PageRow
-                      key={page.id}
-                      page={page}
-                      depth={1}
-                      active={selectedPageId === page.id}
-                      selectMode={selectMode}
-                      checked={Boolean(checkedIds?.has(page.id))}
-                      onSelectPage={onSelectPage}
-                      onToggleCheck={onToggleCheck}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+        {uncategorizedPages.length > 0 && (
+          <div>
+            <FolderRow
+              label="未分类"
+              count={uncategorizedPages.length}
+              expanded={uncategorizedExpanded}
+              hasItems
+              rootGroup
+              mutedFolder
+              onToggle={() => toggleCollapse("__uncategorized__")}
+            />
+            <Collapse open={uncategorizedExpanded}>
+              <div className={GUIDE_CLASS}>{uncategorizedPages.map(renderPage)}</div>
+            </Collapse>
+          </div>
+        )}
 
-          {roots.length === 0 && uncategorizedPages.length === 0 && (
-            <p className="px-2 py-4 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {filtering ? "没有匹配的知识页。" : "还没有知识页或分类。"}
-            </p>
-          )}
-        </div>
-      </div>
+        {roots.length === 0 && uncategorizedPages.length === 0 && (
+          <p className="px-2 py-4 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            {filtering ? "没有匹配的知识页。" : "还没有知识页或分类。"}
+          </p>
+        )}
+      </nav>
+
+      <footer className="flex shrink-0 items-center justify-between border-t border-light-outline-variant px-3 py-2 dark:border-dark-outline-variant">
+        <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-outline dark:text-dark-outline">
+          <span className="text-light-success">
+            <Icon name="layers" size={15} />
+          </span>
+          已建立向量索引
+        </span>
+        <span className="font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
+          {indexedCount}/{pages.length}
+        </span>
+      </footer>
     </div>
   );
 }

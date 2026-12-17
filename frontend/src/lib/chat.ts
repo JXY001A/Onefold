@@ -1,6 +1,6 @@
 /** 会话相关的类型与请求封装。 */
 
-import { apiRequest, responseErrorText } from "./http";
+import { apiRequest, notifyUnauthorized, responseErrorText } from "./http";
 
 /** 单条用户消息最大字符数，与后端 ChatRequest 校验保持一致 */
 export const MAX_MESSAGE_CHARS = 1000;
@@ -130,6 +130,7 @@ export async function fetchConversations(days = 20): Promise<Conversation[]> {
   const res = await fetch(`/api/conversations?days=${days}`, {
     credentials: "include",
   });
+  if (res.status === 401) notifyUnauthorized("/api/conversations");
   if (!res.ok) throw new Error(`加载会话列表失败：${await responseErrorText(res)}`);
   const rows: ConversationRow[] = await res.json();
   return rows.map((r) => ({
@@ -197,6 +198,7 @@ export async function fetchMessages(conversationId: string): Promise<ChatMessage
   const res = await fetch(`/api/conversations/${conversationId}/messages?limit=1000`, {
     credentials: "include",
   });
+  if (res.status === 401) notifyUnauthorized(`/api/conversations/${conversationId}/messages`);
   if (res.status === 404) throw new Error("会话不存在或无权访问");
   if (!res.ok) throw new Error(`加载历史消息失败：${await responseErrorText(res)}`);
   const rows: MessageRow[] = await res.json();

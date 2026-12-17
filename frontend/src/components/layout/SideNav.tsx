@@ -40,7 +40,7 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
   };
 
   return (
-    <aside className={`chat-nav flex w-full shrink-0 flex-col border-b border-light-outline-variant bg-light-surface-container-low dark:border-dark-outline-variant dark:bg-dark-surface-container-low lg:border-b-0 lg:border-r ${compact ? "lg:w-[224px]" : "lg:w-[240px]"}`}>
+    <div className="flex h-full min-h-0 w-full flex-col">
       <div className="flex flex-col gap-gutter-md p-gutter-md">
         {/* 品牌 + 收起 */}
         <div className="flex items-center gap-2">
@@ -125,7 +125,7 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
       </div>
 
       <NavUser compact={compact} />
-    </aside>
+    </div>
   );
 }
 
@@ -136,7 +136,22 @@ export default function SideNav() {
   const inspectorOpen = useWorkspace((s) => s.inspectorOpen);
   const inspectorExpanded = useWorkspace((s) => s.inspectorExpanded);
   const narrow = useNarrowViewport();
-  if (focusMode) return <NavRail />;
-  if (collapsed && !narrow) return <NavRail />;
-  return <ExpandedNav compact={inspectorOpen && inspectorExpanded && !narrow} />;
+  const compact = inspectorOpen && inspectorExpanded && !narrow;
+  const rail = focusMode || (collapsed && !narrow);
+  const widthClass = rail ? "w-[60px]" : compact ? "w-full lg:w-[224px]" : "w-full lg:w-[240px]";
+
+  return (
+    <aside
+      className={`chat-nav flex min-h-0 shrink-0 flex-col overflow-hidden border-light-outline-variant bg-light-surface-container-low transition-[width] duration-200 ease-out motion-reduce:transition-none dark:border-dark-outline-variant dark:bg-dark-surface-container-low ${
+        rail ? "border-r" : "border-b lg:border-b-0 lg:border-r"
+      } ${widthClass}`}
+    >
+      <div
+        key={rail ? "rail" : compact ? "compact" : "expanded"}
+        className="flex h-full min-h-0 w-full flex-1 flex-col animate-context-fade-in"
+      >
+        {rail ? <NavRail /> : <ExpandedNav compact={compact} />}
+      </div>
+    </aside>
+  );
 }

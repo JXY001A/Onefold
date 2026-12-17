@@ -1,4 +1,4 @@
-import { apiErrorText } from "./http";
+import { apiErrorText, notifyUnauthorized } from "./http";
 import type { Citation } from "./chat";
 import type { ActivityTool } from "./activity";
 import type { ToolData } from "./tools";
@@ -121,6 +121,7 @@ export async function* streamChat(
   });
 
   if (!res.ok) {
+    if (res.status === 401) notifyUnauthorized(opts.url ?? "/api/chat");
     const text = await res.text().catch(() => "");
     throw new HttpError(res.status, text);
   }

@@ -142,3 +142,22 @@
 .chat-report .katex-display > .katex {
   white-space: nowrap;
 }
+
+/* Mermaid 图表：svg 随卡片宽度缩放，超高时在卡片内滚动；源码沿用代码块排版但去掉外层间距 */
+.mermaid-block .mermaid-canvas > svg {
+  display: block;
+  margin: 0 auto;
+}
+.mermaid-zoom-canvas > svg {
+  display: block;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  margin: 0 auto;
+}
+.mermaid-block .mermaid-source {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}

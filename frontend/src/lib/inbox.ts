@@ -1,6 +1,6 @@
 /** 通用消息盒子：REST + SSE 事件。 */
 
-import { apiRequest } from "./http";
+import { apiRequest, notifyUnauthorized } from "./http";
 import { parseSSE } from "./sse";
 
 export type InboxItem = {
@@ -61,6 +61,7 @@ export async function* streamInbox(after: number, signal: AbortSignal): AsyncGen
     credentials: "include",
     signal,
   });
+  if (res.status === 401) notifyUnauthorized("/api/inbox/stream");
   if (!res.ok || !res.body) throw new Error(`消息流连接失败（${res.status}）`);
   for await (const evt of parseSSE(res.body)) {
     const data = JSON.parse(evt.data || "{}");

@@ -12,10 +12,41 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{STATUS_LABEL[status] ?? status}</Badge>;
 }
 
-export function IndexStatusBadge({ status, compact = false }: { status?: string | null; compact?: boolean }) {
+export function IndexStatusBadge({
+  status,
+  compact = false,
+  variant = "icon",
+}: {
+  status?: string | null;
+  compact?: boolean;
+  variant?: "icon" | "layers";
+}) {
   if (status !== "ready" && status !== "pending" && status !== "failed") return null;
   const title =
     status === "ready" ? "已建立索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
+  if (variant === "layers") {
+    // 目录树与详情标题统一使用绿色 layers 图标（Onefold 暗色 success 为青色，这里固定用 light-success 保持绿色）
+    const layerTitle =
+      status === "ready" ? "已建立向量索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
+    const layerTone =
+      status === "ready"
+        ? "text-light-success"
+        : status === "pending"
+          ? "text-light-warning dark:text-dark-warning"
+          : "text-light-error dark:text-dark-error";
+    return (
+      <span
+        title={layerTitle}
+        aria-label={layerTitle}
+        role="img"
+        className={`inline-flex shrink-0 items-center ${layerTone} ${
+          status === "pending" ? "animate-pulse motion-reduce:animate-none" : ""
+        }`}
+      >
+        <Icon name="layers" size={15} />
+      </span>
+    );
+  }
   const icon = status === "ready" ? "check_circle" : status === "pending" ? "sync" : "error";
   const tone =
     status === "ready"

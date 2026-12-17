@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import MarkdownContent from "../components/common/MarkdownContent";
 import ConfirmDialog from "../components/knowledge/ConfirmDialog";
 import { FormatBadge, StatusBadge } from "../components/knowledge/KnowledgeBits";
+import { KnowledgeDetailSkeleton } from "../components/knowledge/KnowledgeSkeleton";
 import Button from "../components/ui/button";
 import Icon from "../components/ui/Icon";
 import { Card, EmptyText } from "../components/ui/kit";
@@ -55,8 +56,12 @@ export default function KnowledgePreview() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-light-background font-body text-body-sm text-light-on-surface-variant dark:bg-dark-background dark:text-dark-on-surface-variant">
-        正在加载预览…
+      <div className="min-h-screen bg-light-background dark:bg-dark-background">
+        <div className="mx-auto max-w-[900px] px-gutter-xl py-gutter-lg">
+          <div className="rounded-md border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface">
+            <KnowledgeDetailSkeleton />
+          </div>
+        </div>
       </div>
     );
   }
