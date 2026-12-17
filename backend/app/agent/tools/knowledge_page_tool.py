@@ -15,6 +15,8 @@ from app.models import KnowledgeCategory, KnowledgeCollection, KnowledgePage, Kn
 from app.services.knowledge import extract, store, taxonomy
 from app.services.knowledge.bundles import bundle_text, save_bundle
 from app.services.knowledge.errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
+from app.services.sandbox import workspace
+from app.services.sandbox.path_safety import PathSafetyError
 from ..policy import access_from_scope, ensure_personal_manage
 from .tool_context import ToolScope
 
@@ -50,7 +52,10 @@ _READ_SPEC = {
     "function": {
         "name": READ_KNOWLEDGE_PAGE,
         "description": "读取指定知识页的内容与元信息。可读当前线上版本、待确认版本或指定历史版本；"
-        "HTML 页面返回抽取后的正文文本。返回 page_id、version_id、版本号、状态与正文。",
+        "Markdown 返回正文文本。HTML 页面返回抽取正文，并把完整单文件 HTML 源码导出到会话工作区 source_path；"
+        "修改 HTML 时可用 read_file 查看或 run_code 在工作区直接改写该文件（大文件不要用 write_file 整文件覆盖），"
+        "再调用 save_knowledge_page_draft 传 workspace_html_path 生成待确认草稿。"
+        "返回 page_id、version_id、版本号、状态、正文与 HTML source_path。",
         "parameters": {
             "type": "object",
             "properties": {
@@ -82,6 +87,7 @@ _SAVE_SPEC = {
                 "category_id": {"type": "string", "description": "新建页面使用的已有分类 ID，可空"},
                 "markdown_content": {"type": "string", "description": "完整 Markdown 正文"},
                 "html_content": {"type": "string", "description": "完整单文件自包含 HTML（CSS/JS/图片内联，无外部依赖）"},
+                "workspace_html_path": {"type": "string", "description": "可选：工作区中的 HTML 源码文件路径（如 /workspace/knowledge-pages/<page_id>.html）；修改已有 HTML 页时优先使用，避免传超长 html_content"},
                 "base_version_id": {"type": "string", "description": "修改所基于的版本 ID；期间页面已发布新版本会返回冲突"},
                 "change_summary": {"type": "string", "description": "变更说明"},
             },
@@ -164,7 +170,38 @@ def _list_sync(scope: ToolScope, args: dict):
     return items, total
 
 
-def _page_content_sync(owner: str, page_id: str, version_id: str | None) -> dict:
+def _export_html_source(
+    owner_key: str,
+    conversation_id: str | None,
+    skill_ids: frozenset[str],
+    page_id: str,
+    html: str,
+) -> str | None:
+    """把 HTML 源码写入会话工作区，供 Agent 用文件/代码工具精确修改。"""
+    if not conversation_id or owner_key.startswith("guest:") or not html:
+        return None
+    virtual = f"/workspace/knowledge-pages/{page_id}.html"
+    try:
+        workspace.write_bytes(
+            owner_key,
+            conversation_id,
+            skill_ids,
+            virtual,
+            html.encode("utf-8"),
+        )
+    except (PathSafetyError, OSError):
+        return None
+    return virtual
+
+
+def _page_content_sync(
+    owner: str,
+    page_id: str,
+    version_id: str | None,
+    *,
+    conversation_id: str | None = None,
+    skill_ids: frozenset[str] = frozenset(),
+) -> dict:
     with SessionLocal() as db:
         page = db.get(KnowledgePage, page_id)
         if page is None or page.owner_key != owner:
@@ -175,10 +212,16 @@ def _page_content_sync(owner: str, page_id: str, version_id: str | None) -> dict
         version = db.get(KnowledgePageVersion, vid)
         if version is None or version.page_id != page.id:
             raise KnowledgeNotFound("知识页版本不存在")
+        source_path: str | None = None
+        source_chars = 0
         if version.content_type == "html":
             content = ""
             if version.bundle_id and version.html_entry_path:
                 html = bundle_text(db, version.bundle_id, version.html_entry_path)
+                source_chars = len(html)
+                source_path = _export_html_source(
+                    owner, conversation_id, skill_ids, page.id, html
+                )
                 blocks = extract.html_blocks(html)
                 content = "\n\n".join(
                     (f"## {b.heading_path}\n" if b.heading_path else "") + b.text for b in blocks
@@ -201,6 +244,8 @@ def _page_content_sync(owner: str, page_id: str, version_id: str | None) -> dict
             "pending_version_id": page.pending_version_id,
             "content": content[:14000],
             "content_truncated": len(content) > 14000,
+            "source_path": source_path,
+            "source_chars": source_chars,
         }
 
 
@@ -316,6 +361,7 @@ def _save_sync(scope: ToolScope, args: dict) -> dict:
         content_type = base_version.content_type if base_version else page.format
         markdown = args.get("markdown_content")
         html_content = args.get("html_content")
+        workspace_html_path = str(args.get("workspace_html_path") or "").strip()
         if content_type == "markdown" and markdown is not None and str(markdown).strip():
             version = store.create_pending_version(
                 db,
@@ -330,9 +376,29 @@ def _save_sync(scope: ToolScope, args: dict) -> dict:
                 source_run_id=scope.run_id,
             )
         else:
-            if content_type != "html" or html_content is None or not str(html_content).strip():
-                raise KnowledgeError("HTML 页面修改请提供完整的单文件自包含 html_content")
-            html = str(html_content)
+            if content_type != "html":
+                raise KnowledgeError("Markdown 页面修改请提供 markdown_content")
+            html = ""
+            if workspace_html_path:
+                if not scope.conversation_id:
+                    raise KnowledgeError("当前会话没有可用工作区，无法读取 workspace_html_path")
+                try:
+                    raw_bytes = workspace.read_bytes(
+                        owner,
+                        scope.conversation_id,
+                        scope.skill_ids,
+                        workspace_html_path,
+                        max_bytes=32 * 1024 * 1024,
+                    )["data"]
+                    html = raw_bytes.decode("utf-8")
+                except (PathSafetyError, OSError, UnicodeDecodeError) as exc:
+                    raise KnowledgeError(f"读取工作区 HTML 文件失败：{exc}") from exc
+            elif html_content is not None:
+                html = str(html_content)
+            if not html.strip():
+                raise KnowledgeError(
+                    "HTML 页面修改请提供 workspace_html_path 或完整的单文件自包含 html_content"
+                )
             _ensure_self_contained_html(html)
             entry = (base_version.html_entry_path if base_version else None) or "index.html"
             bundle = save_bundle(db, owner, {entry: html.encode("utf-8")}, root_entry=entry)
@@ -473,6 +539,8 @@ async def run_read_knowledge_page(args: dict, scope: ToolScope | None):
             owner,
             str(args.get("page_id") or "").strip(),
             str(args.get("version_id") or "").strip() or None,
+            conversation_id=scope.conversation_id,
+            skill_ids=scope.skill_ids,
         )
     except Exception as exc:
         return f"读取知识页失败：{exc}", "读取知识页失败", False, str(exc), None
@@ -483,8 +551,16 @@ async def run_read_knowledge_page(args: dict, scope: ToolScope | None):
         f"{'（category_id=' + data['category_id'] + '）' if data.get('category_id') else ''}\n"
         f"当前线上版本={data['current_published_version_id'] or '无'}；待确认版本={data['pending_version_id'] or '无'}\n"
     )
+    source_hint = ""
+    if data.get("source_path"):
+        source_hint = (
+            f"\n完整 HTML 源码已导出到工作区：{data['source_path']}（{data.get('source_chars', 0)} 字符）。"
+            "可用 read_file 查看，或用 run_code 在工作区精确修改该文件；"
+            "保存草稿时调用 save_knowledge_page_draft 并传 workspace_html_path。\n"
+        )
     text = (
         meta
+        + source_hint
         + f"<knowledge_page>\n{data['content']}\n</knowledge_page>"
         + ("\n（内容已截断）" if data["content_truncated"] else "")
     )
