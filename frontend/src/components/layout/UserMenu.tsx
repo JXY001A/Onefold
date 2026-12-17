@@ -2,7 +2,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { logout } from "../../lib/auth";
-import { ROLE_LABEL } from "../../lib/roles";
+import { canUseAdmin, ROLE_LABEL } from "../../lib/roles";
 import { useInbox } from "../../store/inbox";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
@@ -24,6 +24,7 @@ export default function UserMenu({ rail = false, compact = false }: Props) {
   const initial = (me?.username || me?.email || "访").slice(0, 1).toUpperCase();
   const name = me?.username || me?.email || "游客";
   const role = me ? ROLE_LABEL[me.role] : "";
+  const isAdmin = canUseAdmin(me?.role);
 
   const onLogout = async () => {
     if (!window.confirm("退出登录后将以游客身份继续，确定吗？")) return;
@@ -78,6 +79,14 @@ export default function UserMenu({ rail = false, compact = false }: Props) {
               研究记忆
             </span>
           </DropdownMenu.Item>
+          {isAdmin && (
+            <DropdownMenu.Item className={ITEM} onSelect={() => navigate("/admin")}>
+              <span className="flex items-center gap-2">
+                <Icon name="admin_panel_settings" size={16} />
+                后台管理
+              </span>
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Separator className="my-1 h-px bg-light-outline-variant dark:bg-dark-outline-variant" />
           {me?.kind === "user" ? (
             <DropdownMenu.Item className={ITEM} onSelect={() => void onLogout()}>

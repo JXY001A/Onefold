@@ -8,7 +8,7 @@
     memory    记忆开关、记忆本体、提取队列、变更审计
 """
 
-from .account import AuditLog, EmailCode, GuestSession, UsageDaily, User, Visit
+from .account import AuditLog, EmailCode, GuestSession, IpGeoCache, UsageDaily, User, Visit
 from .chat import Conversation, ConversationSummary, Message, Run, ToolCall
 from .skill import ConversationSkill, ConversationSkillChange
 from .context import ContextSnapshot
@@ -62,6 +62,7 @@ __all__ = [
     "KnowledgePageVersion",
     "KnowledgeTag",
     "GuestSession",
+    "IpGeoCache",
     "MemoryEvent",
     "MemoryItem",
     "MemoryJob",

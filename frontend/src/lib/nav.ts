@@ -1,10 +1,7 @@
-import type { Role } from "./roles";
-
 export type NavItem = {
   to: string;
   label: string;
   icon: string;
-  adminOnly?: boolean;
   capability?: string;
 };
 
@@ -16,17 +13,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/documents", label: "资料文档", icon: "folder_open" },
   { to: "/memory", label: "研究记忆", icon: "psychology" },
   { to: "/skills", label: "Skill", icon: "extension" },
-  { to: "/admin", label: "后台", icon: "admin_panel_settings", adminOnly: true },
 ];
 
-export function visibleNav(
-  role: Role | undefined,
-  isAdmin: boolean,
-  capabilities: string[] = [],
-): NavItem[] {
-  return NAV_ITEMS.filter((n) => {
-    if (n.adminOnly && !isAdmin) return false;
-    if (n.capability && !capabilities.includes(n.capability)) return false;
-    return true;
-  });
+export function visibleNav(capabilities: string[] = []): NavItem[] {
+  return NAV_ITEMS.filter((n) => !n.capability || capabilities.includes(n.capability));
 }

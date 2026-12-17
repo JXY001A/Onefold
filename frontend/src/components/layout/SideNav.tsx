@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { canUseAdmin } from "../../lib/roles";
 import { visibleNav } from "../../lib/nav";
 import { useWorkspace } from "../../store/workspace";
 import Button from "../ui/button";
@@ -32,7 +31,7 @@ function ExpandedNav({ compact = false }: { compact?: boolean }) {
   const toggleNav = useWorkspace((s) => s.toggleNav);
   const startNew = useWorkspace((s) => s.startNew);
   const running = useWorkspace((s) => s.running);
-  const items = visibleNav(me?.role, canUseAdmin(me?.role), me?.capabilities);
+  const items = visibleNav(me?.capabilities);
 
   const newResearch = () => {
     startNew();
@@ -142,7 +141,7 @@ export default function SideNav() {
 
   return (
     <aside
-      className={`chat-nav flex min-h-0 shrink-0 flex-col overflow-hidden border-light-outline-variant bg-light-surface-container-low transition-[width] duration-200 ease-out motion-reduce:transition-none dark:border-dark-outline-variant dark:bg-dark-surface-container-low ${
+      className={`chat-nav flex min-h-0 shrink-0 flex-col overflow-hidden border-light-outline-variant bg-light-surface-container-low transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none dark:border-dark-outline-variant dark:bg-dark-surface-container-low lg:opacity-60 lg:hover:opacity-100 lg:focus-within:opacity-100 ${
         rail ? "border-r" : "border-b lg:border-b-0 lg:border-r"
       } ${widthClass}`}
     >
