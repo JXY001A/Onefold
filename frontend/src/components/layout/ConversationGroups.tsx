@@ -76,10 +76,10 @@ export default function ConversationGroups({ compact = false }: { compact?: bool
                 <div key={c.id} className="group relative">
                   <SelectableRow
                     selected={active}
-                    disabled={running}
+                    disabled={running && !active}
                     onSelect={() => select(c)}
                     className={`${active ? "border-light-outline-variant bg-light-surface dark:border-transparent dark:bg-dark-surface-container" : "border-transparent hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"} flex w-full items-center justify-between gap-1 rounded border px-gutter-sm py-1.5 pr-8 text-left transition-colors duration-state-change`}
-                    title={c.title}
+                    title={running && active ? "生成中，点击返回对话" : c.title}
                   >
                     <span className="flex min-w-0 items-center gap-1">
                       {active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary" />}

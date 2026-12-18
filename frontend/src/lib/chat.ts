@@ -99,6 +99,15 @@ export function appendFileParts(message: ChatMessage, files: FileRef[]): ChatMes
   return changed ? { ...message, parts } : message;
 }
 
+/** 新会话空态推荐问题：后端按记忆/最近活动/知识库生成，否则回退系统能力。 */
+export async function fetchChatSuggestions(): Promise<{ suggestions: string[]; source: string }> {
+  const res = await fetch("/api/suggestions", { credentials: "include" });
+  if (res.status === 401) notifyUnauthorized("/api/suggestions");
+  if (!res.ok) throw new Error(`加载推荐问题失败：${await responseErrorText(res)}`);
+  const data = (await res.json()) as { suggestions?: string[]; source?: string };
+  return { suggestions: data.suggestions ?? [], source: data.source ?? "default" };
+}
+
 /** 侧栏一条会话。后端字段是 snake_case，这里统一转成前端习惯的驼峰。 */
 export type Conversation = {
   id: string;

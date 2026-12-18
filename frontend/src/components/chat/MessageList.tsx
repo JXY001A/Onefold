@@ -19,6 +19,7 @@ type Props = {
   activity?: RunActivityState | null;
   error?: string | null;
   onPick?: (text: string) => void;
+  suggestions?: string[];
   focus?: boolean;
   expanded?: boolean;
   running?: boolean;
@@ -35,6 +36,7 @@ export default function MessageList({
   activity,
   error,
   onPick,
+  suggestions = [],
   focus = false,
   expanded = false,
   running = false,
@@ -96,7 +98,7 @@ export default function MessageList({
       <div ref={list.scrollRef} onScroll={list.onScroll} className="relative lg:h-full lg:overflow-y-auto">
         <div className={`mx-auto flex w-full flex-col ${width}`}>
           <PlanStrip plan={plan ?? null} />
-          {messages.length === 0 && <MessageEmptyState onPick={onPick} />}
+          {messages.length === 0 && <MessageEmptyState onPick={onPick} suggestions={suggestions} />}
 
           {list.hiddenCount > 0 && (
             <div className="flex justify-center">

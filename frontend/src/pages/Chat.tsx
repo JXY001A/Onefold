@@ -7,26 +7,26 @@ import WorkspaceHeader from "../components/chat/WorkspaceHeader";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useConversationSkills } from "../hooks/useConversationSkills";
-import { useChatStream } from "../hooks/useChatStream";
 import type { TurnJumpTarget } from "../hooks/useMessageList";
 import { useChatAttachments } from "../hooks/useChatAttachments";
-import { MAX_MESSAGE_CHARS } from "../lib/chat";
+import { MAX_MESSAGE_CHARS, fetchChatSuggestions } from "../lib/chat";
 import { fetchCategories, fetchKnowledgePage, fetchKnowledgePages, type KnowledgeCategory, type KnowledgePageSummary } from "../lib/knowledge";
 import { extractPlan } from "../lib/plan";
 import { useWorkspace } from "../store/workspace";
+import { useChatStreamContext } from "../context/ChatStreamContext";
 
 export default function Chat() {
   const location = useLocation();
   const navigate = useNavigate();
   const [input, setInput] = useState("");
-  const [roundSeq, setRoundSeq] = useState(0);
   const [turnJump, setTurnJump] = useState<TurnJumpTarget | null>(null);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [knowledgePages, setKnowledgePages] = useState<KnowledgePageSummary[]>([]);
   const [knowledgeCategories, setKnowledgeCategories] = useState<KnowledgeCategory[]>([]);
   const [publicKnowledgePages, setPublicKnowledgePages] = useState<KnowledgePageSummary[]>([]);
   const [publicKnowledgeCategories, setPublicKnowledgeCategories] = useState<KnowledgeCategory[]>([]);
   const [selectedKnowledge, setSelectedKnowledge] = useState<KnowledgePageSummary[]>([]);
-  const { me, refresh: refreshMe } = useAuth();
+  const { me } = useAuth();
   const toast = useToast();
   const messages = useWorkspace((s) => s.messages);
   const plan = useMemo(() => extractPlan(messages), [messages]);
@@ -37,27 +37,21 @@ export default function Chat() {
   const focusMode = useWorkspace((s) => s.focusMode);
   const inspectorOpen = useWorkspace((s) => s.inspectorOpen);
   const inspectorExpanded = useWorkspace((s) => s.inspectorExpanded);
-  const setMessages = useWorkspace((s) => s.setMessages);
-  const setActiveId = useWorkspace((s) => s.setActiveId);
-  const setRunning = useWorkspace((s) => s.setRunning);
-  const refresh = useWorkspace((s) => s.refresh);
+  const {
+    running,
+    activity,
+    error,
+    quotaExceeded,
+    resetQuota,
+    send,
+    abort,
+    roundSeq,
+  } = useChatStreamContext();
   const skillState = useConversationSkills(activeId, roundSeq);
   const { attachments, addFiles, remove, clear } = useChatAttachments((message) =>
     toast.push("error", message),
   );
 
-  const { running, activity, error, quotaExceeded, resetQuota, send, abort } = useChatStream({
-    setMessages,
-    conversationId: activeId,
-    onConversation: setActiveId,
-    onRoundDone: () => {
-      setRoundSeq((value) => value + 1);
-      void refresh();
-      void refreshMe();
-    },
-  });
-
-  useEffect(() => setRunning(running), [running, setRunning]);
 
   // 确认卡片提交修改意见后，把意见作为新一轮用户消息继续发给 Agent 重新规划
   useEffect(() => {
@@ -80,6 +74,19 @@ export default function Chat() {
     window.addEventListener("onefold:chat-edit", handler);
     return () => window.removeEventListener("onefold:chat-edit", handler);
   }, []);
+
+  // 新会话空态推荐问题：身份切换、轮次结束或新建会话时刷新
+  useEffect(() => {
+    let cancelled = false;
+    void fetchChatSuggestions()
+      .then((data) => {
+        if (!cancelled && data.suggestions.length > 0) setSuggestions(data.suggestions);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [me?.kind, activeId, roundSeq]);
 
   // 从知识库「让 Agent 修改」跳转过来：预填修改提示并引用对应知识页
   const editTarget = (location.state as { knowledgeEditTarget?: { pageId: string; title?: string } } | null)?.knowledgeEditTarget;
@@ -182,6 +189,7 @@ export default function Chat() {
             activity={activity}
             error={storeError ?? error}
             onPick={setInput}
+            suggestions={suggestions}
             focus={focusMode}
             expanded={expandedView}
             running={running}
