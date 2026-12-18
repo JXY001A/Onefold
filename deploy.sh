@@ -24,7 +24,8 @@ cd "$(dirname "$0")"
 # 从 .env 读取可选监控配置。
 # 不直接 source .env：密码/令牌可能含 shell 特殊字符，避免被解释执行。
 env_value() {
-  grep -E "^$1=" .env 2>/dev/null | tail -n 1 | cut -d= -f2-
+  # .env 里可选配置缺省时返回空串，不能让 grep 的非 0 退出码打断 set -e
+  grep -E "^$1=" .env 2>/dev/null | tail -n 1 | cut -d= -f2- || true
 }
 OBS_ENABLED=${ENABLE_OBS:-$(env_value ENABLE_OBS)}
 OBS_AGENT_KEY=${BESZEL_AGENT_KEY:-$(env_value BESZEL_AGENT_KEY)}
