@@ -362,6 +362,27 @@ def test_html_single_file_inlined_and_enforced():
             )
         )
         assert result[2] is False and "单文件" in result[0]
+        # 外部 CSS url 仍应拒绝
+        external_css = '<html><head><style>body{background:url("https://cdn.example/x.png")}</style></head><body>x</body></html>'
+        external_result = asyncio.run(
+            kp.run_save_knowledge_page_draft(
+                {"title": "外部样式 HTML", "format": "html", "html_content": external_css}, scope
+            )
+        )
+        assert external_result[2] is False and "单文件" in external_result[0]
+        # 内联 JS 中的 URL(...) 不能被误判为 CSS url()
+        js_url_html = (
+            '<html><head><style>.demo{width:720px;margin:0 auto}</style></head>'
+            '<body><h1>脚本 URL 校验</h1>'
+            '<script>const u = Url(o.id, t.options.baseURL); const s = \'<link href="https://example.com">\';</script>'
+            '</body></html>'
+        )
+        js_url_result = asyncio.run(
+            kp.run_save_knowledge_page_draft(
+                {"title": "脚本 URL HTML", "format": "html", "html_content": js_url_html}, scope
+            )
+        )
+        assert js_url_result[2] is True, js_url_result[0]
         # 自包含 HTML 可以保存
         good_html = '<html><head><style>body{color:#111}</style></head><body><h1>自包含</h1><script>window.x=1</script></body></html>'
         result = asyncio.run(
