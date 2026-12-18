@@ -173,6 +173,9 @@ services:
       POSTGRES_USER: onefold
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-onefold}
       POSTGRES_DB: onefold
+    # 仅绑定本机回环地址，供 SSH 隧道连接调试；不直接暴露公网
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
