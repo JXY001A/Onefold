@@ -20,7 +20,7 @@ const ITEM_ICON: Record<PlanItemStatus, string> = {
   skipped: "remove_circle",
 };
 
-/** 聊天顶部的 Run 级任务计划条；完成后折叠，新 Run 自然隐藏。 */
+/** 仅当前 Run 运行中展示的任务计划条；本轮结束后由上层隐藏，不在历史会话残留。 */
 export default function PlanStrip({ plan }: { plan: RunPlan | null }) {
   const [open, setOpen] = useState(false);
   if (!plan || plan.items.length === 0) return null;

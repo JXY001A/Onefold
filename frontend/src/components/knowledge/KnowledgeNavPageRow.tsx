@@ -97,7 +97,7 @@ export default function KnowledgeNavPageRow({
           }}
           className="!h-6 min-w-0 flex-1 !rounded-sm !px-1.5 !py-0 !text-label-md"
         />
-        <IndexStatusBadge status={page.index_status} variant="layers" />
+        <IndexStatusBadge status={page.index_status} error={page.index_error} variant="layers" />
       </div>
     );
   }
@@ -157,7 +157,7 @@ export default function KnowledgeNavPageRow({
         )}
       </button>
 
-      <IndexStatusBadge status={page.index_status} variant="layers" />
+      <IndexStatusBadge status={page.index_status} error={page.index_error} variant="layers" />
 
       {actionCount > 0 && (
         <div

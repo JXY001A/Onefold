@@ -455,7 +455,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
                     <Icon name="edit" size={12} />
                   </Button>
                 )}
-                <IndexStatusBadge status={page.index_status} variant="layers" />
+                <IndexStatusBadge status={page.index_status} error={page.index_error} variant="layers" />
               </span>
             )}
             <FormatBadge format={page.format} />

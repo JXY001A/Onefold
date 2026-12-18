@@ -177,7 +177,7 @@ export default function Chat() {
           <MessageList
             messages={messages}
             loading={loading}
-            plan={plan}
+            plan={running ? plan : null}
             status={loading ? "加载历史…" : ""}
             activity={activity}
             error={storeError ?? error}

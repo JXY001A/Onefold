@@ -52,6 +52,10 @@ services:
     env_file: [.env]
     environment:
       DATABASE_URL: postgresql+psycopg://onefold:${POSTGRES_PASSWORD:-onefold}@db:5432/onefold
+      # 知识页 bundle / 上传文件都在 ./data 下；不挂卷会导致 shadows 索引报“资源文件不存在”
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
     depends_on:
       db:
         condition: service_healthy

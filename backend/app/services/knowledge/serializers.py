@@ -165,10 +165,17 @@ def normalize_index_status(doc_status: str | None, index_status: str | None) -> 
     return None
 
 
-def page_index_status(db: Session, page_id: str) -> str | None:
-    """当前生效影子文档（非归档）的索引状态，供页面显示索引徽标。"""
+def _index_info(doc_status: str | None, index_status: str | None, error: str | None) -> tuple[str | None, str | None]:
+    """把影子文档状态归一为徽标状态，并在失败时附带精简后的错误原因。"""
+    status = normalize_index_status(doc_status, index_status)
+    detail = (error or "").strip()[:300] or None if status == "failed" else None
+    return status, detail
+
+
+def page_index_info(db: Session, page_id: str) -> tuple[str | None, str | None]:
+    """当前生效影子文档（非归档）的索引状态与失败原因。"""
     row = db.execute(
-        select(Document.status, Document.index_status)
+        select(Document.status, Document.index_status, Document.error)
         .where(
             Document.source_kind == "knowledge_page",
             Document.source_page_id == page_id,
@@ -178,12 +185,17 @@ def page_index_status(db: Session, page_id: str) -> str | None:
         .limit(1)
     ).first()
     if row is None:
-        return None
-    return normalize_index_status(row.status, row.index_status)
+        return None, None
+    return _index_info(row.status, row.index_status, row.error)
 
 
-def index_status_map(db: Session, page_ids: list[str]) -> dict[str, str | None]:
-    """批量读取页面索引状态，避免列表页逐篇查询。"""
+def page_index_status(db: Session, page_id: str) -> str | None:
+    """当前生效影子文档（非归档）的索引状态，供页面显示索引徽标。"""
+    return page_index_info(db, page_id)[0]
+
+
+def index_info_map(db: Session, page_ids: list[str]) -> dict[str, tuple[str | None, str | None]]:
+    """批量读取页面索引状态与失败原因，避免列表页逐篇查询。"""
     if not page_ids:
         return {}
     rows = db.execute(
@@ -191,6 +203,7 @@ def index_status_map(db: Session, page_ids: list[str]) -> dict[str, str | None]:
             Document.source_page_id,
             Document.status,
             Document.index_status,
+            Document.error,
         )
         .where(
             Document.source_kind == "knowledge_page",
@@ -199,12 +212,17 @@ def index_status_map(db: Session, page_ids: list[str]) -> dict[str, str | None]:
         )
         .order_by(Document.created_at.desc())
     ).all()
-    result: dict[str, str | None] = {}
+    result: dict[str, tuple[str | None, str | None]] = {}
     for row in rows:
         if row.source_page_id in result:
             continue
-        result[row.source_page_id] = normalize_index_status(row.status, row.index_status)
+        result[row.source_page_id] = _index_info(row.status, row.index_status, row.error)
     return result
+
+
+def index_status_map(db: Session, page_ids: list[str]) -> dict[str, str | None]:
+    """兼容旧调用：只返回索引状态。"""
+    return {page_id: info[0] for page_id, info in index_info_map(db, page_ids).items()}
 
 
 def publication_map(db: Session, page_ids: list[str]) -> dict[str, KnowledgePage]:
@@ -233,6 +251,7 @@ def serialize_page(
     *,
     current_version: KnowledgePageVersion | None = None,
     index_status: str | None | object = _UNSET,
+    index_error: str | None | object = _UNSET,
     publications: dict[str, KnowledgePage] | object = _UNSET,
 ) -> dict:
     cats = category_map(db, page.owner_key)
@@ -242,8 +261,12 @@ def serialize_page(
         version = db.get(KnowledgePageVersion, page.current_published_version_id)
     pending = db.get(KnowledgePageVersion, page.pending_version_id) if page.pending_version_id else None
     version_no = version.version_no if version else (pending.version_no if pending else 0)
-    if index_status is _UNSET:
-        index_status = page_index_status(db, page.id)
+    if index_status is _UNSET or index_error is _UNSET:
+        resolved_status, resolved_error = page_index_info(db, page.id)
+        if index_status is _UNSET:
+            index_status = resolved_status
+        if index_error is _UNSET:
+            index_error = resolved_error
     is_public_copy = page.owner_key == PUBLIC_OWNER_KEY
     publication = None
     if not is_public_copy:
@@ -286,6 +309,7 @@ def serialize_page(
         "published_at": page.published_at,
         "archived_at": page.archived_at,
         "index_status": index_status,
+        "index_error": index_error,
         "scope": "public" if is_public_copy else "personal",
         "is_public_copy": is_public_copy,
         "source_page_id": page.source_page_id,
