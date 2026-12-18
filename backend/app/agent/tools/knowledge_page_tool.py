@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+from html.parser import HTMLParser
 import re
 
 from app.db import SessionLocal
@@ -249,29 +250,90 @@ def _page_content_sync(
         }
 
 
-_DEP_TAG_RE = re.compile(
-    r"""<(?:link|script|img|source|iframe|video|audio)\b[^>]*\b(?:src|href)\s*=\s*["']([^"']+)["']""",
-    re.I | re.S,
-)
 _CSS_URL_RE = re.compile(r"""url\(\s*["']?([^)'"]+)["']?\s*\)""", re.I)
 _CSS_IMPORT_RE = re.compile(r"""@import\s+[^;]+;""", re.I)
+_CSS_COMMENT_RE = re.compile(r"""/\*.*?\*/""", re.S)
+
+
+class _SelfContainedHTMLChecker(HTMLParser):
+    """按 DOM 语义检查 HTML 外部依赖，避免把脚本字符串里的 url(...) 误判为样式依赖。"""
+
+    _TAG_ATTRS = {
+        "link": ("href",),
+        "script": ("src",),
+        "img": ("src",),
+        "source": ("src",),
+        "iframe": ("src",),
+        "video": ("src", "poster"),
+        "audio": ("src",),
+    }
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._style_depth = 0
+        self.external: str | None = None
+
+    @staticmethod
+    def _is_external(ref: str) -> bool:
+        return bool(ref) and not ref.startswith(("data:", "#"))
+
+    def _check_css(self, css: str) -> None:
+        if self.external:
+            return
+        cleaned = _CSS_COMMENT_RE.sub("", css or "")
+        if _CSS_IMPORT_RE.search(cleaned):
+            self.external = "@import"
+            return
+        for match in _CSS_URL_RE.finditer(cleaned):
+            ref = (match.group(1) or "").strip()
+            if self._is_external(ref):
+                self.external = f"url({ref[:80]})"
+                return
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if self.external:
+            return
+        attr_map = {name.lower(): (value or "") for name, value in attrs}
+        for name in self._TAG_ATTRS.get(tag, ()):
+            ref = attr_map.get(name, "").strip()
+            if self._is_external(ref):
+                self.external = f"<{tag} {name}=...>"
+                return
+        srcset = attr_map.get("srcset") or attr_map.get("imagesrcset") or ""
+        if srcset:
+            for item in srcset.split(","):
+                ref = item.strip().split(" ", 1)[0]
+                if self._is_external(ref):
+                    self.external = f"<{tag} srcset=...>"
+                    return
+        style_attr = attr_map.get("style")
+        if style_attr:
+            self._check_css(style_attr)
+        if tag == "style":
+            self._style_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "style" and self._style_depth > 0:
+            self._style_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._style_depth > 0:
+            self._check_css(data)
 
 
 def _ensure_self_contained_html(html: str) -> None:
     """HTML 知识页必须是单文件自包含：禁止本地资源/外部脚本样式图片依赖。"""
-    message = "HTML 知识页必须是单文件自包含：请将 CSS/JS/图片等内容内联到 html_content，不要引用 assets/、外部文件或 CDN。"
-    for match in _DEP_TAG_RE.finditer(html or ""):
-        ref = (match.group(1) or "").strip()
-        if ref.startswith(("data:", "#")):
-            continue
-        raise KnowledgeError(message)
-    if _CSS_IMPORT_RE.search(html or ""):
-        raise KnowledgeError(message)
-    for match in _CSS_URL_RE.finditer(html or ""):
-        ref = (match.group(1) or "").strip()
-        if ref.startswith(("data:", "#")):
-            continue
-        raise KnowledgeError(message)
+    checker = _SelfContainedHTMLChecker()
+    try:
+        checker.feed(html or "")
+        checker.close()
+    except Exception as exc:  # noqa: BLE001 - 解析失败按非法 HTML 拦截
+        raise KnowledgeError(f"HTML 解析失败：{exc}") from exc
+    if checker.external:
+        raise KnowledgeError(
+            "HTML 知识页必须是单文件自包含：请将 CSS/JS/图片等内容内联到 html_content，"
+            f"不要引用 assets/、外部文件或 CDN（发现 {checker.external}）。"
+        )
 
 
 def _save_sync(scope: ToolScope, args: dict) -> dict:
