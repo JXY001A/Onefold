@@ -6,7 +6,9 @@ import StreamingMarkdown from "../common/StreamingMarkdown";
 import CitationBadges from "./CitationBadges";
 import AgentEditCard from "../knowledge/AgentEditCard";
 import KnowledgeActionCard from "../knowledge/KnowledgeActionCard";
+import KnowledgeEditBatchCard from "../knowledge/KnowledgeEditBatchCard";
 import MessageFileCard from "./MessageFileCard";
+import MessageFileGroup from "./MessageFileGroup";
 import RetrievalStatus from "./RetrievalStatus";
 import ToolDrawer from "./ToolDrawer";
 import UserBubble from "./UserBubble";
@@ -27,6 +29,15 @@ type Props = {
 /** 单条消息：提问卡 / 专注问题行；助手报告按设计稿编辑式排版（无核心结论标记则不套竖线）。 */
 function MessageItem({ message, focus = false, expanded = false, showCaret = false, activity = null, running = false }: Props) {
   const [open, setOpen] = useState(false);
+  const [activeToolId, setActiveToolId] = useState<string | null>(null);
+  const openToolDetails = (toolId?: string) => {
+    setActiveToolId(toolId ?? null);
+    setOpen(true);
+  };
+  const closeToolDetails = () => {
+    setOpen(false);
+    setActiveToolId(null);
+  };
   const tools = (message.tools ?? []).filter((tool) => tool.name !== "todo_write");
   const citations = message.citations ?? [];
   const parts = useMemo(() => message.parts ?? [], [message.parts]);
@@ -42,6 +53,30 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
   const draftCards = tools
     .filter((tool) => tool.status === "ok" && tool.data?.kind === "knowledge_page_draft" && tool.data.version_id)
     .filter((tool, index, list) => list.findIndex((item) => item.data?.version_id === tool.data?.version_id) === index);
+  const draftBlocks = useMemo(() => {
+    const batchCounts = new Map<string, number>();
+    draftCards.forEach((tool) => {
+      const batchId = tool.data?.batch_id;
+      if (batchId) batchCounts.set(batchId, (batchCounts.get(batchId) ?? 0) + 1);
+    });
+    const seen = new Set<string>();
+    const blocks: ({ type: "single"; tool: (typeof draftCards)[number] } | { type: "batch"; batchId: string; tools: typeof draftCards })[] = [];
+    draftCards.forEach((tool) => {
+      const batchId = tool.data?.batch_id;
+      if (!batchId || (batchCounts.get(batchId) ?? 0) < 2) {
+        blocks.push({ type: "single", tool });
+        return;
+      }
+      if (seen.has(batchId)) return;
+      seen.add(batchId);
+      blocks.push({
+        type: "batch",
+        batchId,
+        tools: draftCards.filter((item) => item.data?.batch_id === batchId),
+      });
+    });
+    return blocks;
+  }, [draftCards]);
   const lastTextIndex = parts.reduce(
     (index, part, current) => (part.type === "text" ? current : index),
     -1,
@@ -70,7 +105,7 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
     return (
       // 用户消息：右对齐胶囊气泡，主题淡色容器（primary-container）底，柔和区别于助手排版
       <div className="flex justify-end">
-        <UserBubble content={message.content} files={files} knowledge={message.knowledge} />
+        <UserBubble content={message.content} files={files} knowledge={message.knowledge} createdAt={message.createdAt} />
       </div>
     );
   }
@@ -83,7 +118,8 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
           tools={tools}
           activity={activity}
           running={running}
-          onOpenDetails={() => setOpen(true)}
+          onOpenDetails={() => openToolDetails()}
+          onOpenTool={(toolId) => openToolDetails(toolId)}
         />
       )}
 
@@ -97,10 +133,11 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
                 ) : (
                   <MarkdownContent key={`text-${index}`} content={part.text} files={files} />
                 )
-              ) : (
+              ) : files.length > 2 ? null : (
                 <MessageFileCard key={`file-${part.file.id}-${index}`} file={part.file} />
               ),
             )}
+            {files.length > 2 && <MessageFileGroup files={files} />}
             {!parts.some((part) => part.type === "text" && part.text) && showCaret && (
               <span className="of-caret" />
             )}
@@ -125,17 +162,38 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
         </div>
       )}
 
-      {interactiveReady && draftCards.length > 0 && (
+      {interactiveReady && draftBlocks.length > 0 && (
         <div className="flex flex-col gap-gutter-sm animate-context-fade-in">
-          {draftCards.map((tool) => (
-            <AgentEditCard key={tool.id} data={tool.data} />
-          ))}
+          {draftBlocks.map((block) =>
+            block.type === "batch" ? (
+              <KnowledgeEditBatchCard
+                key={`batch-${block.batchId}`}
+                batchId={block.batchId}
+                conversationId={block.tools[0]?.data?.conversation_id ?? null}
+                initialItems={block.tools.map((tool) => ({
+                  page_id: tool.data?.page_id ?? "",
+                  version_id: tool.data?.version_id ?? "",
+                  title: tool.data?.title || tool.data?.page_id || "未命名知识页",
+                  format: (tool.data?.format === "html" ? "html" : "markdown") as "markdown" | "html",
+                  version_no: tool.data?.version_no ?? 0,
+                  change_summary: tool.data?.change_summary ?? "",
+                  status: (tool.data?.version_status || "pending") as "pending" | "published" | "superseded" | "discarded",
+                  warnings: [],
+                  preflight: null,
+                }))}
+              />
+            ) : (
+              <AgentEditCard key={block.tool.id} data={block.tool.data} />
+            ),
+          )}
         </div>
       )}
 
       <CitationBadges citations={citations} />
 
-      {open && tools.length > 0 && <ToolDrawer tools={tools} onClose={() => setOpen(false)} />}
+      {open && tools.length > 0 && (
+        <ToolDrawer tools={tools} activeToolId={activeToolId} onClose={closeToolDetails} />
+      )}
     </article>
   );
 }

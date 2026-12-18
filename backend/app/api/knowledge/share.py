@@ -13,6 +13,8 @@ from app.services.knowledge.errors import KnowledgeNotFound
 from app.services.knowledge.export import build_download_response
 
 router = APIRouter()
+# 分享链接固定指向当前发布版本，重新发布后需立即看到新内容
+_PREVIEW_NO_CACHE = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"}
 
 
 @router.get("/share/{token}")
@@ -38,6 +40,6 @@ def shared_asset(
         raise KnowledgeNotFound("资源不存在")
     if version.content_type == "html" and version.html_entry_path == asset_path:
         html = render_html_with_inlined_assets(db, version.bundle_id, asset_path, theme=theme)
-        return HTMLResponse(html)
+        return HTMLResponse(html, headers=_PREVIEW_NO_CACHE)
     path, mime = find_bundle_file(db, version.bundle_id, asset_path)
-    return FileResponse(path, media_type=mime)
+    return FileResponse(path, media_type=mime, headers=_PREVIEW_NO_CACHE)

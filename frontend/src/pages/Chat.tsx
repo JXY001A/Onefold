@@ -70,6 +70,17 @@ export default function Chat() {
     return () => window.removeEventListener("onefold:chat-continue", handler);
   }, [send, skillState.selectedIds]);
 
+  // 用户消息点击编辑：把原文回填到输入框，由用户修改后重新发送
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const content = (event as CustomEvent<{ content?: string }>).detail?.content;
+      if (typeof content !== "string") return;
+      setInput(content);
+    };
+    window.addEventListener("onefold:chat-edit", handler);
+    return () => window.removeEventListener("onefold:chat-edit", handler);
+  }, []);
+
   // 从知识库「让 Agent 修改」跳转过来：预填修改提示并引用对应知识页
   const editTarget = (location.state as { knowledgeEditTarget?: { pageId: string; title?: string } } | null)?.knowledgeEditTarget;
   useEffect(() => {

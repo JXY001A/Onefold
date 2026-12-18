@@ -187,7 +187,12 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       doneRef.current = false;
       updateActivity({ state: "queued", text: "已提交，等待执行…", tool: null }, true);
 
-      let userMessage: ChatMessage = { role: "user", content: "", parts: [] };
+      let userMessage: ChatMessage = {
+        role: "user",
+        content: "",
+        parts: [],
+        createdAt: new Date().toISOString(),
+      };
       if (content) userMessage = appendTextPart(userMessage, content);
       if (attachmentFiles?.length) userMessage = appendFileParts(userMessage, attachmentFiles);
       if (knowledgeRefs?.length) {

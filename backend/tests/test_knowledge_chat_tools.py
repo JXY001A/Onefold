@@ -549,7 +549,7 @@ def test_html_read_exports_source_to_workspace_for_editing(monkeypatch):
         )
         assert ok, error
         source_path = detail["source_path"]
-        assert source_path == f"/workspace/knowledge-pages/{page_id}.html"
+        assert source_path == f"/workspace/knowledge-pages/{page_id}-v1.html"
         assert source_path in text
         raw = workspace.read_bytes(owner, conversation_id, frozenset(), source_path)["data"]
         assert raw.decode("utf-8") == original_html

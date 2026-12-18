@@ -12,6 +12,7 @@ import {
   deleteKnowledgePage,
   fetchKnowledgePage,
   knowledgeDownloadUrl,
+  knowledgeVersionRevision,
   pageAssetUrl,
   publishPublicKnowledgePage,
   restoreKnowledgePage,
@@ -665,9 +666,9 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
             version?.html_entry_path ? (
               <iframe
                 ref={iframeRef}
-                key={`${version.id}-${theme}`}
+                key={`${knowledgeVersionRevision(version)}-${theme}`}
                 title={page.title}
-                src={`${pageAssetUrl(page.id, version.html_entry_path, scope)}?v=${version.id}&theme=${theme}`}
+                src={`${pageAssetUrl(page.id, version.html_entry_path, scope)}?v=${encodeURIComponent(knowledgeVersionRevision(version))}&theme=${theme}`}
                 sandbox="allow-scripts allow-forms allow-modals allow-downloads"
                 onLoad={() => {
                   if (focusAnchor) {

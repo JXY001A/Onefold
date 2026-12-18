@@ -55,8 +55,11 @@ export type ToolData = {
   version_id?: string;
   version_no?: number;
   version_status?: string;
+  format?: string;
   action?: "create" | "update" | string;
   change_summary?: string;
+  batch_id?: string | null;
+  conversation_id?: string | null;
   preview_url?: string;
   summary?: string;
   action_id?: string;

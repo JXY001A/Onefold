@@ -17,6 +17,8 @@ export type FileRef = {
   op?: "created" | "modified" | "read";
   tool_call_id?: string;
   tool_name?: string;
+  /** 前端打开/刷新预览时递增，用于同一路径文件被覆盖后的 iframe 与请求刷新 */
+  nonce?: number;
 };
 
 export function fileExt(name: string): string {

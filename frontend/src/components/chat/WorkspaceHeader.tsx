@@ -39,12 +39,13 @@ export default function WorkspaceHeader() {
     }
   };
 
+  // 与右侧检查器顶部导航共用 44px 高度，主工作区与会话内容左右对齐
   const frame =
     variant === "main"
-      ? "px-gutter-xl py-gutter-sm"
+      ? "h-11 px-gutter-xl"
       : variant === "focus"
-        ? "px-gutter-xl py-gutter-sm lg:sticky lg:top-0 lg:z-10"
-        : "px-gutter-lg py-gutter-sm";
+        ? "h-11 px-gutter-xl lg:sticky lg:top-0 lg:z-10"
+        : "h-11 px-gutter-lg";
 
   return (
     <header className={`flex items-center justify-between gap-gutter-md border-b border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-background ${frame}`}>

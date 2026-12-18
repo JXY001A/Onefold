@@ -12,6 +12,7 @@ import { useTheme } from "../context/ThemeContext";
 import {
   discardKnowledgeVersion,
   fetchKnowledgePreview,
+  knowledgeVersionRevision,
   previewAssetUrl,
   publishKnowledgeVersion,
   rollbackKnowledgeVersion,
@@ -205,9 +206,9 @@ export default function KnowledgePreview() {
           <div className="overflow-hidden rounded-md border border-light-outline-variant bg-light-surface shadow-sm dark:border-dark-outline-variant dark:bg-dark-surface">
             {render.content_type === "html" && render.html_url ? (
               <iframe
-                key={`${version.id}-${theme}`}
+                key={`${knowledgeVersionRevision(version)}-${theme}`}
                 title={`${page.title} 预览`}
-                src={`${previewAssetUrl(version.id, render.html_entry_path || "index.html")}?v=${version.id}&theme=${theme}`}
+                src={`${previewAssetUrl(version.id, render.html_entry_path || "index.html")}?v=${encodeURIComponent(knowledgeVersionRevision(version))}&theme=${theme}`}
                 sandbox="allow-scripts allow-forms allow-modals allow-downloads"
                 className="h-[calc(100vh-150px)] min-h-[520px] w-full bg-light-surface dark:bg-dark-surface"
               />

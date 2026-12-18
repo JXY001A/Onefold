@@ -251,3 +251,22 @@ def snapshot_files(
             rel = os.path.relpath(full, root).replace(os.sep, "/")
             out[f"/workspace/{rel}"] = (int(st.st_mtime_ns), int(st.st_size))
     return out
+
+
+def cleanup_turn_scratch(owner_key: str, conversation_id: str | None) -> None:
+    """每轮结束后清理纯运行期临时文件，保留 knowledge-pages / uploads / artifacts。"""
+    if not owner_key or not conversation_id:
+        return
+    try:
+        resolved = resolve(owner_key, conversation_id, frozenset(), "/workspace")
+    except PathSafetyError:
+        return
+    onefold = resolved.root / ".onefold"
+    if onefold.is_symlink() or not onefold.is_dir():
+        return
+    import shutil
+
+    for name in ("runs", "output"):
+        target = onefold / name
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target, ignore_errors=True)

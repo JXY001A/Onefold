@@ -22,6 +22,8 @@ from ..core.deps import Principal, current_principal
 
 router = APIRouter()
 require_admin = require_capability(Capability.ADMIN_ACCESS)
+# 公共快照/分享同步更新后不能继续命中旧 HTML 缓存
+_PREVIEW_NO_CACHE = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"}
 
 
 class PublicPublishIn(BaseModel):
@@ -78,9 +80,9 @@ def _serve_version_asset(
         raise KnowledgeNotFound("资源不存在")
     if version.content_type == "html" and version.html_entry_path == asset_path:
         html = render_html_with_inlined_assets(db, version.bundle_id, asset_path, theme=theme)
-        return HTMLResponse(html)
+        return HTMLResponse(html, headers=_PREVIEW_NO_CACHE)
     path, mime = find_bundle_file(db, version.bundle_id, asset_path)
-    return FileResponse(path, media_type=mime)
+    return FileResponse(path, media_type=mime, headers=_PREVIEW_NO_CACHE)
 
 
 def _public_version(db: Session, version_id: str) -> tuple[KnowledgePage, KnowledgePageVersion]:

@@ -20,6 +20,7 @@ import {
   createKnowledgeVersion,
   fetchKnowledgePage,
   knowledgeDownloadUrl,
+  knowledgeVersionRevision,
   pageAssetUrl,
   restoreKnowledgePage,
   type KnowledgePageDetail,
@@ -316,9 +317,9 @@ export default function KnowledgeReader() {
               </Card>
               {version && version.html_entry_path ? (
                 <iframe
-                  key={`${version.id}-${theme}`}
+                  key={`${knowledgeVersionRevision(version)}-${theme}`}
                   title={page.title}
-                  src={`${pageAssetUrl(page.id, version.html_entry_path)}?v=${version.id}&theme=${theme}`}
+                  src={`${pageAssetUrl(page.id, version.html_entry_path)}?v=${encodeURIComponent(knowledgeVersionRevision(version))}&theme=${theme}`}
                   sandbox="allow-scripts allow-forms allow-modals allow-downloads"
                   className="h-[70vh] min-h-[480px] w-full rounded-md border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface"
                 />

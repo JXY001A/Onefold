@@ -84,8 +84,12 @@ def run_sandbox(payload: dict) -> dict:
         workspace.mkdir(parents=True, exist_ok=True)
         if workspace.is_symlink():
             raise SandboxRunError("会话工作区非法")
-        if workspace_size(workspace) > settings.sandbox_workspace_mb * 1024 * 1024:
-            raise SandboxRunError("会话工作区已超过配额")
+        used_bytes = workspace_size(workspace)
+        limit_bytes = settings.sandbox_workspace_mb * 1024 * 1024
+        if used_bytes > limit_bytes:
+            raise SandboxRunError(
+                f"会话工作区已超过配额（{used_bytes / 1024 / 1024:.1f}MB / 上限 {settings.sandbox_workspace_mb}MB）"
+            )
         volumes[str(workspace)] = {"bind": "/workspace", "mode": "rw"}
 
     if payload["kind"] == "code":
@@ -169,6 +173,12 @@ def run_sandbox(payload: dict) -> dict:
         if container is not None:
             try:
                 container.remove(force=True)
+            except Exception:
+                pass
+        if payload["kind"] == "code":
+            try:
+                rel = str(path).removeprefix("/workspace/")
+                workspace.joinpath(rel).unlink(missing_ok=True)
             except Exception:
                 pass
 

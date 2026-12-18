@@ -39,21 +39,40 @@ def workspace_size(path: Path) -> int:
     total = 0
     for item in path.rglob("*"):
         if item.is_file() and not item.is_symlink():
+            # .onefold/runs 是每次执行临时生成的脚本，不计入用户工作区配额
+            if ".onefold" in item.relative_to(path).parts:
+                continue
             total += item.stat().st_size
     return total
+
+
+def workspace_latest_mtime(path: Path) -> float:
+    """工作区最后活跃时间：取目录与所有文件的最新 mtime，避免覆盖写不更新目录 mtime。"""
+    latest = path.stat().st_mtime
+    for item in path.rglob("*"):
+        try:
+            mtime = item.lstat().st_mtime
+        except OSError:
+            continue
+        if mtime > latest:
+            latest = mtime
+    return latest
 
 
 def cleanup_workspaces(days: int | None = None) -> int:
     root = host_data() / "workspaces"
     if not root.is_dir():
         return 0
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days or settings.sandbox_workspace_ttl_days)
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days or settings.sandbox_workspace_ttl_days)).timestamp()
     removed = 0
     for child in root.iterdir():
         if not child.is_dir() or child.is_symlink():
             continue
-        mtime = datetime.fromtimestamp(child.stat().st_mtime, timezone.utc)
-        if mtime < cutoff:
+        try:
+            latest = workspace_latest_mtime(child)
+        except OSError:
+            continue
+        if latest < cutoff:
             shutil.rmtree(child, ignore_errors=True)
             removed += 1
     return removed

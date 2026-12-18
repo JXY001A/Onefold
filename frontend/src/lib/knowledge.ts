@@ -503,6 +503,13 @@ export function categoryLabelPath(categories: KnowledgeCategory[], id: string): 
   return parent ? `${parent.name} / ${node.name}` : node.name;
 }
 
+/** 预览资源缓存令牌：pending 草稿会原地更新同一版本，必须把更新时间与 bundle 纳入 URL。 */
+export function knowledgeVersionRevision(
+  version: Pick<KnowledgeVersion, "id" | "version_no" | "updated_at" | "bundle_id">,
+): string {
+  return `${version.id}-${version.version_no}-${version.updated_at || ""}-${version.bundle_id || ""}`;
+}
+
 export function previewAssetUrl(versionId: string, entryPath = "index.html"): string {
   const encoded = entryPath.split("/").map(encodeURIComponent).join("/");
   return `/api/knowledge/preview/${versionId}/assets/${encoded}`;
@@ -575,6 +582,82 @@ export function syncPublicKnowledgePage(publicPageId: string): Promise<PublicPub
 
 export function unpublishPublicKnowledgePage(publicPageId: string): Promise<{ page: KnowledgePageSummary }> {
   return request(`/api/knowledge/admin/public-pages/${publicPageId}/unpublish`, { method: "POST" });
+}
+
+
+export type KnowledgeEditBatchItem = {
+  page_id: string;
+  version_id: string;
+  title: string;
+  format: KnowledgeFormat;
+  version_no: number;
+  change_summary: string;
+  status: KnowledgeVersionStatus;
+  page_status?: KnowledgeStatus | string;
+  updated_at?: string;
+  preflight?: PreflightResult | null;
+  warnings?: string[];
+};
+
+export type KnowledgeEditBatch = {
+  batch_id: string;
+  conversation_id: string | null;
+  counts: Record<string, number>;
+  items: KnowledgeEditBatchItem[];
+};
+
+export type KnowledgeEditBatchResult = {
+  page_id: string;
+  version_id: string;
+  status: "published" | "discarded" | "failed" | "needs_confirmation" | "already_processed" | string;
+  title?: string;
+  error?: string;
+  warnings?: string[];
+  sync_status?: string;
+};
+
+export type KnowledgeEditBatchActionResponse = {
+  batch_id: string;
+  results: KnowledgeEditBatchResult[];
+  counts: Record<string, number>;
+};
+
+export function fetchKnowledgeEditBatch(
+  batchId: string,
+  conversationId?: string | null,
+): Promise<KnowledgeEditBatch> {
+  const qs = conversationId ? `?conversation_id=${encodeURIComponent(conversationId)}` : "";
+  return request(`/api/knowledge/edit-batches/${encodeURIComponent(batchId)}${qs}`);
+}
+
+export async function listKnowledgeEditBatches(conversationId: string): Promise<KnowledgeEditBatch[]> {
+  const data = await request<{ batches?: KnowledgeEditBatch[] }>(
+    `/api/knowledge/edit-batches?conversation_id=${encodeURIComponent(conversationId)}`,
+  );
+  return data.batches ?? [];
+}
+
+export function publishKnowledgeEditBatch(
+  batchId: string,
+  items: { page_id: string; version_id: string }[],
+  confirmWarnings = false,
+): Promise<KnowledgeEditBatchActionResponse> {
+  return request(`/api/knowledge/edit-batches/${encodeURIComponent(batchId)}/publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items, confirm_warnings: confirmWarnings }),
+  });
+}
+
+export function discardKnowledgeEditBatch(
+  batchId: string,
+  items: { page_id: string; version_id: string }[],
+): Promise<KnowledgeEditBatchActionResponse> {
+  return request(`/api/knowledge/edit-batches/${encodeURIComponent(batchId)}/discard`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items }),
+  });
 }
 
 export const STATUS_LABEL: Record<string, string> = {

@@ -216,7 +216,7 @@ flowchart TB
 ```
 
 - Python / bash / Node 统一使用 `onefold-sandbox:py312`（`sandbox/Dockerfile` 构建，同镜像内置 bash、Python 3.12 与 Node.js 20）。
-- 沙箱 Python 基础镜像预装轻量离线库：Pillow、pypdf/pdfplumber、python-docx、openpyxl、python-pptx、beautifulsoup4/lxml、markdown、jinja2、pyyaml、tabulate，系统含 poppler-utils（pdftotext/pdftoppm）；不含 OCR/视觉/大模型依赖，图片识别走宿主 `analyze_image` / `read_attachment`。
+- 沙箱 Python 基础镜像预装轻量离线库：numpy、pandas、Pillow、pypdf/pdfplumber、python-docx、openpyxl、python-pptx、beautifulsoup4/lxml、markdown、jinja2、pyyaml、tabulate，系统含 poppler-utils（pdftotext/pdftoppm）；不含 OCR/视觉/大模型依赖，图片识别走宿主 `analyze_image` / `read_attachment`。
 - `run_code` 把代码写入 workspace 临时文件后执行，不把代码拼进 shell。
 - `run_skill_script` 执行 `/skills/<id>/scripts/...`，带参数列表。
 - 每次一次性容器，`finally` 强制 `docker rm -f`；超时也清理。

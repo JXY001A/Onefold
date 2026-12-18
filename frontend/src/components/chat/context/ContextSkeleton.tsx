@@ -15,7 +15,7 @@ export default function ContextSkeleton() {
       <div className="flex items-center gap-gutter-sm px-1">
         <RunningSpinner className="mt-0.5" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">正在整理上下文洞察…</span>
+          <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">正在分析上下文数据</span>
           <span className="font-label text-label-sm text-light-outline dark:text-dark-outline">首轮完成后自动更新</span>
         </div>
       </div>

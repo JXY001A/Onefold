@@ -30,14 +30,18 @@ RUN_CODE_SPEC = {
     "type": "function",
     "function": {
         "name": RUN_CODE,
-        "description": "在隔离沙箱中执行 Python、bash 或 Node 代码，工作目录为 /workspace；也可通过代码调用当前会话已选 /skills 下的脚本。无网络、非 root、资源受限。同一镜像内置 bash、Python 3.12 与 Node.js 20（bash / Python 中也可直接调用 node）；Python 预装 Pillow、pypdf/pdfplumber、python-docx、openpyxl、python-pptx、beautifulsoup4/lxml、markdown、jinja2、pyyaml、tabulate，系统含 poppler-utils（pdftotext/pdftoppm）。",
+        "description": "在隔离沙箱中执行 Python、bash 或 Node 代码，工作目录为 /workspace；也可通过代码调用当前会话已选 /skills 下的脚本。无网络、非 root、资源受限。同一镜像内置 bash、Python 3.12 与 Node.js 20（bash / Python 中也可直接调用 node）；Python 预装 numpy、pandas、Pillow、pypdf/pdfplumber、python-docx、openpyxl、python-pptx、beautifulsoup4/lxml、markdown、jinja2、pyyaml、tabulate，系统含 poppler-utils（pdftotext/pdftoppm）。调用时 language 只填 python/bash/node（省略默认 python），代码完整放在 code；不要把代码写进 language。",
         "parameters": {
             "type": "object",
             "properties": {
-                "language": {"type": "string", "enum": ["python", "bash", "node"]},
-                "code": {"type": "string", "description": "要执行的代码，最大 100KB"},
+                "language": {
+                    "type": "string",
+                    "enum": ["python", "bash", "node"],
+                    "description": "运行语言，只能是 python/bash/node；省略时默认 python",
+                },
+                "code": {"type": "string", "description": "要执行的完整代码，最大 100KB；不要省略"},
             },
-            "required": ["language", "code"],
+            "required": ["code"],
         },
     },
 }
@@ -151,10 +155,55 @@ async def run_code(args: dict, scope: SandboxScope | None):
         return "缺少会话身份，无法执行代码。", "缺少身份", False, "sandbox_scope_missing", None
     if scope.owner_key.startswith(GUEST_OWNER_PREFIX):
         return "游客不能执行通用代码，只能运行选中的公共 Skill 脚本。", "游客无执行权限", False, "guest_code_denied", None
-    language = str(args.get("language") or "").lower()
-    if language not in ("python", "bash", "node"):
-        return "language 只支持 python/bash/node。", "语言不支持", False, "bad_language", None
+    raw_language = str(args.get("language") or "").strip()
     code = str(args.get("code") or "")
+    language = raw_language.lower()
+    # 兼容模型常见参数偏差：省略 language 默认 python，接受 python3/sh/js 等别名
+    aliases = {
+        "python3": "python", "py": "python",
+        "sh": "bash", "shell": "bash",
+        "js": "node", "javascript": "node", "nodejs": "node",
+    }
+    language = aliases.get(language, language)
+
+    def guess_language(source: str) -> str:
+        """根据常见起始形态粗略判断语言，仅在模型参数畸形时兜底。"""
+        probe = source.lstrip()
+        if probe.startswith("#!"):
+            first = probe.splitlines()[0].lower()
+            if "python" in first:
+                return "python"
+            if any(key in first for key in ("bash", "sh", "zsh")):
+                return "bash"
+            if "node" in first:
+                return "node"
+        bash_prefixes = (
+            "cd ", "ls ", "cat ", "pwd", "echo ", "python3 ", "python ", "grep ",
+            "sed ", "awk ", "mkdir ", "rm ", "cp ", "mv ", "find ", "chmod ", "touch ",
+        )
+        if probe.startswith(bash_prefixes) or "<<'EOF'" in source or '<<"EOF"' in source:
+            return "bash"
+        return "python"
+
+    if not language:
+        language = guess_language(code)
+    if language not in ("python", "bash", "node"):
+        # 模型把整段代码误写进 language 且未传 code 时，按代码内容兜底恢复
+        if not code.strip() and ("\n" in raw_language or len(raw_language) > 80):
+            code = raw_language
+            language = guess_language(code)
+        else:
+            received = raw_language.replace("\n", " ")[:40]
+            return (
+                f"language 参数无效（收到 {received!r}），只支持 python/bash/node；"
+                "代码必须放在 code 参数里，language 只填运行语言（可省略，默认 python）。",
+                "参数错误：language 无效",
+                False,
+                "bad_language",
+                None,
+            )
+    if not code.strip():
+        return "code 参数不能为空。", "参数错误：code 为空", False, "empty_code", None
     if len(code.encode("utf-8")) > 100 * 1024:
         return "代码超过 100KB。", "代码过大", False, "code_too_large", None
     try:

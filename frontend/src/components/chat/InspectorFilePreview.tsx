@@ -26,6 +26,12 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
   const [error, setError] = useState<string | null>(null);
   const [authExpired, setAuthExpired] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  // 同一路径文件可能被原地覆盖：用打开序号 + 手动刷新序号生成新的预览 URL，避免 iframe/图片命中旧缓存
+  const revision = `${file.nonce ?? 0}-${refreshKey}`;
+  const previewUrl = useMemo(() => {
+    const sep = file.preview_url.includes("?") ? "&" : "?";
+    return `${file.preview_url}${sep}_v=${revision}`;
+  }, [file.preview_url, revision]);
 
   useEffect(() => {
     if (kind === "other") {
@@ -45,7 +51,7 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
       setStatus("error");
     };
     if (isText) {
-      fetch(file.preview_url, {
+      fetch(previewUrl, {
         credentials: "include",
         cache: "no-store",
         signal: controller.signal,
@@ -70,7 +76,7 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
         });
     } else {
       // 先 HEAD 探活，避免 401/404 的 JSON 被 iframe 当成普通页面渲染
-      fetch(file.preview_url, {
+      fetch(previewUrl, {
         method: "HEAD",
         credentials: "include",
         cache: "no-store",
@@ -91,7 +97,7 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
         });
     }
     return () => controller.abort();
-  }, [file.preview_url, kind, isText, refreshKey]);
+  }, [previewUrl, kind, isText]);
 
   const renderer = (() => {
     if (kind === "other") {
@@ -116,9 +122,9 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
     if (kind === "pdf") {
       return (
         <iframe
-          key={`${file.id}-${refreshKey}`}
+          key={revision}
           title={file.name}
-          src={file.preview_url}
+          src={previewUrl}
           className="h-full min-h-[420px] w-full border-0"
         />
       );
@@ -126,9 +132,9 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
     if (kind === "html") {
       return (
         <iframe
-          key={`${file.id}-${refreshKey}`}
+          key={revision}
           title={file.name}
-          src={file.preview_url}
+          src={previewUrl}
           sandbox="allow-scripts"
           className="h-full min-h-[420px] w-full border-0 bg-white"
         />
@@ -138,8 +144,8 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
       return (
         <div className="flex min-h-full items-center justify-center p-gutter-md">
           <img
-            key={`${file.id}-${refreshKey}`}
-            src={file.preview_url}
+            key={revision}
+            src={previewUrl}
             alt={file.name}
             className="max-h-full max-w-full object-contain"
           />

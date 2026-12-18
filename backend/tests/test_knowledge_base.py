@@ -259,3 +259,52 @@ def test_delete_page_and_batch_delete(monkeypatch):
                 pass
     finally:
         _cleanup(owner)
+
+
+def test_pending_version_preview_refreshes_and_disables_cache():
+    """复用同一 pending 版本更新内容后，预览资源必须立即返回新内容且不缓存。"""
+    from app.services.knowledge.bundles import bundle_text, save_bundle
+
+    with TestClient(app) as client:
+        assert client.post("/api/auth/guest").status_code == 200
+        guest_id = client.cookies["guest_id"]
+        owner = f"guest:{guest_id}"
+        try:
+            created = client.post(
+                "/api/knowledge/pages",
+                json={"title": "草稿刷新页", "format": "html", "html_content": "<h1>旧内容</h1>"},
+            )
+            assert created.status_code == 200, created.text
+            page_id = created.json()["page"]["id"]
+            version_id = created.json()["version"]["id"]
+            asset_url = f"/api/knowledge/preview/{version_id}/assets/index.html"
+            first = client.get(asset_url)
+            assert first.status_code == 200
+            assert "旧内容" in first.text
+            assert "no-store" in first.headers.get("cache-control", "")
+
+            # 同一页继续修改会复用 pending 版本；预览必须反映新 bundle 内容
+            with SessionLocal() as db:
+                bundle = save_bundle(
+                    db,
+                    owner,
+                    {"index.html": "<h1>新内容</h1>".encode("utf-8")},
+                    root_entry="index.html",
+                )
+                updated = store.create_pending_version(
+                    db,
+                    owner,
+                    page_id,
+                    content_type="html",
+                    bundle_id=bundle.id,
+                    html_entry_path="index.html",
+                    change_summary="二次修改",
+                )
+                assert updated.id == version_id
+                assert bundle_text(db, updated.bundle_id, "index.html") == "<h1>新内容</h1>"
+            second = client.get(asset_url)
+            assert second.status_code == 200
+            assert "新内容" in second.text and "旧内容" not in second.text
+            assert "no-store" in second.headers.get("cache-control", "")
+        finally:
+            _cleanup(owner)

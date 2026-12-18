@@ -14,7 +14,69 @@ export type InspectorKnowledgeTab = {
   versionId: string;
   pageId: string;
   title: string;
+  /** 每次重新打开/tab 激活时递增，驱动预览重新拉取并刷新 iframe */
+  nonce?: number;
 };
+
+export type KnowledgeReviewItem = {
+  versionId: string;
+  pageId: string;
+  title: string;
+  status: string;
+};
+
+export type KnowledgeReviewScope = "batch" | "conversation";
+
+export type KnowledgeReviewState = {
+  batchId: string;
+  conversationId: string | null;
+  scope: KnowledgeReviewScope;
+  items: KnowledgeReviewItem[];
+  activeVersionId: string | null;
+};
+
+export type SavedKnowledgeReview = {
+  conversationId: string;
+  batchId: string;
+  versionId?: string;
+  scope?: KnowledgeReviewScope;
+};
+
+const REVIEW_STORAGE_KEY = "onefold:knowledge-review";
+
+/** 刷新后恢复右侧队列所需的最小信息（只存 ID，不存业务数据）。 */
+export function readSavedKnowledgeReview(): SavedKnowledgeReview | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(REVIEW_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedKnowledgeReview;
+    return parsed?.conversationId && parsed?.batchId ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSavedKnowledgeReview(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(REVIEW_STORAGE_KEY);
+}
+
+function writeSavedKnowledgeReview(review: {
+  conversationId: string | null;
+  batchId: string;
+  activeVersionId?: string | null;
+  scope?: KnowledgeReviewScope;
+}): void {
+  if (typeof window === "undefined" || !review.conversationId) return;
+  const payload: SavedKnowledgeReview = {
+    conversationId: review.conversationId,
+    batchId: review.batchId,
+    ...(review.activeVersionId ? { versionId: review.activeVersionId } : {}),
+    ...(review.scope ? { scope: review.scope } : {}),
+  };
+  window.localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(payload));
+}
 
 type WorkspaceState = {
   conversations: Conversation[];
@@ -36,6 +98,10 @@ type WorkspaceState = {
   /** 右侧知识页版本预览 tab（会话内点击 Agent 草稿预览时打开，不离开会话） */
   inspectorKnowledge: InspectorKnowledgeTab[];
   activeKnowledgeId: string | null;
+  /** 右侧待确认队列：按批次连续预览并确认/放弃 */
+  knowledgeReview: KnowledgeReviewState | null;
+  /** 草稿状态版本号：发布/放弃后递增，驱动批次卡片重新拉取后端事实 */
+  knowledgeRevision: number;
   // 动作
   init: (identityKey?: string | null) => Promise<void>;
   refresh: () => Promise<void>;
@@ -57,11 +123,22 @@ type WorkspaceState = {
   closeKnowledgePreview: (versionId: string) => void;
   setActiveKnowledge: (versionId: string | null) => void;
   updateKnowledgeDraftStatus: (versionId: string, status: string) => void;
+  openKnowledgeReview: (
+    batchId: string,
+    items: KnowledgeReviewItem[],
+    activeVersionId?: string | null,
+    conversationId?: string | null,
+    scope?: KnowledgeReviewScope,
+  ) => void;
+  closeKnowledgeReview: () => void;
+  setReviewActive: (versionId: string) => void;
   updateKnowledgeAction: (actionId: string, patch: Record<string, unknown>) => void;
 };
 
 let initializedFor: string | null | undefined;
 let initSeq = 0;
+let knowledgePreviewSeq = 0;
+let filePreviewSeq = 0;
 
 /** 首屏按视口宽度决定初始形态：窄屏收导航、关检查器，避免中栏被挤压。 */
 const wide = typeof window !== "undefined" ? window.innerWidth : 1440;
@@ -83,6 +160,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   activeFileId: null,
   inspectorKnowledge: [],
   activeKnowledgeId: null,
+  knowledgeReview: null,
+  knowledgeRevision: 0,
 
   init: async (identityKey = null) => {
     // 身份变化（游客→登录、切换账号）必须按新身份重建工作区，否则首次进对话页拿不到历史会话
@@ -100,6 +179,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       activeFileId: null,
       inspectorKnowledge: [],
       activeKnowledgeId: null,
+      knowledgeReview: null,
     });
     try {
       await ensureSession();
@@ -133,7 +213,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const history = await fetchMessages(id);
-      set({ activeId: id, messages: history, inspectorFiles: [], activeFileId: null, inspectorKnowledge: [], activeKnowledgeId: null });
+      set({ activeId: id, messages: history, inspectorFiles: [], activeFileId: null, inspectorKnowledge: [], activeKnowledgeId: null, knowledgeReview: null });
     } catch (e) {
       set({ error: (e as Error).message });
     } finally {
@@ -157,6 +237,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       activeFileId: null,
       inspectorKnowledge: [],
       activeKnowledgeId: null,
+      knowledgeReview: null,
       loading: remaining.length > 0,
     });
     if (!next) return;
@@ -181,6 +262,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       activeFileId: null,
       inspectorKnowledge: [],
       activeKnowledgeId: null,
+      knowledgeReview: null,
     });
   },
 
@@ -193,15 +275,19 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   setInspectorOpen: (v) => set({ inspectorOpen: v }),
   toggleExpanded: () => set((s) => ({ inspectorExpanded: !s.inspectorExpanded })),
   setFocusMode: (v) => set({ focusMode: v }),
-  openFile: (file) =>
+  openFile: (file) => {
+    clearSavedKnowledgeReview();
+    const nextFile = { ...file, nonce: ++filePreviewSeq };
     set((s) => ({
       inspectorOpen: true,
       inspectorFiles: s.inspectorFiles.some((f) => f.id === file.id)
-        ? s.inspectorFiles.map((item) => (item.id === file.id ? file : item))
-        : [...s.inspectorFiles, file],
+        ? s.inspectorFiles.map((item) => (item.id === file.id ? nextFile : item))
+        : [...s.inspectorFiles, nextFile],
       activeFileId: file.id,
       activeKnowledgeId: null,
-    })),
+      knowledgeReview: null,
+    }));
+  },
   closeFile: (id) =>
     set((s) => {
       const files = s.inspectorFiles.filter((f) => f.id !== id);
@@ -211,17 +297,24 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
           s.activeFileId === id ? (files[files.length - 1]?.id ?? null) : s.activeFileId,
       };
     }),
-  setActiveFile: (id) => set({ activeFileId: id, activeKnowledgeId: null }),
-  openKnowledgePreview: (tab) =>
+  setActiveFile: (id) => {
+    clearSavedKnowledgeReview();
+    set({ activeFileId: id, activeKnowledgeId: null, knowledgeReview: null });
+  },
+  openKnowledgePreview: (tab) => {
+    clearSavedKnowledgeReview();
+    const nextTab: InspectorKnowledgeTab = { ...tab, nonce: ++knowledgePreviewSeq };
     set((s) => ({
       inspectorOpen: true,
       focusMode: false,
       inspectorKnowledge: s.inspectorKnowledge.some((item) => item.versionId === tab.versionId)
-        ? s.inspectorKnowledge.map((item) => (item.versionId === tab.versionId ? tab : item))
-        : [...s.inspectorKnowledge, tab],
+        ? s.inspectorKnowledge.map((item) => (item.versionId === tab.versionId ? nextTab : item))
+        : [...s.inspectorKnowledge, nextTab],
       activeKnowledgeId: tab.versionId,
       activeFileId: null,
-    })),
+      knowledgeReview: null,
+    }));
+  },
   closeKnowledgePreview: (versionId) =>
     set((s) => {
       const tabs = s.inspectorKnowledge.filter((item) => item.versionId !== versionId);
@@ -231,22 +324,81 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
           s.activeKnowledgeId === versionId ? (tabs[tabs.length - 1]?.versionId ?? null) : s.activeKnowledgeId,
       };
     }),
-  setActiveKnowledge: (versionId) => set({ activeKnowledgeId: versionId, activeFileId: null }),
+  setActiveKnowledge: (versionId) => {
+    clearSavedKnowledgeReview();
+    set({ activeKnowledgeId: versionId, activeFileId: null, knowledgeReview: null });
+  },
   updateKnowledgeDraftStatus: (versionId, status) =>
-    set((s) => ({
-      messages: s.messages.map((message) =>
-        message.tools?.some((tool) => tool.data?.version_id === versionId)
-          ? {
-              ...message,
-              tools: message.tools.map((tool) =>
-                tool.data?.version_id === versionId
-                  ? { ...tool, data: { ...tool.data, version_status: status } }
-                  : tool,
-              ),
-            }
-          : message,
-      ),
-    })),
+    set((s) => {
+      const messageChanged = s.messages.some((message) =>
+        message.tools?.some(
+          (tool) => tool.data?.version_id === versionId && tool.data?.version_status !== status,
+        ),
+      );
+      const reviewChanged = Boolean(
+        s.knowledgeReview?.items.some(
+          (item) => item.versionId === versionId && item.status !== status,
+        ),
+      );
+      const messages = messageChanged
+        ? s.messages.map((message) =>
+            message.tools?.some((tool) => tool.data?.version_id === versionId)
+              ? {
+                  ...message,
+                  tools: message.tools.map((tool) =>
+                    tool.data?.version_id === versionId
+                      ? { ...tool, data: { ...tool.data, version_status: status } }
+                      : tool,
+                  ),
+                }
+              : message,
+          )
+        : s.messages;
+      const knowledgeReview = reviewChanged && s.knowledgeReview
+        ? {
+            ...s.knowledgeReview,
+            items: s.knowledgeReview.items.map((item) =>
+              item.versionId === versionId ? { ...item, status } : item,
+            ),
+          }
+        : s.knowledgeReview;
+      return {
+        messages,
+        knowledgeReview,
+        knowledgeRevision: messageChanged || reviewChanged ? s.knowledgeRevision + 1 : s.knowledgeRevision,
+      };
+    }),
+  openKnowledgeReview: (batchId, items, activeVersionId = null, conversationId = null, scope = "batch") =>
+    set(() => {
+      const convId = conversationId ?? get().activeId ?? null;
+      const active =
+        activeVersionId && items.some((item) => item.versionId === activeVersionId)
+          ? activeVersionId
+          : (items[0]?.versionId ?? null);
+      writeSavedKnowledgeReview({ conversationId: convId, batchId, activeVersionId: active, scope });
+      return {
+        inspectorOpen: true,
+        focusMode: false,
+        activeFileId: null,
+        activeKnowledgeId: null,
+        knowledgeReview: { batchId, conversationId: convId, scope, items, activeVersionId: active },
+      };
+    }),
+  closeKnowledgeReview: () => {
+    clearSavedKnowledgeReview();
+    set({ knowledgeReview: null });
+  },
+  setReviewActive: (versionId) =>
+    set((s) => {
+      if (!s.knowledgeReview) return {};
+      writeSavedKnowledgeReview({
+        conversationId: s.knowledgeReview.conversationId,
+        batchId: s.knowledgeReview.batchId,
+        activeVersionId: versionId,
+        scope: s.knowledgeReview.scope,
+      });
+      return { knowledgeReview: { ...s.knowledgeReview, activeVersionId: versionId } };
+    }),
   updateKnowledgeAction: (actionId, patch) =>
     set((s) => ({
       messages: s.messages.map((message) =>

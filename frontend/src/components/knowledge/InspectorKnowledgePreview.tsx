@@ -4,6 +4,7 @@ import { useTheme } from "../../context/ThemeContext";
 import {
   discardKnowledgeVersion,
   fetchKnowledgePreview,
+  knowledgeVersionRevision,
   previewAssetUrl,
   publishKnowledgeVersion,
   type KnowledgePreviewPayload,
@@ -17,13 +18,25 @@ import ConfirmDialog from "./ConfirmDialog";
 import { KnowledgeDetailSkeleton } from "./KnowledgeSkeleton";
 import { FormatBadge, StatusBadge } from "./KnowledgeBits";
 
+type ReviewControls = {
+  index: number;
+  total: number;
+  hasNext: boolean;
+  onPublished: () => void;
+  onDiscarded: () => void;
+};
+
 type Props = {
   versionId: string;
   onClose: () => void;
+  /** 重新打开同一版本 tab 时递增，强制刷新内容 */
+  refreshKey?: number;
+  /** 右侧待确认队列模式：发布/放弃后自动切到下一篇 */
+  review?: ReviewControls;
 };
 
 /** 会话右侧知识页草稿预览：不离开会话即可查看、发布前检查、确认发布或放弃。 */
-export default function InspectorKnowledgePreview({ versionId, onClose }: Props) {
+export default function InspectorKnowledgePreview({ versionId, onClose, refreshKey = 0, review }: Props) {
   const toast = useToast();
   const { fullscreen, toggle: toggleFullscreen, exit: exitFullscreen } = usePanelFullscreen();
   const { theme } = useTheme();
@@ -53,7 +66,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
   useEffect(() => {
     setLoading(true);
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   // 若在别的标签页完成了发布，回到当前页面时刷新预览状态，避免仍停留在待确认
   useEffect(() => {
@@ -76,6 +89,10 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
       updateDraftStatus(payload.version.id, "published");
       const syncText = result.sync_status === "ready" ? "RAG 索引已同步" : result.sync_status === "failed" ? "RAG 索引同步失败，可稍后重试" : "未进入 RAG 索引";
       toast.push(result.sync_status === "failed" ? "error" : "success", `已发布 v${payload.version.version_no}，${syncText}`);
+      if (review) {
+        review.onPublished();
+        return;
+      }
       await load();
     } catch (exc) {
       const message = (exc as Error).message;
@@ -94,6 +111,10 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
       await discardKnowledgeVersion(payload.page.id, payload.version.id);
       updateDraftStatus(payload.version.id, "discarded");
       toast.push("success", "已放弃待确认版本");
+      if (review) {
+        review.onDiscarded();
+        return;
+      }
       onClose();
     } catch (exc) {
       toast.push("error", (exc as Error).message);
@@ -173,9 +194,9 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
       <div className="min-h-0 flex-1 overflow-auto bg-light-surface dark:bg-dark-surface">
         {render.content_type === "html" && render.html_entry_path ? (
           <iframe
-            key={`${version.id}-${theme}`}
+            key={`${knowledgeVersionRevision(version)}-${theme}`}
             title={`${page.title} 预览`}
-            src={`${previewAssetUrl(version.id, render.html_entry_path)}?v=${version.id}&theme=${theme}`}
+            src={`${previewAssetUrl(version.id, render.html_entry_path)}?v=${encodeURIComponent(knowledgeVersionRevision(version))}&theme=${theme}`}
             sandbox="allow-scripts allow-forms allow-modals allow-downloads"
             className="h-full min-h-[320px] w-full border-0 bg-light-surface dark:bg-dark-surface"
           />
@@ -207,7 +228,9 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
                   v{version.version_no} 待确认发布
                 </p>
                 <p className="font-body text-label-xs leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  确认发布前不会更新线上内容与 RAG
+                  {review
+                    ? `队列第 ${review.index + 1}/${review.total} 篇 · 确认发布前不会更新线上内容与 RAG`
+                    : "确认发布前不会更新线上内容与 RAG"}
                 </p>
               </div>
             </div>
@@ -230,7 +253,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
               >
                 <span className="flex items-center gap-1.5">
                   <Icon name="check" size={16} />
-                  {busy ? "发布中…" : "确认发布"}
+                  {busy ? "发布中…" : review && review.hasNext ? "确认并下一篇" : "确认发布"}
                 </span>
               </Button>
             </div>
