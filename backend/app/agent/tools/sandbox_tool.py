@@ -179,7 +179,9 @@ async def run_code(args: dict, scope: SandboxScope | None):
         result = await _with_artifacts(raw, scope)
         return _render(result)
     except client.SandboxUnavailable as exc:
-        return f"代码执行失败：{exc}", "沙箱不可用", False, "sandbox_unavailable", None
+        detail = str(exc).replace("代码沙箱不可用：", "").strip()
+        summary = f"沙箱不可用：{detail[:100]}" if detail else "沙箱不可用"
+        return f"代码执行失败：{exc}", summary, False, "sandbox_unavailable", None
 
 
 async def run_skill_script(args: dict, scope: SandboxScope | None):
@@ -229,4 +231,6 @@ async def run_skill_script(args: dict, scope: SandboxScope | None):
         result = await _with_artifacts(raw, scope)
         return _render(result)
     except client.SandboxUnavailable as exc:
-        return f"脚本执行失败：{exc}", "沙箱不可用", False, "sandbox_unavailable", None
+        detail = str(exc).replace("代码沙箱不可用：", "").strip()
+        summary = f"沙箱不可用：{detail[:100]}" if detail else "沙箱不可用"
+        return f"脚本执行失败：{exc}", summary, False, "sandbox_unavailable", None

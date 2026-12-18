@@ -51,6 +51,14 @@ class RunIn(BaseModel):
 
 @app.get("/healthz")
 def healthz():
+    # 不仅检查 HTTP 进程存活，还要确认容器能访问宿主机 Docker socket；
+    # 否则部署探活会被“进程活着但无法创建沙箱子容器”误判为健康。
+    try:
+        import docker
+
+        docker.from_env().ping()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(503, f"sandbox runner docker unavailable: {exc}") from exc
     return {"ok": True, "concurrency": settings.sandbox_concurrency}
 
 
