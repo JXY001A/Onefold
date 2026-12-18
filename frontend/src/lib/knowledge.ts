@@ -57,6 +57,8 @@ export type KnowledgePageSummary = {
   published_at: string | null;
   archived_at: string | null;
   index_status: "ready" | "pending" | "failed" | null;
+  /** 索引构建失败时的错误摘要（仅 failed 时有值） */
+  index_error?: string | null;
   scope: KnowledgeScope;
   is_public_copy: boolean;
   source_page_id: string | null;

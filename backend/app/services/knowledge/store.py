@@ -26,7 +26,7 @@ from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
 from .serializers import (
     category_map,
-    index_status_map,
+    index_info_map,
     normalize_name,
     page_tag_names,
     publication_map,
@@ -253,13 +253,14 @@ def list_pages(
         query.order_by(KnowledgePage.updated_at.desc()).limit(max(1, min(limit, 200))).offset(max(0, offset))
     ).scalars().all()
     page_ids = [row.id for row in rows]
-    statuses = index_status_map(db, page_ids)
+    infos = index_info_map(db, page_ids)
     publications = publication_map(db, page_ids)
     return [
         serialize_page(
             db,
             row,
-            index_status=statuses.get(row.id),
+            index_status=(infos.get(row.id) or (None, None))[0],
+            index_error=(infos.get(row.id) or (None, None))[1],
             publications=publications,
         )
         for row in rows

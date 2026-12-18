@@ -6,6 +6,7 @@ import { STATUS_LABEL } from "../../lib/knowledge";
 import Button from "../ui/button";
 import { Badge, Card } from "../ui/kit";
 import Icon from "../ui/Icon";
+import Tooltip from "../ui/tooltip";
 
 export function StatusBadge({ status }: { status: string }) {
   const tone = status === "published" ? "primary" : status === "pending" ? "warning" : "neutral";
@@ -14,20 +15,35 @@ export function StatusBadge({ status }: { status: string }) {
 
 export function IndexStatusBadge({
   status,
+  error = null,
   compact = false,
   variant = "icon",
 }: {
   status?: string | null;
+  error?: string | null;
   compact?: boolean;
   variant?: "icon" | "layers";
 }) {
   if (status !== "ready" && status !== "pending" && status !== "failed") return null;
   const title =
-    status === "ready" ? "已建立索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
+    status === "ready" ? "已建立向量索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
+  const hint =
+    status === "ready"
+      ? "可用于语义检索"
+      : status === "pending"
+        ? "构建完成后自动生效"
+        : error
+          ? error
+          : "当前无法用于语义检索";
+  // 悬停提示统一说明状态；失败时透出后端返回的构建错误摘要
+  const tooltip = (
+    <span className="flex max-w-[280px] flex-col gap-0.5 whitespace-normal text-left">
+      <span>{title}</span>
+      <span className="opacity-80">{hint}</span>
+    </span>
+  );
   if (variant === "layers") {
-    // 目录树与详情标题统一使用绿色 layers 图标（Crystal Light 的 success 绿色；暗色主题下同样保留绿色语义）
-    const layerTitle =
-      status === "ready" ? "已建立向量索引" : status === "pending" ? "索引正在构建" : "索引构建失败";
+    // 目录树与详情标题统一使用 layers 图标：绿=已建立，黄=构建中，红=构建失败
     const layerTone =
       status === "ready"
         ? "text-light-success"
@@ -35,16 +51,17 @@ export function IndexStatusBadge({
           ? "text-light-warning-strong dark:text-dark-warning"
           : "text-light-error-strong dark:text-dark-error";
     return (
-      <span
-        title={layerTitle}
-        aria-label={layerTitle}
-        role="img"
-        className={`inline-flex shrink-0 items-center ${layerTone} ${
-          status === "pending" ? "animate-pulse motion-reduce:animate-none" : ""
-        }`}
-      >
-        <Icon name="layers" size={15} />
-      </span>
+      <Tooltip content={tooltip}>
+        <span
+          aria-label={title}
+          role="img"
+          className={`inline-flex shrink-0 items-center ${layerTone} ${
+            status === "pending" ? "animate-pulse motion-reduce:animate-none" : ""
+          }`}
+        >
+          <Icon name="layers" size={15} />
+        </span>
+      </Tooltip>
     );
   }
   const icon = status === "ready" ? "check_circle" : status === "pending" ? "sync" : "error";
@@ -55,14 +72,15 @@ export function IndexStatusBadge({
         ? "text-light-warning-strong dark:text-dark-warning"
         : "text-light-error-strong dark:text-dark-error";
   return (
-    <span
-      title={title}
-      aria-label={title}
-      role="img"
-      className={`inline-flex shrink-0 items-center ${tone}`}
-    >
-      <Icon name={icon} size={compact ? 13 : 14} filled={status === "ready"} />
-    </span>
+    <Tooltip content={tooltip}>
+      <span
+        aria-label={title}
+        role="img"
+        className={`inline-flex shrink-0 items-center ${tone}`}
+      >
+        <Icon name={icon} size={compact ? 13 : 14} filled={status === "ready"} />
+      </span>
+    </Tooltip>
   );
 }
 

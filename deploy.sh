@@ -77,6 +77,19 @@ if [ -n "${TAG:-}" ]; then
   echo "$TAG" > .current_tag
 fi
 
+# 线上部署目录若已初始化本地 Git，则把本次部署配置（CI 同步后的 compose/Caddyfile/deploy.sh、
+# 手工修改的 .env 与当前版本锚点）打一个快照，便于用 git 回退配置；只提交不推送。
+snapshot_deploy_git() {
+  [ -d .git ] || return 0
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  git add -- .gitignore docker-compose.yml Caddyfile deploy.sh .env .current_tag 2>/dev/null || return 0
+  if ! git diff --cached --quiet 2>/dev/null; then
+    git commit -m "deploy: ${TAG:-latest} config snapshot" >/dev/null 2>&1 || true
+  fi
+}
+
+snapshot_deploy_git
+
 # ---------------------------------------------------------------------------
 # 2. 准备数据目录并修正属主
 # ---------------------------------------------------------------------------
@@ -242,6 +255,7 @@ if [ -n "$PREV" ]; then
   # --retry-connrefused 让 curl 在容器还没开始监听端口时继续重试，而不是立刻失败
   if curl -fsS --retry 10 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/healthz >/dev/null; then
     echo "$PREV" > .current_tag
+    snapshot_deploy_git
     echo "rollback ok: $PREV"
   else
     # 上一版也起不来，通常是外部依赖问题（数据库连不上、.env 写错、端口被占用）
