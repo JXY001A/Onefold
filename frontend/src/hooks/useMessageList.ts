@@ -32,12 +32,6 @@ export function useMessageList({ messages, conversationId, jumpTurn }: Options) 
   const visibleGroups = groups.slice(startIndex);
   const hiddenCount = startIndex;
 
-  useEffect(() => {
-    setVisibleCount(INITIAL_VISIBLE_TURNS);
-    setActiveKey(null);
-    preserveRef.current = null;
-    pendingKeyRef.current = null;
-  }, [conversationId]);
 
   const setTurnRef = useCallback((key: string, node: HTMLDivElement | null) => {
     if (node) turnElsRef.current.set(key, node);
@@ -56,6 +50,18 @@ export function useMessageList({ messages, conversationId, jumpTurn }: Options) 
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
     else window.setTimeout(run, 16);
   }, []);
+
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_TURNS);
+    setActiveKey(null);
+    preserveRef.current = null;
+    pendingKeyRef.current = null;
+    // 切到历史会话/新建会话后默认跟随最新位置，避免沿用上一个会话的滚动锚点
+    stickRef.current = true;
+    setShowJump(false);
+    const frame = requestAnimationFrame(() => scrollToBottom(false));
+    return () => cancelAnimationFrame(frame);
+  }, [conversationId, scrollToBottom]);
 
   const scrollToTurnKey = useCallback((key: string, smooth = true) => {
     const target = turnElsRef.current.get(key);
@@ -120,6 +126,15 @@ export function useMessageList({ messages, conversationId, jumpTurn }: Options) 
     setShowJump(false);
     scrollToBottom(true);
   }, [scrollToBottom]);
+
+  /** 用户发送新消息时强制回到最新位置，并把右侧轮次锚点同步到最后一轮。 */
+  const followLatest = useCallback(() => {
+    stickRef.current = true;
+    setShowJump(false);
+    const lastKey = groups[groups.length - 1]?.key ?? null;
+    if (lastKey) setActiveKey(lastKey);
+    scrollToBottom(false);
+  }, [groups, scrollToBottom]);
 
   const loadEarlier = useCallback(() => {
     const container = scrollRef.current;
@@ -186,6 +201,7 @@ export function useMessageList({ messages, conversationId, jumpTurn }: Options) 
     showJump,
     scrollToBottom,
     jumpToBottom,
+    followLatest,
     loadEarlier,
     onScroll,
     selectTurn,

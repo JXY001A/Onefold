@@ -26,6 +26,7 @@ import { copyText } from "../../lib/clipboard";
 import { canUseAdmin } from "../../lib/roles";
 import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
+import { FullscreenButton, FullscreenExitButton, usePanelFullscreen } from "../ui/fullscreen";
 import Icon from "../ui/Icon";
 import { Card, EmptyText } from "../ui/kit";
 import { TextInput } from "../ui/form";
@@ -66,7 +67,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
   const [confirmPublicPublish, setConfirmPublicPublish] = useState(false);
   const [confirmPublicUnpublish, setConfirmPublicUnpublish] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const { fullscreen, toggle: toggleFullscreen, exit: exitFullscreen } = usePanelFullscreen();
   const [renamingTitle, setRenamingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [savingTitle, setSavingTitle] = useState(false);
@@ -99,21 +100,6 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
     }, 300);
     return () => window.clearTimeout(timer);
   }, [focusAnchor, page]);
-
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
-
-  const toggleFullscreen = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await panelRef.current?.requestFullscreen();
-    } catch {
-      toast.push("error", "当前浏览器无法进入全屏");
-    }
-  };
 
   const load = useCallback(async () => {
     try {
@@ -408,22 +394,16 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
   }
 
   return (
-    <div ref={panelRef} className="knowledge-preview-panel relative flex h-full min-h-0 flex-col bg-light-surface dark:bg-dark-surface">
-      {isFullscreen && (
-        <div className="absolute right-3 top-3 z-30">
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={() => void toggleFullscreen()}
-            aria-label="退出全屏"
-            title="退出全屏（Esc）"
-            className="!h-8 !w-8 rounded-full border bg-light-surface/85 shadow-sm backdrop-blur dark:bg-dark-surface/85"
-          >
-            <Icon name="fullscreen_exit" size={16} />
-          </Button>
-        </div>
-      )}
-      {!isFullscreen && (
+    <div
+      ref={panelRef}
+      className={`knowledge-preview-panel flex h-full min-h-0 flex-col ${
+        fullscreen
+          ? "fixed inset-0 z-[60] h-screen w-screen bg-light-background dark:bg-dark-background"
+          : "relative bg-light-surface dark:bg-dark-surface"
+      }`}
+    >
+      {fullscreen && <FullscreenExitButton onExit={exitFullscreen} />}
+      {!fullscreen && (
         <div className="flex shrink-0 items-center gap-2 border-b border-light-outline-variant px-3 py-1.5 dark:border-dark-outline-variant">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             {renamingTitle ? (
@@ -555,9 +535,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
             <Button variant="ghost" size="icon" onClick={downloadDocument} title="下载文档" aria-label="下载文档" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <Icon name="download" size={16} />
             </Button>
-            <Button variant="ghost" size="icon" onClick={() => void toggleFullscreen()} title="全屏预览" aria-label="全屏预览" className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <Icon name="fullscreen" size={16} />
-            </Button>
+            <FullscreenButton fullscreen={fullscreen} onToggle={toggleFullscreen} />
             {!readOnly && (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
@@ -657,8 +635,8 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
         </div>
       )}
 
-      <div className={`flex min-h-0 flex-1 flex-col ${isFullscreen ? "" : "gap-gutter-xs p-gutter-xs"}`}>
-        {!isFullscreen && isArchived && (
+      <div className={`flex min-h-0 flex-1 flex-col ${fullscreen ? "" : "gap-gutter-xs p-gutter-xs"}`}>
+        {!fullscreen && isArchived && (
           <Card className="mx-1 shrink-0 border-light-warning/40 bg-light-warning-container/40 px-2 py-1.5 dark:border-dark-warning/40 dark:bg-dark-warning-container/40">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">已归档，不参与 RAG 检索。</p>
@@ -667,7 +645,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
           </Card>
         )}
 
-        {!isFullscreen && pending && (
+        {!fullscreen && pending && (
           <Card className="mx-1 flex shrink-0 flex-wrap items-center justify-between gap-2 border-light-warning/40 bg-light-warning-container/40 px-2 py-1.5 dark:border-dark-warning/40 dark:bg-dark-warning-container/40">
             <div className="min-w-0">
               <p className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
@@ -696,14 +674,14 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
                     iframeRef.current?.contentWindow?.postMessage({ type: "knowledge-scroll", anchor: focusAnchor }, "*");
                   }
                 }}
-                className={`min-h-0 w-full flex-1 bg-light-surface dark:bg-dark-surface ${isFullscreen ? "rounded-none border-0" : "rounded-b-md"}`}
+                className={`min-h-0 w-full flex-1 bg-light-surface dark:bg-dark-surface ${fullscreen ? "rounded-none border-0" : "rounded-b-md"}`}
               />
             ) : (
               <div className="p-gutter-sm"><EmptyText>暂无可渲染的 HTML 内容。</EmptyText></div>
             )
           ) : version?.markdown_content ? (
-            <div ref={markdownRef} className={`min-h-0 flex-1 overflow-y-auto ${isFullscreen ? "" : "px-gutter-md py-gutter-sm"}`}>
-              <div className={`chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface ${isFullscreen ? "mx-auto max-w-[1040px] px-gutter-lg py-gutter-md" : ""}`}>
+            <div ref={markdownRef} className={`min-h-0 flex-1 overflow-y-auto ${fullscreen ? "" : "px-gutter-md py-gutter-sm"}`}>
+              <div className={`chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface ${fullscreen ? "mx-auto max-w-[1040px] px-gutter-lg py-gutter-md" : ""}`}>
                 <MarkdownContent content={version.markdown_content} />
               </div>
             </div>

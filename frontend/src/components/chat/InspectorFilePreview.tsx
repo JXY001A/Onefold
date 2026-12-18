@@ -3,6 +3,7 @@ import type { FileRef, PreviewKind } from "../../lib/files";
 import { fileIcon, fileKind, fileSize, previewKindLabel } from "../../lib/files";
 import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
+import { FullscreenButton, FullscreenExitButton, fullscreenPanelClass, usePanelFullscreen } from "../ui/fullscreen";
 import Icon from "../ui/Icon";
 import { PreviewError, PreviewLoading } from "./PreviewNotice";
 
@@ -18,6 +19,7 @@ function previewFailure(status: number): string {
 /** 右侧文件预览：按文件 kind 选择渲染器，完整预览只在右侧 tab 内进行。 */
 export default function InspectorFilePreview({ file }: { file: FileRef }) {
   const kind = useMemo<PreviewKind>(() => fileKind(file), [file]);
+  const { fullscreen, toggle: toggleFullscreen, exit: exitFullscreen } = usePanelFullscreen();
   const isText = kind === "markdown" || kind === "code" || kind === "text";
   const [text, setText] = useState<string | null>(null);
   const [status, setStatus] = useState<"checking" | "ready" | "error">("checking");
@@ -163,7 +165,9 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
   })();
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className={fullscreenPanelClass(fullscreen, "flex h-full min-h-0 flex-col")}>
+      {fullscreen && <FullscreenExitButton onExit={exitFullscreen} />}
+      {!fullscreen && (
       <div className="flex items-center gap-1.5 border-b border-light-outline-variant px-gutter-md py-2 dark:border-dark-outline-variant">
         <Icon name={fileIcon(file.mime)} size={16} className="shrink-0 text-light-primary dark:text-dark-primary" />
         <span className="min-w-0 flex-1 truncate font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
@@ -172,6 +176,7 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
         <span className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
           {previewKindLabel(file)} · {fileSize(file.size)}
         </span>
+        {kind !== "other" && <FullscreenButton fullscreen={fullscreen} onToggle={toggleFullscreen} />}
         <Button
           variant="ghost"
           size="icon"
@@ -190,6 +195,7 @@ export default function InspectorFilePreview({ file }: { file: FileRef }) {
           下载
         </a>
       </div>
+      )}
       <div className="min-h-0 flex-1 overflow-auto bg-light-surface dark:bg-dark-surface">
         {renderer}
       </div>
