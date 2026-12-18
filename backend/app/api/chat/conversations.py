@@ -14,6 +14,7 @@ from app.services.history import (
     list_conversations,
     load_conversation_messages,
 )
+from app.services.chat_suggestions import build_suggestions
 from app.services.skills import (
     SkillStoreError,
     enabled_visible,
@@ -40,6 +41,12 @@ def conversation_list(
     days = max(1, min(days, 365))
     limit = max(1, min(limit, 200))
     return list_conversations(principal.owner_key, days=days, limit=limit)
+
+
+@router.get("/suggestions")
+def chat_suggestions(principal: Principal = Depends(current_principal)):
+    """新会话空态推荐问题：优先个人记忆/知识库/最近会话，否则回退系统能力。"""
+    return build_suggestions(principal.owner_key)
 
 
 @router.get("/conversations/{conversation_id}/messages")

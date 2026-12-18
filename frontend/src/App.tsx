@@ -4,6 +4,7 @@ import AuthExpiredDialog from "./components/auth/AuthExpiredDialog";
 import SideNav from "./components/layout/SideNav";
 import { useAuth } from "./context/AuthContext";
 import { useVisitTracker } from "./hooks/useVisitTracker";
+import { ChatStreamProvider } from "./context/ChatStreamContext";
 import { useWorkspace } from "./store/workspace";
 import InboxProvider from "./context/InboxProvider";
 import Inbox from "./pages/Inbox";
@@ -51,7 +52,7 @@ export default function App() {
   }, [identity, init, loading]);
 
   return (
-    <>
+    <ChatStreamProvider>
       <AuthExpiredDialog />
       <Routes>
       {/* 品牌落地页：独立整页，不套应用外壳 */}
@@ -74,6 +75,6 @@ export default function App() {
         <Route path="*" element={null} />
       </Route>
       </Routes>
-    </>
+    </ChatStreamProvider>
   );
 }
