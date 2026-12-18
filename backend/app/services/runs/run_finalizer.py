@@ -67,6 +67,15 @@ def finalize_run(
     except Exception:
         logger.exception("save context snapshots failed: run=%s", run_id)
 
+    # 每轮结束只清理程序运行期垃圾，不触碰用户工作文件与知识页源码临时副本
+    if conversation_id:
+        try:
+            from ..sandbox import workspace
+
+            workspace.cleanup_turn_scratch(owner_key, conversation_id)
+        except Exception:
+            logger.exception("cleanup workspace scratch failed: conversation=%s", conversation_id)
+
     if status != RunStatus.DONE or not conversation_id:
         return
 

@@ -20,6 +20,9 @@ from ..core.deps import Principal, current_principal
 
 router = APIRouter()
 
+# 预览资源允许随 pending 草稿原地更新，禁止浏览器缓存旧 HTML/资源
+_PREVIEW_NO_CACHE = {"Cache-Control": "no-store, max-age=0", "Pragma": "no-cache"}
+
 
 class PageCreateIn(BaseModel):
     title: str
@@ -376,9 +379,9 @@ def preview_asset(
         raise KnowledgeNotFound("资源不存在")
     if version.content_type == "html" and version.html_entry_path == asset_path:
         html = render_html_with_inlined_assets(db, version.bundle_id, asset_path, theme=theme)
-        return HTMLResponse(html)
+        return HTMLResponse(html, headers=_PREVIEW_NO_CACHE)
     path, mime = find_bundle_file(db, version.bundle_id, asset_path)
-    return FileResponse(path, media_type=mime)
+    return FileResponse(path, media_type=mime, headers=_PREVIEW_NO_CACHE)
 
 
 @router.get("/pages/{page_id}/assets/{asset_path:path}")
@@ -400,6 +403,6 @@ def page_asset(
         raise KnowledgeNotFound("资源不存在")
     if version.content_type == "html" and version.html_entry_path == asset_path:
         html = render_html_with_inlined_assets(db, version.bundle_id, asset_path, theme=theme)
-        return HTMLResponse(html)
+        return HTMLResponse(html, headers=_PREVIEW_NO_CACHE)
     path, mime = find_bundle_file(db, version.bundle_id, asset_path)
-    return FileResponse(path, media_type=mime)
+    return FileResponse(path, media_type=mime, headers=_PREVIEW_NO_CACHE)

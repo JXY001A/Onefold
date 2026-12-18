@@ -88,7 +88,7 @@ _SAVE_SPEC = {
                 "category_id": {"type": "string", "description": "新建页面使用的已有分类 ID，可空"},
                 "markdown_content": {"type": "string", "description": "完整 Markdown 正文"},
                 "html_content": {"type": "string", "description": "完整单文件自包含 HTML（CSS/JS/图片内联，无外部依赖）"},
-                "workspace_html_path": {"type": "string", "description": "可选：工作区中的 HTML 源码文件路径（如 /workspace/knowledge-pages/<page_id>.html）；修改已有 HTML 页时优先使用，避免传超长 html_content"},
+                "workspace_html_path": {"type": "string", "description": "可选：工作区中的 HTML 源码文件路径（使用 read_knowledge_page 返回的 source_path，如 /workspace/knowledge-pages/<page_id>-v<版本号>.html）；修改已有 HTML 页时优先使用，避免传超长 html_content"},
                 "base_version_id": {"type": "string", "description": "修改所基于的版本 ID；期间页面已发布新版本会返回冲突"},
                 "change_summary": {"type": "string", "description": "变更说明"},
             },
@@ -176,12 +176,13 @@ def _export_html_source(
     conversation_id: str | None,
     skill_ids: frozenset[str],
     page_id: str,
+    version_no: int,
     html: str,
 ) -> str | None:
-    """把 HTML 源码写入会话工作区，供 Agent 用文件/代码工具精确修改。"""
+    """把指定版本 HTML 源码写入会话工作区，按版本分文件避免读取不同版本时互相覆盖。"""
     if not conversation_id or owner_key.startswith("guest:") or not html:
         return None
-    virtual = f"/workspace/knowledge-pages/{page_id}.html"
+    virtual = f"/workspace/knowledge-pages/{page_id}-v{version_no}.html"
     try:
         workspace.write_bytes(
             owner_key,
@@ -221,7 +222,7 @@ def _page_content_sync(
                 html = bundle_text(db, version.bundle_id, version.html_entry_path)
                 source_chars = len(html)
                 source_path = _export_html_source(
-                    owner, conversation_id, skill_ids, page.id, html
+                    owner, conversation_id, skill_ids, page.id, version.version_no, html
                 )
                 blocks = extract.html_blocks(html)
                 content = "\n\n".join(
@@ -393,6 +394,8 @@ def _save_sync(scope: ToolScope, args: dict) -> dict:
                 "format": page.format,
                 "summary": page.summary,
                 "preview_url": f"/knowledge/preview/{version.id}",
+                "batch_id": scope.run_id,
+                "conversation_id": scope.conversation_id,
                 "note": "已生成待确认草稿，尚未发布；请用户在会话右侧预览并确认。",
             }
 
@@ -484,12 +487,15 @@ def _save_sync(scope: ToolScope, args: dict) -> dict:
             "action": "update",
             "page_id": page.id,
             "title": page.title,
+            "format": page.format,
             "version_id": version.id,
             "version_no": version.version_no,
             "version_status": version.status,
             "base_version_id": version.base_version_id,
             "change_summary": version.change_summary,
             "preview_url": f"/knowledge/preview/{version.id}",
+            "batch_id": scope.run_id,
+            "conversation_id": scope.conversation_id,
             "note": "已生成待确认修改草稿，尚未发布；请用户在会话右侧预览并确认。",
         }
 

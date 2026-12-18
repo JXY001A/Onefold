@@ -38,6 +38,8 @@ def test_sandbox_image_default_and_capability_hints():
     assert "Node.js 20" in RUN_CODE_SPEC["function"]["description"]
     assert "Node.js 20" in RUN_SKILL_SPEC["function"]["description"]
     assert "Pillow" in RUN_CODE_SPEC["function"]["description"]
+    assert "numpy" in RUN_CODE_SPEC["function"]["description"]
+    assert "pandas" in RUN_CODE_SPEC["function"]["description"]
     assert "预装" in RUN_SKILL_SPEC["function"]["description"]
     header = render_header_items([
         {
@@ -49,6 +51,7 @@ def test_sandbox_image_default_and_capability_hints():
         {"__skill_forced__": [{"id": "s1", "name": "demo"}]},
     ])
     assert "沙箱预装" in header and "Pillow" in header and "Node.js 20" in header
+    assert "numpy" in header and "pandas" in header
 
 
 def test_guest_tool_schema_is_read_and_public_script_only():
@@ -179,3 +182,55 @@ async def test_guest_can_run_selected_public_skill_script(monkeypatch):
             db.query(Skill).filter(Skill.id == skill_id).delete()
             db.commit()
         cleanup_owner(owner)
+
+@pytest.mark.asyncio
+async def test_run_code_reports_malformed_arguments():
+    text, summary, ok, code, _ = await run_code(
+        {"language": "ruby", "code": "puts 1"},
+        Scope("user:u1", "c1"),
+    )
+    assert ok is False
+    assert code == "bad_language"
+    assert "参数错误" in summary
+    assert "code 参数" in text
+
+    text, summary, ok, code, _ = await run_code(
+        {"language": "python", "code": "   "},
+        Scope("user:u1", "c1"),
+    )
+    assert ok is False
+    assert code == "empty_code"
+    assert "不能为空" in text
+
+
+@pytest.mark.asyncio
+async def test_run_code_normalizes_common_model_arguments(monkeypatch):
+    seen: list[dict] = []
+
+    async def fake_execute(payload):
+        seen.append(payload)
+        return {"ok": True, "exit_code": 0, "stdout": "ok", "stderr": "", "duration_ms": 2}
+
+    monkeypatch.setattr(sandbox_tool.client, "execute", fake_execute)
+
+    # 省略 language：默认按代码形态推断为 python
+    _, _, ok, _, _ = await run_code({"code": "print(1)"}, Scope("user:u1", "c1"))
+    assert ok and seen[-1]["language"] == "python" and seen[-1]["code"] == "print(1)"
+
+    # 常见别名归并
+    _, _, ok, _, _ = await run_code(
+        {"language": "python3", "code": "print(2)"}, Scope("user:u1", "c1")
+    )
+    assert ok and seen[-1]["language"] == "python"
+
+    # 代码误写进 language 且缺少 code：恢复为 python 执行
+    _, _, ok, _, _ = await run_code(
+        {"language": "import re\nprint(3)"}, Scope("user:u1", "c1")
+    )
+    assert ok and seen[-1]["language"] == "python" and "print(3)" in seen[-1]["code"]
+
+    # shell 形态的代码误写进 language：恢复为 bash
+    _, _, ok, _, _ = await run_code(
+        {"language": "cd /workspace\nls"}, Scope("user:u1", "c1")
+    )
+    assert ok and seen[-1]["language"] == "bash" and "cd /workspace" in seen[-1]["code"]

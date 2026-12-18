@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { FileRef } from "../../lib/files";
+import CopyButton from "../common/CopyButton";
 import MessageFileCard from "./MessageFileCard";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
@@ -12,10 +13,20 @@ type Props = {
   content: string;
   files?: FileRef[];
   knowledge?: { page_id: string; title: string }[];
+  createdAt?: string;
 };
 
+/** 本地时区格式化为 YYYY-MM-DD HH:mm。 */
+function formatMessageTime(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /** 用户提问气泡：主题淡色胶囊；超长内容默认折叠，可包含交互式文件组件。 */
-export default function UserBubble({ content, files = [], knowledge = [] }: Props) {
+export default function UserBubble({ content, files = [], knowledge = [], createdAt }: Props) {
   const textRef = useRef<HTMLParagraphElement>(null);
   const textId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -33,9 +44,15 @@ export default function UserBubble({ content, files = [], knowledge = [] }: Prop
   }, [content]);
 
   const collapsed = overflowing && !expanded;
+  const timeText = formatMessageTime(createdAt);
+  const editMessage = () => {
+    if (!content) return;
+    window.dispatchEvent(new CustomEvent("onefold:chat-edit", { detail: { content } }));
+  };
 
   return (
-    <div className="flex max-w-[72%] flex-col gap-gutter-xs rounded bg-light-primary-container p-gutter-sm dark:bg-dark-primary-container">
+    <div className="group flex max-w-[78%] flex-col items-end gap-1">
+      <div className="flex min-w-0 flex-col gap-gutter-xs rounded bg-light-primary-container p-gutter-sm dark:bg-dark-primary-container">
       {content && (
         <div className="relative">
           <p
@@ -87,6 +104,25 @@ export default function UserBubble({ content, files = [], knowledge = [] }: Prop
           {expanded ? "收起" : "展开全文"}
           <Icon name={expanded ? "expand_less" : "expand_more"} size={15} />
         </Button>
+      )}
+      </div>
+      {content && (
+        <div className="flex items-center gap-1 px-1 text-light-outline opacity-0 pointer-events-none transition-opacity duration-150 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto dark:text-dark-outline [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+          {timeText && (
+            <span className="mr-0.5 font-label text-label-xs tabular-nums">{timeText}</span>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="编辑消息"
+            title="编辑并重新发送"
+            onClick={editMessage}
+            className="text-light-outline hover:text-light-on-surface dark:text-dark-outline dark:hover:text-dark-on-surface"
+          >
+            <Icon name="edit" size={14} />
+          </Button>
+          <CopyButton text={content} label="复制消息内容" />
+        </div>
       )}
     </div>
   );

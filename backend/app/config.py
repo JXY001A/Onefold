@@ -230,6 +230,8 @@ class Settings(BaseSettings):
     attachment_worker_concurrency: int = 1
     attachment_poll_s: float = 1.5
     attachment_max_attempts: int = 2
+    attachment_ttl_days: int = 30  # 会话附件与临时文件保留天数（按会话最后活跃时间判断）
+    workspace_orphan_grace_hours: int = 24  # 无对应会话的工作区宽限清理时间
     ocr_enabled: bool = True
     ocr_min_confidence: float = 0.82
     deepseek_ocr_enabled: bool = True  # 本地 OCR 有文字但低置信度时，调用 DeepSeek OCR 兜底
@@ -259,7 +261,8 @@ class Settings(BaseSettings):
     sandbox_guest_max_output_bytes: int = 4096
     sandbox_max_runs_per_day: int = 1000  # 登录用户每日执行次数；0 表示不限制
     sandbox_guest_max_runs_per_day: int = 100  # 游客每日执行次数；0 表示不限制
-    sandbox_workspace_mb: int = 50
+    # 会话工作区上限：单文件 HTML 知识页源码、导出与产物都在其中，50MB 容易触顶
+    sandbox_workspace_mb: int = 256
     sandbox_workspace_ttl_days: int = 30
     @model_validator(mode="after")
     def _guard_prod_secret(self) -> "Settings":

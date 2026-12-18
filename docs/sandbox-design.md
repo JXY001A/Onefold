@@ -159,6 +159,8 @@ docker build -f sandbox/Dockerfile -t onefold-sandbox:py312 sandbox
 
 | 能力 | 依赖 | 典型用途 |
 |---|---|---|
+| 数值计算 | `numpy>=1.26` | 数组运算、统计计算、随机分布与评测指标 |
+| 表格分析 | `pandas>=2.2` | 表格数据清洗、分组聚合、CSV/Excel 分析 |
 | 图片处理 | `Pillow>=10` | 裁剪、缩放、格式转换、生成缩略图（不含 OCR） |
 | PDF 读取 | `pypdf>=4.2`、`pdfplumber>=0.11` | 提取 PDF 文本/表格、拆分合并页面 |
 | Word 文档 | `python-docx>=1.1` | 读取/生成 `.docx` |
@@ -409,7 +411,7 @@ docker run --rm --entrypoint sh onefold-sandbox:py312 -c 'python -V && node -v &
 真实环境验证（2026-12-15）：
 
 - 本地构建 `onefold-sandbox:py312` 成功；
-- 子容器内完成 `Pillow` 绘图、`python-docx`/`openpyxl`/`python-pptx` 文件生成、全部预装库导入、`pdftotext -v` 与 `node -v` / `node --check` 检查；
+- 子容器内完成 `numpy`/`pandas` 导入、`Pillow` 绘图、`python-docx`/`openpyxl`/`python-pptx` 文件生成、全部预装库导入、`pdftotext -v` 与 `node -v` / `node --check` 检查；
 - `sandbox-runner` `/healthz` 返回正常，`run_code` 返回 `exit 0`。
 
 ## 11. 已知限制

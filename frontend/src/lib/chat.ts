@@ -49,6 +49,8 @@ export type ChatMessage = {
   /** 所属运行 ID 与轮次号：供轮次锚点和时间线联动定位 */
   runId?: string;
   turnNo?: number;
+  /** 消息创建时间（ISO 字符串），用于用户气泡下方时间展示 */
+  createdAt?: string;
 };
 
 /** 从工具结果里提取文件引用；旧数据只有 artifacts 时也能兼容。 */
@@ -153,6 +155,7 @@ function foldRows(rows: MessageRow[]): ChatMessage[] {
       if (row.files?.length) user = appendFileParts(user, row.files);
       if (row.run_id) user.runId = row.run_id;
       if (row.turn_no != null) user.turnNo = row.turn_no;
+      if (row.created_at) user.createdAt = row.created_at;
       out.push(user);
       continue;
     }

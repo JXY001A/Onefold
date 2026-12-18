@@ -5,6 +5,8 @@ import Icon from "../ui/Icon";
 type Props = {
   activity: RunActivityState | null;
   running: boolean;
+  /** 工具调用摘要（如 31 次工具调用），与步骤/耗时同一行展示 */
+  toolSummary?: string;
 };
 
 function formatElapsed(ms: number): string {
@@ -28,7 +30,7 @@ export function RunningSpinner({ size = "md", className = "" }: { size?: "sm" | 
 }
 
 /** 运行状态头部：阶段文案、步骤进度与耗时；不包含外层卡片。 */
-export default function RunActivity({ activity, running }: Props) {
+export default function RunActivity({ activity, running, toolSummary = "" }: Props) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -79,6 +81,11 @@ export default function RunActivity({ activity, running }: Props) {
         />
       )}
       <span className="min-w-0 flex-1 truncate font-label text-label-md">{main}</span>
+      {toolSummary && (
+        <span className="shrink-0 font-label text-label-sm text-light-outline dark:text-dark-outline">
+          {toolSummary}
+        </span>
+      )}
       {stepText && !finished && (
         <span className="shrink-0 font-mono text-mono-sm tabular-nums text-light-outline dark:text-dark-outline">
           {stepText}

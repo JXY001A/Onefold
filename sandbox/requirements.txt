@@ -1,4 +1,6 @@
 # 沙箱 Python 预装通用离线能力；不包含 OCR / 视觉 / 大模型依赖（走宿主服务）
+numpy>=1.26
+pandas>=2.2
 Pillow>=10
 pypdf>=4.2
 pdfplumber>=0.11

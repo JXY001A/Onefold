@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from pathlib import Path
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,7 +18,10 @@ from ..services.attachments.store import (
     finish_attachment_job,
     requeue_stale_attachments,
 )
+from ..services.maintenance import run_periodic_cleanup
 from .runner import run_worker_process
+
+MAINTENANCE_INTERVAL_S = 3600
 
 logger = logging.getLogger("onefold.attachment_worker")
 
@@ -49,8 +53,15 @@ def process_job(job: dict) -> None:
 
 
 def worker_loop(worker_id: str, stop_event: threading.Event) -> None:
+    last_maintenance = 0.0
     while not stop_event.is_set():
         try:
+            if time.monotonic() - last_maintenance > MAINTENANCE_INTERVAL_S:
+                try:
+                    run_periodic_cleanup()
+                except Exception:  # noqa: BLE001 - 清理失败不影响附件解析
+                    logger.exception("periodic cleanup failed")
+                last_maintenance = time.monotonic()
             job = claim_attachment_job(worker_id)
             if job is None:
                 stop_event.wait(settings.attachment_poll_s)

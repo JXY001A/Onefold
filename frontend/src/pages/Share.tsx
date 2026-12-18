@@ -159,7 +159,7 @@ export default function Share() {
               <section className="overflow-hidden rounded-md border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface">
                 <iframe
                   title={data.title}
-                  src={`${data.html_url}?theme=${theme}`}
+                  src={`${data.html_url}?theme=${theme}&v=${encodeURIComponent(`${data.version_no}-${data.updated_at || ""}`)}`}
                   sandbox="allow-scripts allow-forms allow-modals allow-downloads"
                   className="block h-[74vh] min-h-[460px] w-full border-0 bg-light-surface dark:bg-dark-surface sm:min-h-[620px]"
                 />

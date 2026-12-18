@@ -37,7 +37,7 @@ class SpecPreset(str, Enum):
 
 
 SYSTEM_PROMPT_ID = "default"
-SYSTEM_PROMPT_VERSION = 18
+SYSTEM_PROMPT_VERSION = 21
 WEB_SEARCH_TOOL = "web_search"
 FETCH_URL_TOOL = "fetch_url"
 # 仅外部联网工具；知识库/历史/记忆/计划是内部能力，由 internal_tools 派生
