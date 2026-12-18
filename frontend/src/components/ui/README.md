@@ -15,6 +15,7 @@
 | 开关 | `Switch` | `components/ui/switch.tsx` |
 | 页签（下划线/分段胶囊） | `Tabs` | `components/ui/kit.tsx` |
 | 悬停提示（通用图标/文字） | `Tooltip`（Radix） | `components/ui/tooltip.tsx` |
+| 右侧面板全屏 | `usePanelFullscreen` / `FullscreenButton` | `components/ui/fullscreen.tsx` |
 | 悬停提示（「随后开放」类） | `Soon`（内部将换 Radix Tooltip） | `components/ui/Soon.tsx` |
 | 双态按钮（专注/主题切换等） | *Radix Toggle 封装（待 P3b）* | — |
 | 轻提示 | `useToast()`（内部将换 Radix Toast） | `context/ToastContext.tsx` |

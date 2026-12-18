@@ -11,6 +11,7 @@ import {
 import { useWorkspace } from "../../store/workspace";
 import MarkdownContent from "../common/MarkdownContent";
 import Button from "../ui/button";
+import { FullscreenButton, FullscreenExitButton, fullscreenPanelClass, usePanelFullscreen } from "../ui/fullscreen";
 import Icon from "../ui/Icon";
 import ConfirmDialog from "./ConfirmDialog";
 import { KnowledgeDetailSkeleton } from "./KnowledgeSkeleton";
@@ -24,6 +25,7 @@ type Props = {
 /** 会话右侧知识页草稿预览：不离开会话即可查看、发布前检查、确认发布或放弃。 */
 export default function InspectorKnowledgePreview({ versionId, onClose }: Props) {
   const toast = useToast();
+  const { fullscreen, toggle: toggleFullscreen, exit: exitFullscreen } = usePanelFullscreen();
   const { theme } = useTheme();
   const updateDraftStatus = useWorkspace((s) => s.updateKnowledgeDraftStatus);
   const [payload, setPayload] = useState<KnowledgePreviewPayload | null>(null);
@@ -123,7 +125,9 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
   const warnings = preflight.checks.filter((check) => check.level !== "ok");
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className={fullscreenPanelClass(fullscreen, "flex h-full min-h-0 flex-col")}>
+      {fullscreen && <FullscreenExitButton onExit={exitFullscreen} />}
+      {!fullscreen && (
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-light-outline-variant px-gutter-md py-2 dark:border-dark-outline-variant">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate font-label text-label-md text-light-on-surface dark:text-dark-on-surface" title={page.title}>
@@ -132,6 +136,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
           <span className="font-mono text-mono-sm text-light-outline dark:text-dark-outline">v{version.version_no}</span>
           <StatusBadge status={version.status} />
           <FormatBadge format={version.content_type} />
+          <FullscreenButton fullscreen={fullscreen} onToggle={toggleFullscreen} />
           <Button variant="ghost" size="icon" onClick={() => void load()} aria-label="刷新预览" title="刷新预览" disabled={busy}>
             <Icon name="refresh" size={15} />
           </Button>
@@ -163,6 +168,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
           </ul>
         )}
       </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-auto bg-light-surface dark:bg-dark-surface">
         {render.content_type === "html" && render.html_entry_path ? (
@@ -182,6 +188,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
         )}
       </div>
 
+      {!fullscreen && (
       <div
         className={`flex shrink-0 flex-col gap-2 border-t px-gutter-md py-3 ${
           isPending
@@ -234,6 +241,7 @@ export default function InspectorKnowledgePreview({ versionId, onClose }: Props)
           </span>
         )}
       </div>
+      )}
 
       <ConfirmDialog
         open={confirmDiscard}

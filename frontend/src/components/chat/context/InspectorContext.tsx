@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FullscreenExitButton, usePanelFullscreen } from "../../ui/fullscreen";
 import { useContextSnapshot } from "../../../hooks/useContextSnapshot";
 import { useContextCumulative } from "../../../hooks/useContextCumulative";
 import type { ContextStepSummary } from "../../../lib/context";
@@ -22,7 +23,7 @@ type Props = {
 /** 会话右侧上下文洞察：概览 + 轮次时间线 + 上下文浏览器，三段单列堆叠。 */
 export default function InspectorContext({ conversationId, refreshKey, onJumpTurn }: Props) {
   const { latest, runId, detail, error, selectRun } = useContextSnapshot(conversationId, refreshKey);
-  const [fullscreen, setFullscreen] = useState(false);
+  const { fullscreen, toggle: toggleFullscreen, exit: exitFullscreen } = usePanelFullscreen();
   const [mode, setMode] = useState<ContextMode>("delta");
   const currentStep = detail?.step?.step ?? null;
   const categories = detail?.step?.payload.categories ?? [];
@@ -78,12 +79,13 @@ export default function InspectorContext({ conversationId, refreshKey, onJumpTur
     <div
       className={
         fullscreen
-          ? "fixed inset-0 z-50 overflow-y-auto bg-light-background p-gutter-lg dark:bg-dark-background"
+          ? "fixed inset-0 z-[60] overflow-y-auto bg-light-background p-gutter-lg dark:bg-dark-background"
           : "flex flex-col gap-gutter-md"
       }
     >
+      {fullscreen && <FullscreenExitButton onExit={exitFullscreen} />}
       <div className={`mx-auto flex w-full flex-col gap-gutter-md ${fullscreen ? "max-w-[844px]" : ""}`}>
-        <ContextToolbar fullscreen={fullscreen} onToggle={() => setFullscreen((value) => !value)} />
+        {!fullscreen && <ContextToolbar fullscreen={false} onToggle={toggleFullscreen} />}
         {emptyState ? (
           <ContextEmptyState />
         ) : !latest || !detail?.step ? (

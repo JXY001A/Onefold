@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { RunActivity as RunActivityState } from "../../lib/activity";
 import type { ChatMessage } from "../../lib/chat";
 import type { RunPlan } from "../../lib/planTypes";
@@ -42,6 +42,10 @@ export default function MessageList({
   jumpTurn = null,
 }: Props) {
   const list = useMessageList({ messages, conversationId, jumpTurn });
+  const prevMessagesRef = useRef<{ conversationId: string | null; length: number }>({
+    conversationId,
+    length: messages.length,
+  });
   const lastAssistantIndex = messages.reduce(
     (index, message, current) => (message.role === "assistant" ? current : index),
     -1,
@@ -53,6 +57,18 @@ export default function MessageList({
       ? "max-w-[820px] gap-gutter-xl px-gutter-xl py-gutter-xl"
       : "max-w-[800px] gap-gutter-lg px-gutter-xl py-gutter-lg";
   const turnGap = focus ? "gap-gutter-xl" : "gap-gutter-lg";
+
+  // 新用户消息发出时强制跳到最新位置，即使发送前停留在历史轮次锚点
+  useEffect(() => {
+    const previous = prevMessagesRef.current;
+    prevMessagesRef.current = { conversationId, length: messages.length };
+    if (previous.conversationId !== conversationId) return;
+    if (messages.length <= previous.length) return;
+    const appended = messages.slice(previous.length);
+    if (appended.some((message) => message.role === "user")) {
+      list.followLatest();
+    }
+  }, [messages, conversationId, list.followLatest]);
 
   useEffect(() => {
     if (!list.stickRef.current) return;

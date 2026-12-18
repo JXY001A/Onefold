@@ -1,5 +1,4 @@
-import Button from "../../ui/button";
-import Icon from "../../ui/Icon";
+import { FullscreenButton } from "../../ui/fullscreen";
 
 type Props = {
   fullscreen: boolean;
@@ -13,16 +12,7 @@ export default function ContextToolbar({ fullscreen, onToggle }: Props) {
       <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
         上下文洞察
       </span>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={onToggle}
-        aria-label={fullscreen ? "退出全屏" : "全屏查看上下文"}
-        className="text-light-outline dark:text-dark-outline"
-      >
-        <Icon name={fullscreen ? "fullscreen_exit" : "fullscreen"} size={15} />
-        {fullscreen ? "退出全屏" : "窗口全屏"}
-      </Button>
+      <FullscreenButton fullscreen={fullscreen} onToggle={onToggle} />
     </div>
   );
 }

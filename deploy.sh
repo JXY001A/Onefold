@@ -133,14 +133,14 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
   docker compose stop app memory-worker index-worker attachment-worker sandbox-runner >/dev/null 2>&1 || true
 
   # 先读当前 revision；命令失败和“空版本”要区分开
-  if ! CURRENT_OUT=$(docker compose run --rm -T app alembic current 2>&1); then
+  if ! CURRENT_OUT=$(docker compose run --rm -T --no-deps app alembic current 2>&1); then
     echo "$CURRENT_OUT"
     echo "==> alembic current failed"
     if [ -n "${PREV:-}" ]; then
       if [ -z "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then
         export SANDBOX_PYTHON_IMAGE="${ONEFOLD_IMAGE}-sandbox:${PREV}"
       fi
-      TAG="$PREV" docker compose up -d app memory-worker index-worker attachment-worker sandbox-runner >/dev/null 2>&1 || true
+      TAG="$PREV" docker compose up -d --force-recreate sandbox-runner app memory-worker index-worker attachment-worker >/dev/null 2>&1 || true
     fi
     exit 1
   fi
@@ -152,18 +152,18 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
       "select to_regclass('public.users') is not null;" | tr -d '[:space:]')
     if [ "$HAS_USERS" = "t" ]; then
       echo "==> legacy database: stamp baseline"
-      docker compose run --rm -T app alembic stamp 317ce06e5e93
+      docker compose run --rm -T --no-deps app alembic stamp 317ce06e5e93
     fi
   fi
 
-  if ! docker compose run --rm -T app alembic upgrade head; then
+  if ! docker compose run --rm -T --no-deps app alembic upgrade head; then
     echo "==> database migration failed"
     # 迁移失败时尽量把旧版本拉回来；数据库结构由 PostgreSQL 事务回滚兜底
     if [ -n "${PREV:-}" ]; then
       if [ -z "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then
         export SANDBOX_PYTHON_IMAGE="${ONEFOLD_IMAGE}-sandbox:${PREV}"
       fi
-      TAG="$PREV" docker compose up -d app memory-worker index-worker attachment-worker sandbox-runner >/dev/null 2>&1 || true
+      TAG="$PREV" docker compose up -d --force-recreate sandbox-runner app memory-worker index-worker attachment-worker >/dev/null 2>&1 || true
     fi
     exit 1
   fi
@@ -172,7 +172,11 @@ fi
 # ---------------------------------------------------------------------------
 # 5. 重建容器
 # ---------------------------------------------------------------------------
-# 按 compose 配置创建/替换容器。
+# 沙箱 runner 必须显式重建：它承载子容器执行逻辑和 SANDBOX_PYTHON_IMAGE 环境，
+# 仅依赖 compose 的变更检测曾出现长期 Running、未切到新镜像的情况。
+docker compose up -d --force-recreate --no-deps sandbox-runner
+
+# 按 compose 配置创建/替换其余容器。
 # -d 后台运行；配置未变化的服务（如 db、caddy）会被跳过，不会重启。
 # 这一步不写 || true —— 容器起不来就必须中断，继续探活没有意义。
 docker compose up -d
@@ -230,7 +234,8 @@ if [ -n "$PREV" ]; then
   if [ -z "${SANDBOX_IMAGE_OVERRIDE:-}" ] && [ -n "${ONEFOLD_IMAGE:-}" ]; then
     export SANDBOX_PYTHON_IMAGE="${ONEFOLD_IMAGE}-sandbox:${PREV}"
   fi
-  # 用上一版的 TAG 重新 up -d，容器会被替换回旧镜像
+  # 用上一版的 TAG 重新 up -d，sandbox-runner 显式重建回旧镜像
+  TAG="$PREV" docker compose up -d --force-recreate --no-deps sandbox-runner
   TAG="$PREV" docker compose up -d
 
   # 回滚后要再探一次，并把锚点写回去；否则下一次手工 ./deploy.sh 会读到失败的 tag
