@@ -55,12 +55,15 @@
   color: var(--of-fg);
 }
 .chat-report code {
-  padding: 0.1em 0.35em;
+  padding: 0.12em 0.4em;
+  border: 1px solid var(--of-code-border);
   border-radius: 6px;
-  background: var(--of-container);
+  background: var(--of-code-bg);
+  color: var(--of-code-inline, var(--of-code-fg));
   font-family: "IBM Plex Mono", monospace;
   font-size: 12.5px;
 }
+/* 公式块等默认 pre（普通代码块由 CodeBlock 组件单独渲染） */
 .chat-report pre {
   margin: 1em 0;
   padding: 16px;
@@ -71,8 +74,109 @@
 }
 .chat-report pre code {
   padding: 0;
+  border: 0;
   background: transparent;
   color: inherit;
+}
+
+/* 代码块：行号 gutter + 横向滚动代码区，配色统一取 --of-code-* 变量 */
+.chat-report .code-block {
+  margin: 1em 0;
+  border: 1px solid var(--of-code-border);
+  border-radius: 10px;
+  background: var(--of-code-bg);
+  overflow: hidden;
+}
+.chat-report .code-block-scroll {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+}
+.chat-report .code-block-gutter {
+  position: sticky;
+  left: 0;
+  flex: none;
+  padding: 14px 12px 14px 16px;
+  border-right: 1px solid var(--of-code-border);
+  background: var(--of-code-gutter);
+  color: var(--of-code-line);
+  font-family: "IBM Plex Mono", "SFMono-Regular", Menlo, monospace;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+}
+.chat-report .code-block pre {
+  flex: none;
+  margin: 0;
+  padding: 14px 18px 14px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--of-code-fg);
+  font-family: "IBM Plex Mono", "SFMono-Regular", Menlo, monospace;
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre;
+  tab-size: 2;
+  overflow: visible;
+}
+.chat-report .code-block pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+/* Prism token 配色（类名来自 prismjs；亮暗由 index.css 的主题变量切换） */
+.chat-report .code-block .token.comment,
+.chat-report .code-block .token.prolog,
+.chat-report .code-block .token.doctype,
+.chat-report .code-block .token.cdata {
+  color: var(--of-code-comment);
+  font-style: italic;
+}
+.chat-report .code-block .token.punctuation {
+  color: var(--of-code-punct);
+}
+.chat-report .code-block .token.keyword,
+.chat-report .code-block .token.atrule,
+.chat-report .code-block .token.rule,
+.chat-report .code-block .token.important {
+  color: var(--of-code-keyword);
+}
+.chat-report .code-block .token.string,
+.chat-report .code-block .token.char,
+.chat-report .code-block .token.attr-value,
+.chat-report .code-block .token.regex,
+.chat-report .code-block .token.inserted {
+  color: var(--of-code-string);
+}
+.chat-report .code-block .token.number,
+.chat-report .code-block .token.boolean,
+.chat-report .code-block .token.constant,
+.chat-report .code-block .token.symbol {
+  color: var(--of-code-number);
+}
+.chat-report .code-block .token.function,
+.chat-report .code-block .token.function-variable {
+  color: var(--of-code-function);
+}
+.chat-report .code-block .token.class-name,
+.chat-report .code-block .token.builtin {
+  color: var(--of-code-builtin);
+}
+.chat-report .code-block .token.tag,
+.chat-report .code-block .token.selector,
+.chat-report .code-block .token.deleted {
+  color: var(--of-code-tag);
+}
+.chat-report .code-block .token.attr-name,
+.chat-report .code-block .token.property,
+.chat-report .code-block .token.variable {
+  color: var(--of-code-attr);
 }
 .chat-report blockquote {
   margin: 1em 0;

@@ -37,7 +37,7 @@ class SpecPreset(str, Enum):
 
 
 SYSTEM_PROMPT_ID = "default"
-SYSTEM_PROMPT_VERSION = 21
+SYSTEM_PROMPT_VERSION = 27
 WEB_SEARCH_TOOL = "web_search"
 FETCH_URL_TOOL = "fetch_url"
 # 仅外部联网工具；知识库/历史/记忆/计划是内部能力，由 internal_tools 派生
@@ -145,7 +145,8 @@ def resolve_run_spec(role: str, preset: str | None = None) -> RunSpec:
 
     tools, excluded = _tools_for(selected)
     if selected == SpecPreset.DEMO:
-        max_steps, memory_enabled, history_enabled = 5, True, True
+        # 游客任务也要能完成多步检索与图表生成，步数上限与成员接近但仍保留演示限制
+        max_steps, memory_enabled, history_enabled = 20, True, True
     elif selected == SpecPreset.EXPERIMENT:
         max_steps, memory_enabled, history_enabled = 10, False, False
     else:

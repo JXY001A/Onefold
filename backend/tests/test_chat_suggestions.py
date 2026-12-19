@@ -25,7 +25,9 @@ def test_suggestions_fallback_and_personalized():
     try:
         fallback = build_suggestions(owner)
         assert fallback["source"] == "default"
-        assert fallback["suggestions"] == CAPABILITY_SUGGESTIONS[:3]
+        assert len(fallback["suggestions"]) == 3
+        assert len(set(fallback["suggestions"])) == 3
+        assert all(item in CAPABILITY_SUGGESTIONS for item in fallback["suggestions"])
 
         with SessionLocal() as db:
             db.add(Conversation(id=str(uuid4()), owner_key=owner, title="Agent 平台架构评审"))
@@ -58,4 +60,63 @@ def test_suggestions_fallback_and_personalized():
         disabled = build_suggestions(owner)
         assert all("Onefold，个人 Agent 平台" not in item for item in disabled["suggestions"])
     finally:
+        _cleanup(owner)
+
+
+def test_parse_model_suggestions_validation():
+    from app.services.chat_suggestions import _parse_model_suggestions
+
+    assert _parse_model_suggestions(
+        '```json\n{"suggestions":["第一条问题内容","第二条问题内容","第三条问题内容"]}\n```'
+    ) == ["第一条问题内容", "第二条问题内容", "第三条问题内容"]
+    assert _parse_model_suggestions("not json") is None
+    assert _parse_model_suggestions('{"suggestions": "bad"}') is None
+
+
+import pytest
+
+
+@pytest.mark.asyncio
+async def test_generate_suggestions_uses_model_and_cache(monkeypatch):
+    from app.services import chat_suggestions as svc
+
+    owner = f"user:suggest-model-{uuid4().hex[:8]}"
+    try:
+        with SessionLocal() as db:
+            db.add(Conversation(id=str(uuid4()), owner_key=owner, title="向量检索性能优化"))
+            db.commit()
+
+        calls: list[dict] = []
+
+        async def fake_model(context, *, limit=3):
+            calls.append(context)
+            return ["对比 HNSW 与 IVF 索引的召回差异", "为向量检索设计一套压测方案", "整理知识库《概率与统计基础》的重点速查"]
+
+        monkeypatch.setattr(svc.settings, "openrouter_api_key", "test-key")
+        monkeypatch.setattr(svc, "_model_suggestions", fake_model)
+        svc._CACHE.clear()
+
+        first = await svc.generate_suggestions(owner)
+        assert first["source"] == "model"
+        assert first["suggestions"][0] == "对比 HNSW 与 IVF 索引的召回差异"
+        assert len(first["suggestions"]) == 3
+        assert len(calls) == 1
+
+        # 相同上下文命中缓存，不重复调用模型
+        second = await svc.generate_suggestions(owner)
+        assert second == first
+        assert len(calls) == 1
+
+        # 模型失败时回退规则结果（个人上下文仍在）
+        svc._CACHE.clear()
+
+        async def failing_model(context, *, limit=3):
+            return None
+
+        monkeypatch.setattr(svc, "_model_suggestions", failing_model)
+        fallback = await svc.generate_suggestions(owner)
+        assert fallback["source"] == "personal"
+        assert "向量检索性能优化" in "\n".join(fallback["suggestions"])
+    finally:
+        svc._CACHE.pop(owner, None)
         _cleanup(owner)

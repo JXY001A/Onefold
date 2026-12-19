@@ -12,7 +12,7 @@ def test_guest_uses_demo_preset_with_limited_tools(monkeypatch):
     spec = resolve_run_spec("guest")
     assert spec.preset == "demo"
     assert spec.tools == ("web_search",)
-    assert spec.max_steps == 5
+    assert spec.max_steps == 20
     assert spec.temperature == 0.7
     assert spec.memory_enabled is True
     assert {"item": "fetch_url", "reason": "guest_demo"} in spec.excluded

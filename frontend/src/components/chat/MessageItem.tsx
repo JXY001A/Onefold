@@ -1,12 +1,16 @@
 import { memo, useMemo, useState } from "react";
 import type { RunActivity as RunActivityState } from "../../lib/activity";
 import type { ChatMessage } from "../../lib/chat";
+import { validateChartSpec, referencedChartIds, type ChartSpec } from "../../lib/chartSpec";
 import MarkdownContent from "../common/MarkdownContent";
 import StreamingMarkdown from "../common/StreamingMarkdown";
 import CitationBadges from "./CitationBadges";
 import AgentEditCard from "../knowledge/AgentEditCard";
 import KnowledgeActionCard from "../knowledge/KnowledgeActionCard";
 import KnowledgeEditBatchCard from "../knowledge/KnowledgeEditBatchCard";
+import ChartErrorCard, { type ChartFailure } from "../common/ChartErrorCard";
+import EChartsDiagram from "../common/EChartsDiagram";
+import ErrorBoundary from "../common/ErrorBoundary";
 import MessageFileCard from "./MessageFileCard";
 import MessageFileGroup from "./MessageFileGroup";
 import RetrievalStatus from "./RetrievalStatus";
@@ -77,6 +81,60 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
     });
     return blocks;
   }, [draftCards]);
+  // render_chart 工具回执：按 chart_id 建立当前消息的图表映射与解析失败映射，供正文占位符使用
+  const { chartSpecs, chartFailures } = useMemo(() => {
+    const specs: Record<string, ChartSpec> = {};
+    const failures: Record<string, ChartFailure> = {};
+    for (const tool of message.tools ?? []) {
+      if (tool.status !== "ok" || tool.data?.kind !== "chart") continue;
+      const chartId = tool.data.chart_id;
+      if (!chartId) continue;
+      const result = validateChartSpec(tool.data.spec);
+      if (result.ok) {
+        specs[chartId] = result.spec;
+      } else {
+        failures[chartId] = {
+          chartId,
+          title: tool.data.title || tool.data.display?.target || "未命名图表",
+          error: result.error,
+          spec: tool.data.spec,
+        };
+      }
+    }
+    return { chartSpecs: specs, chartFailures: failures };
+  }, [message.tools]);
+  const chartTools = useMemo(
+    () =>
+      (message.tools ?? []).filter(
+        (tool) =>
+          tool.status === "ok" &&
+          tool.data?.kind === "chart" &&
+          tool.data.chart_id &&
+          chartSpecs[tool.data.chart_id],
+      ),
+    [message.tools, chartSpecs],
+  );
+  // 后端 render_chart 校验失败的卡片：提供重试入口，错误明细只随隐藏参数回传，不展示给用户
+  const chartToolErrors = useMemo(
+    () =>
+      (message.tools ?? []).filter(
+        (tool) => tool.name === "render_chart" && tool.status === "error" && tool.data?.kind === "chart_error",
+      ),
+    [message.tools],
+  );
+  const referencedCharts = useMemo(() => {
+    const text = parts
+      .filter((part): part is { type: "text"; text: string } => part.type === "text")
+      .map((part) => part.text)
+      .join("\n");
+    return referencedChartIds(`${message.content}\n${text}`);
+  }, [parts, message.content]);
+  const unreferencedCharts = chartTools.filter(
+    (tool) => !referencedCharts.has(tool.data?.chart_id ?? ""),
+  );
+  const unreferencedChartFailures = Object.values(chartFailures).filter(
+    (failure) => !referencedCharts.has(failure.chartId ?? ""),
+  );
   const lastTextIndex = parts.reduce(
     (index, part, current) => (part.type === "text" ? current : index),
     -1,
@@ -129,9 +187,23 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
             {parts.map((part, index) =>
               part.type === "text" ? (
                 showCaret && index === lastTextIndex ? (
-                  <StreamingMarkdown key={`text-${index}`} content={part.text} files={files} />
+                  <StreamingMarkdown
+                    key={`text-${index}`}
+                    content={part.text}
+                    files={files}
+                    chartSpecs={chartSpecs}
+                    chartFailures={chartFailures}
+                    allowChartRetry={interactiveReady}
+                  />
                 ) : (
-                  <MarkdownContent key={`text-${index}`} content={part.text} files={files} />
+                  <MarkdownContent
+                    key={`text-${index}`}
+                    content={part.text}
+                    files={files}
+                    chartSpecs={chartSpecs}
+                    chartFailures={chartFailures}
+                    allowChartRetry={interactiveReady}
+                  />
                 )
               ) : files.length > 2 ? null : (
                 <MessageFileCard key={`file-${part.file.id}-${index}`} file={part.file} />
@@ -145,9 +217,19 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
         ) : (
           <>
             {showCaret ? (
-              <StreamingMarkdown content={message.content} />
+              <StreamingMarkdown
+                content={message.content}
+                chartSpecs={chartSpecs}
+                chartFailures={chartFailures}
+                allowChartRetry={interactiveReady}
+              />
             ) : (
-              <MarkdownContent content={message.content} />
+              <MarkdownContent
+                content={message.content}
+                chartSpecs={chartSpecs}
+                chartFailures={chartFailures}
+                allowChartRetry={interactiveReady}
+              />
             )}
             {message.content === "" && showCaret && <span className="of-caret" />}
           </>
@@ -186,6 +268,47 @@ function MessageItem({ message, focus = false, expanded = false, showCaret = fal
               <AgentEditCard key={block.tool.id} data={block.tool.data} />
             ),
           )}
+        </div>
+      )}
+
+      {interactiveReady && chartToolErrors.length > 0 && (
+        <div className="flex flex-col gap-gutter-sm animate-context-fade-in">
+          {chartToolErrors.map((tool) => (
+            <ChartErrorCard
+              key={`chart-tool-error-${tool.id}`}
+              title={tool.data?.display?.target || "未命名图表"}
+              errors={tool.data?.errors ?? []}
+              raw={tool.args}
+              allowRetry
+              hideDetails
+            />
+          ))}
+        </div>
+      )}
+
+      {interactiveReady && unreferencedChartFailures.length > 0 && (
+        <div className="flex flex-col gap-gutter-sm animate-context-fade-in">
+          {unreferencedChartFailures.map((failure, index) => (
+            <ChartErrorCard
+              key={`chart-failure-${failure.chartId ?? index}`}
+              {...failure}
+              allowRetry
+              hideDetails
+            />
+          ))}
+        </div>
+      )}
+
+      {interactiveReady && unreferencedCharts.length > 0 && (
+        <div className="flex flex-col gap-gutter-sm animate-context-fade-in">
+          {unreferencedCharts.map((tool) => {
+            const spec = chartSpecs[tool.data?.chart_id ?? ""];
+            return spec ? (
+              <ErrorBoundary key={tool.id} resetKey={tool.id} title="图表渲染失败">
+                <EChartsDiagram spec={spec} />
+              </ErrorBoundary>
+            ) : null;
+          })}
         </div>
       )}
 

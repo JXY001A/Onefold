@@ -1,6 +1,7 @@
 import { apiErrorText, notifyUnauthorized } from "./http";
 import type { Citation } from "./chat";
 import type { ActivityTool } from "./activity";
+import type { ModelContextItem } from "./modelContext";
 import type { ToolData } from "./tools";
 
 export type SSEEvent = { event: string; data: string; id?: string };
@@ -102,6 +103,8 @@ export async function* streamChat(
     skill_ids?: string[];
     attachment_ids?: string[];
     knowledge_refs?: { page_id: string; version_id?: string; mode?: string }[];
+    /** 界面回传的隐藏上下文：不进入用户可见消息，但会进入模型上下文与上下文洞察 */
+    model_context?: ModelContextItem[];
   },
   opts: { token?: string; signal?: AbortSignal; url?: string } = {},
 ): AsyncGenerator<ChatEvent> {

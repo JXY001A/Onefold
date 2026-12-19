@@ -19,6 +19,7 @@ from app.services.skills import (
     import_package,
     install_from_github,
     list_skills,
+    publish_skill,
     serialize_skill,
     set_enabled,
 )
@@ -121,6 +122,19 @@ async def import_skill_from_github(
             role=principal.role,
             visibility=body.visibility,
         )
+        return serialize_skill(skill, principal)
+    except Exception as exc:  # noqa: BLE001
+        _raise(exc)
+
+
+@router.post("/{skill_id}/publish")
+def publish_personal_skill(
+    skill_id: str,
+    principal: Principal = Depends(current_principal),
+):
+    """管理员将个人 Skill 上架为公共 Skill。"""
+    try:
+        skill = publish_skill(skill_id, principal)
         return serialize_skill(skill, principal)
     except Exception as exc:  # noqa: BLE001
         _raise(exc)

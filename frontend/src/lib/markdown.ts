@@ -149,17 +149,48 @@ export function sameFiles(a?: FileRef[], b?: FileRef[]): boolean {
   });
 }
 
+function classNameList(properties: Record<string, unknown> | undefined): string[] {
+  const className = properties?.className;
+  return Array.isArray(className)
+    ? className
+    : typeof className === "string"
+      ? className.split(/\s+/)
+      : [];
+}
+
 /** 从 <pre> 的 hast 节点里取出 mermaid 代码块的源码；不是 mermaid 围栏则返回 null。 */
 export function mermaidSource(node: unknown): string | null {
   const element = node as HastNode | undefined;
   const code = element?.children?.find((child) => child.tagName === "code");
   if (!code) return null;
-  const className = code.properties?.className;
-  const classes = Array.isArray(className)
-    ? className
-    : typeof className === "string"
-      ? className.split(/\s+/)
-      : [];
-  if (!classes.includes("language-mermaid")) return null;
+  if (!classNameList(code.properties).includes("language-mermaid")) return null;
   return (code.children ?? []).map((child) => child.value ?? "").join("").replace(/\n$/, "");
+}
+
+/** 从 <pre> 的 hast 节点里取出 onefold-chart 知识页图表块源码。 */
+export function chartSource(node: unknown): string | null {
+  const element = node as HastNode | undefined;
+  const code = element?.children?.find((child) => child.tagName === "code");
+  if (!code) return null;
+  if (!classNameList(code.properties).includes("language-onefold-chart")) return null;
+  return (code.children ?? []).map((child) => child.value ?? "").join("").replace(/\n$/, "");
+}
+
+/**
+ * 取出普通代码块的语言与源码；mermaid、公式块等交给专门分支，返回 null。
+ * 公式块经 rehype 改写后子节点是元素而非纯文本，这里一并排除避免被当成源码重排。
+ */
+export function codeBlockInfo(node: unknown): { language: string | null; code: string } | null {
+  const element = node as HastNode | undefined;
+  const code = element?.children?.find((child) => child.tagName === "code");
+  if (!code) return null;
+  const classes = classNameList(code.properties);
+  if (classes.includes("language-mermaid") || classes.includes("language-math") || classes.includes("language-onefold-chart")) return null;
+  const children = code.children ?? [];
+  if (children.some((child) => child.tagName)) return null;
+  const langClass = classes.find((name) => name.startsWith("language-"));
+  return {
+    language: langClass ? langClass.slice("language-".length) : null,
+    code: children.map((child) => child.value ?? "").join("").replace(/\n$/, ""),
+  };
 }

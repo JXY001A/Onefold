@@ -180,7 +180,12 @@ async def test_every_descriptor_dispatches_through_execute(monkeypatch):
                 access=build_access_context("user:u1", "admin", conversation_id="conv-1"),
             ),
         )
-        args = '{"goal":"目标","items":[{"title":"步骤","status":"in_progress"}]}' if descriptor.name == "todo_write" else "{}"
+        if descriptor.name == "todo_write":
+            args = '{"goal":"目标","items":[{"title":"步骤","status":"in_progress"}]}'
+        elif descriptor.name == "render_chart":
+            args = '{"type":"line","title":"趋势","x":["a","b"],"series":[{"name":"s","data":[1,2]}]}'
+        else:
+            args = "{}"
         result = await execute(descriptor.name, args, ctx, f"call-{descriptor.name}")
         assert result.ok is True, descriptor.name
         assert result.data["display"]["label"] == descriptor.label

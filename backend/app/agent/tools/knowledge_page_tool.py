@@ -7,13 +7,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from html.parser import HTMLParser
 import re
 
 from app.db import SessionLocal
 from app.knowledge_status import CreatorType, PageFormat, VersionStatus, Visibility
-from app.models import KnowledgeCategory, KnowledgeCollection, KnowledgePage, KnowledgePageVersion
+from app.models import KnowledgeCategory, KnowledgeCollection, KnowledgePage, KnowledgePageVersion, Run, ToolCall
 from app.services.knowledge import extract, store, taxonomy
+from app.services.charts.markdown import resolve_chart_markers
 from app.services.knowledge.bundles import bundle_text, save_bundle
 from app.services.knowledge.errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
 from app.services.sandbox import workspace
@@ -86,7 +88,7 @@ _SAVE_SPEC = {
                 "summary": {"type": "string", "description": "新建页面的一句话摘要"},
                 "tags": {"type": "array", "items": {"type": "string"}, "description": "新建页面的标签"},
                 "category_id": {"type": "string", "description": "新建页面使用的已有分类 ID，可空"},
-                "markdown_content": {"type": "string", "description": "完整 Markdown 正文"},
+                "markdown_content": {"type": "string", "description": "完整 Markdown 正文；可用 [[chart:<chart_id>]] 引用本会话 render_chart 生成且已校验的图表"},
                 "html_content": {"type": "string", "description": "完整单文件自包含 HTML（CSS/JS/图片内联，无外部依赖）"},
                 "workspace_html_path": {"type": "string", "description": "可选：工作区中的 HTML 源码文件路径（使用 read_knowledge_page 返回的 source_path，如 /workspace/knowledge-pages/<page_id>-v<版本号>.html）；修改已有 HTML 页时优先使用，避免传超长 html_content"},
                 "base_version_id": {"type": "string", "description": "修改所基于的版本 ID；期间页面已发布新版本会返回冲突"},
@@ -337,6 +339,53 @@ def _ensure_self_contained_html(html: str) -> None:
         )
 
 
+def _resolve_chart_markers(db, owner: str, run_id: str | None, markdown: str) -> str:
+    """把知识页正文里的 [[chart:id]] 解析为当前 Run 的 render_chart 结果（字段已由 Pydantic 校验）。"""
+    if "[[chart:" not in (markdown or ""):
+        # 没有占位符时仍校验手动写入的 onefold-chart 块
+        try:
+            return resolve_chart_markers(markdown, {})
+        except ValueError as exc:
+            raise KnowledgeError(str(exc)) from exc
+    if not run_id:
+        raise KnowledgeError("当前会话没有可用的图表上下文，无法解析图表引用")
+    rows = db.execute(
+        select_render_chart_rows(owner, run_id)
+    ).scalars().all()
+    specs: dict[str, dict] = {}
+    for raw in rows:
+        try:
+            data = json.loads(raw or "{}")
+        except (TypeError, ValueError):
+            continue
+        if (
+            isinstance(data, dict)
+            and data.get("kind") == "chart"
+            and data.get("chart_id")
+            and isinstance(data.get("spec"), dict)
+        ):
+            specs[str(data["chart_id"])] = data["spec"]
+    try:
+        return resolve_chart_markers(markdown, specs)
+    except ValueError as exc:
+        raise KnowledgeError(str(exc)) from exc
+
+
+def select_render_chart_rows(owner: str, run_id: str):
+    """查询当前 Run 且归属该用户的 render_chart 工具结果。"""
+    from sqlalchemy import select
+
+    return (
+        select(ToolCall.data_json)
+        .join(Run, Run.id == ToolCall.run_id)
+        .where(
+            ToolCall.run_id == run_id,
+            ToolCall.tool_name == "render_chart",
+            Run.owner_key == owner,
+        )
+    )
+
+
 def _save_sync(scope: ToolScope, args: dict) -> dict:
     owner = _require_user(scope)
     page_id = str(args.get("page_id") or "").strip() or None
@@ -365,6 +414,7 @@ def _save_sync(scope: ToolScope, args: dict) -> dict:
                 markdown = str(args.get("markdown_content") or "")
                 if not markdown.strip():
                     raise KnowledgeError("Markdown 正文不能为空")
+                markdown = _resolve_chart_markers(db, owner, scope.run_id, markdown)
             page, version = store.create_page(
                 db,
                 owner,
@@ -428,12 +478,13 @@ def _save_sync(scope: ToolScope, args: dict) -> dict:
         html_content = args.get("html_content")
         workspace_html_path = str(args.get("workspace_html_path") or "").strip()
         if content_type == "markdown" and markdown is not None and str(markdown).strip():
+            resolved_markdown = _resolve_chart_markers(db, owner, scope.run_id, str(markdown))
             version = store.create_pending_version(
                 db,
                 owner,
                 page_id,
                 content_type="markdown",
-                markdown_content=str(markdown),
+                markdown_content=resolved_markdown,
                 change_summary=str(args.get("change_summary") or "Agent 修改知识页"),
                 created_by_type=CreatorType.AGENT.value,
                 base_version_id=page.current_published_version_id,

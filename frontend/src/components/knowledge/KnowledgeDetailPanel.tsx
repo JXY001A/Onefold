@@ -399,7 +399,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
       ref={panelRef}
       className={`knowledge-preview-panel flex h-full min-h-0 flex-col ${
         fullscreen
-          ? "fixed inset-0 z-[60] h-screen w-screen bg-light-background dark:bg-dark-background"
+          ? "fixed inset-0 z-[60] h-screen w-screen bg-light-surface dark:bg-dark-surface"
           : "relative bg-light-surface dark:bg-dark-surface"
       }`}
     >
@@ -681,7 +681,8 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
               <div className="p-gutter-sm"><EmptyText>暂无可渲染的 HTML 内容。</EmptyText></div>
             )
           ) : version?.markdown_content ? (
-            <div ref={markdownRef} className={`min-h-0 flex-1 overflow-y-auto ${fullscreen ? "" : "px-gutter-md py-gutter-sm"}`}>
+            // Markdown 预览容器固定白色底（暗色为 surface），避免页面灰底让正文与代码块失去区分
+            <div ref={markdownRef} className={`min-h-0 flex-1 overflow-y-auto bg-light-surface dark:bg-dark-surface ${fullscreen ? "" : "px-gutter-md py-gutter-sm"}`}>
               <div className={`chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface ${fullscreen ? "mx-auto max-w-[1040px] px-gutter-lg py-gutter-md" : ""}`}>
                 <MarkdownContent content={version.markdown_content} />
               </div>

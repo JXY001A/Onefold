@@ -10,7 +10,7 @@ export default function SkillImportConstraints() {
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
         <p className="flex items-center gap-1 font-label text-label-sm text-light-outline dark:text-dark-outline">
           <Icon name="info" size={14} />
-          导入说明：支持 .md / .zip / GitHub，公共 Skill 仅管理员发布。
+          导入说明：支持拖拽或选择 .md / .zip 文件，也可从 GitHub 安装；公共 Skill 仅管理员发布。
         </p>
         <button
           type="button"

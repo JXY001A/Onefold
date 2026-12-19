@@ -12,6 +12,7 @@ import { useChatAttachments } from "../hooks/useChatAttachments";
 import { MAX_MESSAGE_CHARS, fetchChatSuggestions } from "../lib/chat";
 import { fetchCategories, fetchKnowledgePage, fetchKnowledgePages, type KnowledgeCategory, type KnowledgePageSummary } from "../lib/knowledge";
 import { extractPlan } from "../lib/plan";
+import { CHAT_CONTINUE_EVENT, type ChatContinueDetail } from "../lib/modelContext";
 import { useWorkspace } from "../store/workspace";
 import { useChatStreamContext } from "../context/ChatStreamContext";
 
@@ -53,15 +54,24 @@ export default function Chat() {
   );
 
 
-  // 确认卡片提交修改意见后，把意见作为新一轮用户消息继续发给 Agent 重新规划
+  // 确认卡片提交修改意见或图表重试后，把追问作为新一轮用户消息继续发给 Agent；
+  // modelContext 作为隐藏诊断参数随请求提交，不进入用户可见消息正文
   useEffect(() => {
     const handler = (event: Event) => {
-      const message = (event as CustomEvent<{ message?: string }>).detail?.message;
-      if (!message) return;
-      void send(message, skillState.selectedIds);
+      const detail = (event as CustomEvent<ChatContinueDetail>).detail;
+      if (!detail?.message) return;
+      void send(
+        detail.message,
+        skillState.selectedIds,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        detail.modelContext,
+      );
     };
-    window.addEventListener("onefold:chat-continue", handler);
-    return () => window.removeEventListener("onefold:chat-continue", handler);
+    window.addEventListener(CHAT_CONTINUE_EVENT, handler);
+    return () => window.removeEventListener(CHAT_CONTINUE_EVENT, handler);
   }, [send, skillState.selectedIds]);
 
   // 用户消息点击编辑：把原文回填到输入框，由用户修改后重新发送

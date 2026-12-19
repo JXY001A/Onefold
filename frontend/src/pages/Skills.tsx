@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import PageWorkspace from "../components/pages/PageWorkspace";
 import ListSkeleton from "../components/ui/list-skeleton";
 import SkillDeleteDialog from "../components/skills/SkillDeleteDialog";
@@ -14,9 +14,12 @@ import { TextInput } from "../components/ui/form";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import {
+  SKILL_IMPORT_ACCEPT,
   deleteSkill,
   fetchSkills,
   importSkill,
+  isSkillImportFile,
+  publishSkill,
   setSkillEnabled,
   type Skill,
   type SkillVisibility,
@@ -38,6 +41,8 @@ export default function Skills() {
   const [importVisibility, setImportVisibility] = useState<SkillVisibility>("personal");
   const [deleting, setDeleting] = useState<Skill | null>(null);
   const [githubOpen, setGithubOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragDepthRef = useRef(0);
 
   const guest = me?.kind === "guest";
   const canPublic = Boolean(me?.capabilities?.includes("skill_public_manage"));
@@ -87,6 +92,10 @@ export default function Skills() {
 
   const onFile = async (file: File | null) => {
     if (!file) return;
+    if (!isSkillImportFile(file.name)) {
+      toast.push("error", "只支持 .md 或 .zip 文件");
+      return;
+    }
     setImporting(true);
     try {
       const skill = await importSkill(file, guest ? "personal" : importVisibility);
@@ -101,6 +110,59 @@ export default function Skills() {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = "";
     }
+  };
+  const publish = async (skill: Skill) => {
+    if (busyId) return;
+    setBusyId(skill.id);
+    try {
+      const updated = await publishSkill(skill.id);
+      toast.push("success", `已将「${updated.name}」上架为公共 Skill`);
+      setTab("public");
+      setSelectedId(updated.id);
+      setFilter("");
+      await load();
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+  const hasFileDrag = (event: ReactDragEvent<HTMLElement>) =>
+    Array.from(event.dataTransfer.types ?? []).includes("Files");
+  const canDrop = !guest && !importing;
+  const onDragEnter = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!canDrop || !hasFileDrag(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setDragging(true);
+  };
+  const onDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasFileDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+  };
+  const onDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!canDrop || !hasFileDrag(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  };
+  const onDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasFileDrag(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setDragging(false);
+    if (guest) {
+      toast.push("error", "登录后才能导入 Skill");
+      return;
+    }
+    if (importing) return;
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length === 0) return;
+    if (files.length > 1) {
+      toast.push("error", "一次只能导入一个 Skill 文件");
+      return;
+    }
+    void onFile(files[0]);
   };
   const remove = async () => {
     if (!deleting) return;
@@ -124,7 +186,25 @@ export default function Skills() {
 
   return (
     <PageWorkspace width="full">
-      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-gutter-lg">
+      <div
+        className="relative mx-auto flex w-full max-w-[1280px] flex-col gap-gutter-lg"
+        onDragEnter={onDragEnter}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        {dragging && canDrop && (
+          <div
+            role="status"
+            className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-light-primary/60 bg-light-surface/90 backdrop-blur-sm dark:border-dark-primary/60 dark:bg-dark-surface/90"
+          >
+            <Icon name="upload_file" size={34} className="text-light-primary dark:text-dark-primary" />
+            <p className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">释放文件导入 Skill</p>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              支持 .md / .zip，单包上限 20 MB
+            </p>
+          </div>
+        )}
         <header className="flex flex-wrap items-start justify-between gap-gutter-lg border-b border-light-outline-variant pb-gutter-md dark:border-dark-outline-variant">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-gutter-md">
@@ -170,7 +250,7 @@ export default function Skills() {
               <input
                 ref={fileRef}
                 type="file"
-                accept=".md,.markdown,.zip"
+                accept={SKILL_IMPORT_ACCEPT}
                 className="hidden"
                 onChange={(event) => void onFile(event.target.files?.[0] ?? null)}
               />
@@ -236,13 +316,19 @@ export default function Skills() {
                 onSelect={setSelectedId}
                 onToggle={(skill) => void toggle(skill)}
                 onDelete={setDeleting}
+                onPublish={canPublic ? (skill) => void publish(skill) : undefined}
               />
             )}
             {!guest && <SkillImportConstraints />}
           </section>
 
           <aside className="overflow-hidden rounded-md border border-light-outline-variant bg-light-surface dark:border-dark-outline-variant dark:bg-dark-surface">
-            <SkillInspector skill={selected} onDelete={(skill) => setDeleting(skill)} />
+            <SkillInspector
+              skill={selected}
+              onDelete={(skill) => setDeleting(skill)}
+              onPublish={canPublic ? (skill) => void publish(skill) : undefined}
+              publishing={Boolean(selected && busyId === selected.id)}
+            />
           </aside>
         </div>
       </div>

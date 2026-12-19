@@ -114,3 +114,37 @@ body:has(.landing-root) {
     transition: none;
   }
 }
+
+/* Swiper 整屏分页样式：仅作用于欢迎页，保持与宇宙主题一致的克制指示点 */
+body:has(.landing-root) {
+  overflow: hidden;
+}
+
+.landing-root .landing-swiper > .swiper-pagination-bullets.swiper-pagination-vertical {
+  right: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.landing-root .landing-swiper .swiper-pagination-bullet {
+  width: 6px;
+  height: 6px;
+  margin: 0 !important;
+  background: rgba(163, 174, 196, 0.35);
+  opacity: 1;
+  transition: all 0.25s ease;
+}
+
+.landing-root .landing-swiper .swiper-pagination-bullet-active {
+  height: 20px;
+  border-radius: 999px;
+  background: #668fff;
+  box-shadow: 0 0 12px rgba(102, 143, 255, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-root .landing-swiper .swiper-pagination-bullet {
+    transition: none;
+  }
+}

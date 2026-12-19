@@ -6,10 +6,13 @@ type Props = {
   skill: Skill | null;
   /** 可管理 Skill 时在详情底部提供删除入口 */
   onDelete?: (skill: Skill) => void;
+  /** 管理员将个人 Skill 上架为公共 */
+  onPublish?: (skill: Skill) => void;
+  publishing?: boolean;
 };
 
 /** 右检查器：设计稿的详情卡片，展示描述、可见性、脚本运行时与沙箱说明。 */
-export default function SkillInspector({ skill, onDelete }: Props) {
+export default function SkillInspector({ skill, onDelete, onPublish, publishing = false }: Props) {
   const trigger = skill ? `@${skill.name}` : "";
   const visibilityText =
     skill?.visibility === "public"
@@ -94,17 +97,31 @@ export default function SkillInspector({ skill, onDelete }: Props) {
               </p>
             </div>
 
-            {skill.can_manage && onDelete && (
-              <div className="flex items-center justify-start pt-1">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onDelete(skill)}
-                  className="!h-9 !rounded !px-gutter-md !font-label !text-label-md hover:!border-light-error/50 hover:!text-light-error-strong dark:hover:!border-dark-error/50 dark:hover:!text-dark-error"
-                >
-                  <Icon name="delete" size={15} />
-                  删除 Skill
-                </Button>
+            {(skill.can_manage || (onPublish && skill.visibility === "personal")) && (
+              <div className="flex flex-wrap items-center gap-gutter-sm pt-1">
+                {onPublish && skill.visibility === "personal" && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={publishing}
+                    onClick={() => onPublish(skill)}
+                    className="!h-9 !rounded !px-gutter-md !font-label !text-label-md"
+                  >
+                    <Icon name="public" size={15} />
+                    {publishing ? "上架中…" : "上架为公共"}
+                  </Button>
+                )}
+                {skill.can_manage && onDelete && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onDelete(skill)}
+                    className="!h-9 !rounded !px-gutter-md !font-label !text-label-md hover:!border-light-error/50 hover:!text-light-error-strong dark:hover:!border-dark-error/50 dark:hover:!text-dark-error"
+                  >
+                    <Icon name="delete" size={15} />
+                    删除 Skill
+                  </Button>
+                )}
               </div>
             )}
           </>
