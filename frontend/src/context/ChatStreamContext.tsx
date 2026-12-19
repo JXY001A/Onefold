@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from "react";
+import type { ChatMessage } from "../lib/chat";
 import { useChatStream } from "../hooks/useChatStream";
 import { useWorkspace } from "../store/workspace";
 import { useAuth } from "./AuthContext";
@@ -6,6 +7,8 @@ import { useAuth } from "./AuthContext";
 type ChatStreamValue = ReturnType<typeof useChatStream> & {
   /** 每轮结束后递增：用于刷新 Skill 列表、上下文洞察与新会话推荐 */
   roundSeq: number;
+  /** 当前/最近一次流所属会话 ID：null 表示新建会话首轮 meta 前，或尚未发起过流 */
+  streamConversationId: string | null;
 };
 
 const ChatStreamContext = createContext<ChatStreamValue | null>(null);
@@ -17,17 +20,37 @@ const ChatStreamContext = createContext<ChatStreamValue | null>(null);
 export function ChatStreamProvider({ children }: { children: ReactNode }) {
   const { me, refresh: refreshMe } = useAuth();
   const activeId = useWorkspace((s) => s.activeId);
-  const setMessages = useWorkspace((s) => s.setMessages);
-  const setActiveId = useWorkspace((s) => s.setActiveId);
   const refreshConversations = useWorkspace((s) => s.refresh);
   const setWorkspaceRunning = useWorkspace((s) => s.setRunning);
   const [roundSeq, setRoundSeq] = useState(0);
+  // 流目标会话与当前视图解耦：用户可以切到其他会话，旧会话继续在缓存中更新
+  const streamTargetRef = useRef<string | null>(null);
+  const [streamConversationId, setStreamConversationId] = useState<string | null>(null);
+
+  const setMessagesForStream = useCallback((updater: SetStateAction<ChatMessage[]>) => {
+    useWorkspace.getState().setConversationMessages(streamTargetRef.current, updater);
+  }, []);
+
+  const handleStreamStart = useCallback((conversationId: string | null) => {
+    streamTargetRef.current = conversationId;
+    setStreamConversationId(conversationId);
+    useWorkspace.getState().beginStreamConversation(conversationId);
+  }, []);
+
+  const handleConversation = useCallback((id: string) => {
+    const previous = streamTargetRef.current;
+    streamTargetRef.current = id;
+    setStreamConversationId(id);
+    useWorkspace.getState().bindStreamConversation(previous, id);
+  }, []);
 
   const stream = useChatStream({
-    setMessages,
+    setMessages: setMessagesForStream,
     conversationId: activeId,
-    onConversation: setActiveId,
+    onConversation: handleConversation,
+    onStreamStart: handleStreamStart,
     onRoundDone: () => {
+      useWorkspace.getState().finishStreamConversation();
       setRoundSeq((value) => value + 1);
       void refreshConversations();
       void refreshMe();
@@ -48,7 +71,7 @@ export function ChatStreamProvider({ children }: { children: ReactNode }) {
   }, [identity, stream.running, stream.abort]);
 
   return (
-    <ChatStreamContext.Provider value={{ ...stream, roundSeq }}>
+    <ChatStreamContext.Provider value={{ ...stream, roundSeq, streamConversationId }}>
       {children}
     </ChatStreamContext.Provider>
   );
