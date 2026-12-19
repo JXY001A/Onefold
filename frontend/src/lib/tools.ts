@@ -33,7 +33,9 @@ export type ToolData = {
     | "knowledge_page_draft"
     | "knowledge_page_meta_updated"
     | "knowledge_taxonomy"
-    | "knowledge_confirmation";
+    | "knowledge_confirmation"
+    | "chart"
+    | "chart_error";
   source?: string;
   query?: string;
   url?: string;
@@ -52,6 +54,11 @@ export type ToolData = {
   artifacts?: FileRef[];
   files?: FileRef[];
   page_id?: string;
+  chart_id?: string;
+  chart_type?: string;
+  spec?: unknown;
+  /** chart_error 校验失败明细 */
+  errors?: string[];
   version_id?: string;
   version_no?: number;
   version_status?: string;

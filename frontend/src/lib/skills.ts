@@ -2,6 +2,13 @@ import { apiRequest } from "./http";
 
 export type SkillVisibility = "personal" | "public";
 
+/** 导入文件接受的扩展名与前端预校验（后端仍会再次校验） */
+export const SKILL_IMPORT_ACCEPT = ".md,.markdown,.zip";
+export function isSkillImportFile(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".zip");
+}
+
 export type Skill = {
   id: string;
   name: string;
@@ -77,4 +84,9 @@ export function setSkillEnabled(id: string, enabled: boolean): Promise<Skill> {
 
 export function deleteSkill(id: string): Promise<unknown> {
   return apiRequest(`/api/skills/${id}`, { method: "DELETE" });
+}
+
+/** 管理员将自己的个人 Skill 上架为公共 Skill */
+export function publishSkill(id: string): Promise<Skill> {
+  return apiRequest<Skill>(`/api/skills/${id}/publish`, { method: "POST" });
 }

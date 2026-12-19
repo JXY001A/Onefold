@@ -1,19 +1,27 @@
+import { useState } from "react";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
 import BrandMark from "../layout/BrandMark";
 
 // 后端推荐接口不可用时的系统能力兜底（正常由 /api/suggestions 动态返回）
 const FALLBACK_EXAMPLES = [
-  "整理一份带来源引用的行业调研简报",
-  "基于我的知识库，生成一份学习路线图",
-  "分析上传的数据文件并给出可视化结论",
+  "用带事件标注的趋势图复盘近一个月黄金走势与关键拐点",
+  "把「贝叶斯定理」做成一个可交互的单文件 HTML 知识页",
+  "联网检索本周 AI Agent 领域的重要进展，整理成带来源链接的简报",
+  "用 Python 跑一组数据对比两种方案，并画出柱状图与结论",
+  "把这次讨论整理成 Markdown 知识页草稿，补上速查表和目录",
+  "画一张多方案能力对比雷达图，并解释各项得分差异",
 ];
 
 type Props = { onPick?: (text: string) => void; suggestions?: string[] };
 
 /** 空会话引导：优先展示后端按个人记忆/最近活动生成的推荐问题。 */
 export default function MessageEmptyState({ onPick, suggestions = [] }: Props) {
-  const items = suggestions.length > 0 ? suggestions : FALLBACK_EXAMPLES;
+  // 接口不可用时也从能力池随机取 3 条，避免每次加载都完全一样
+  const [fallback] = useState(() =>
+    [...FALLBACK_EXAMPLES].sort(() => Math.random() - 0.5).slice(0, 3),
+  );
+  const items = suggestions.length > 0 ? suggestions : fallback;
   return (
     <div className="flex flex-col items-center gap-gutter-md py-section text-center">
       <BrandMark className="h-12 w-12" />

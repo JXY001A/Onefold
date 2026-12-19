@@ -13,6 +13,8 @@ type Props = {
   onSelect: (id: string) => void;
   onToggle: (skill: Skill) => void;
   onDelete: (skill: Skill) => void;
+  /** 管理员将个人 Skill 上架为公共 */
+  onPublish?: (skill: Skill) => void;
 };
 
 /** 卡片图标与色调按顺序轮换，对应设计稿的多色 Skill 图标块（全部取 Onefold 主题 token）。 */
@@ -44,6 +46,7 @@ export default function SkillList({
   onSelect,
   onToggle,
   onDelete,
+  onPublish,
 }: Props) {
   if (skills.length === 0) {
     return (
@@ -135,19 +138,35 @@ export default function SkillList({
                   </span>
                 )}
               </div>
-              {skill.can_manage && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onDelete(skill);
-                  }}
-                  className="!px-2 !py-0.5 !font-label !text-label-sm text-light-outline opacity-100 transition-opacity duration-state-change hover:!bg-light-surface-container-high hover:!text-light-error-strong lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 dark:text-dark-outline dark:hover:!bg-dark-surface-container-high dark:hover:!text-dark-error"
-                >
-                  删除
-                </Button>
-              )}
+              <div className="flex items-center gap-1">
+                {onPublish && skill.visibility === "personal" && (
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    disabled={busyId === skill.id}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onPublish(skill);
+                    }}
+                    className="!h-6 !px-2 !py-0 !font-label !text-label-xs"
+                  >
+                    上架公共
+                  </Button>
+                )}
+                {skill.can_manage && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDelete(skill);
+                    }}
+                    className="!px-2 !py-0.5 !font-label !text-label-sm text-light-outline opacity-100 transition-opacity duration-state-change hover:!bg-light-surface-container-high hover:!text-light-error-strong lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 dark:text-dark-outline dark:hover:!bg-dark-surface-container-high dark:hover:!text-dark-error"
+                  >
+                    删除
+                  </Button>
+                )}
+              </div>
             </div>
           </SelectableRow>
         );

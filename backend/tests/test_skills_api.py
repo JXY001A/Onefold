@@ -109,10 +109,13 @@ def test_skill_visibility_and_admin_public_import():
         assert public.status_code == 201, public.text
         skill_ids.append(public.json()["id"])
 
-        assert {s["name"] for s in member.get("/api/skills").json()} == {"admin-public", "member-skill"}
+        member_names = {s["name"] for s in member.get("/api/skills").json()}
+        assert {"admin-public", "member-skill"} <= member_names
         guest = _client()
         assert guest.post("/api/auth/guest").status_code == 200
-        assert [s["name"] for s in guest.get("/api/skills").json()] == ["admin-public"]
+        guest_names = {s["name"] for s in guest.get("/api/skills").json()}
+        assert "admin-public" in guest_names
+        assert "member-skill" not in guest_names
         assert guest.post(
             "/api/skills/import",
             files={"file": ("SKILL.md", _md("guest-skill"), "text/markdown")},
@@ -128,6 +131,52 @@ def test_skill_visibility_and_admin_public_import():
         _cleanup(admin_owner)
         with SessionLocal() as db:
             db.query(User).filter(User.id.in_([member_id, admin_id])).delete()
+            db.commit()
+
+
+def test_admin_publishes_personal_skill_to_public():
+    admin_id, admin_token = _user("admin")
+    member_id, member_token = _user()
+    admin = _client(admin_id, admin_token)
+    member = _client(member_id, member_token)
+    admin_owner = f"user:{admin_id}"
+    member_owner = f"user:{member_id}"
+    skill_ids: list[str] = []
+    try:
+        created = admin.post(
+            "/api/skills/import",
+            files={"file": ("SKILL.md", _md("personal-to-public"), "text/markdown")},
+            data={"visibility": "personal"},
+        )
+        assert created.status_code == 201, created.text
+        skill_id = created.json()["id"]
+        skill_ids.append(skill_id)
+        assert created.json()["visibility"] == "personal"
+        assert created.json()["is_owner"] is True
+
+        # 普通成员不能上架公共
+        denied = member.post(f"/api/skills/{skill_id}/publish")
+        assert denied.status_code == 403
+
+        # 管理员上架后进入公共目录，普通用户与游客均可见
+        published = admin.post(f"/api/skills/{skill_id}/publish")
+        assert published.status_code == 200, published.text
+        body = published.json()
+        assert body["visibility"] == "public"
+        assert body["can_manage"] is True
+        assert body["is_owner"] is False
+        assert any(s["id"] == skill_id for s in member.get("/api/skills?visibility=public").json())
+        with TestClient(app) as guest:
+            assert guest.post("/api/auth/guest").status_code == 200
+            assert any(s["id"] == skill_id for s in guest.get("/api/skills").json())
+        # 重复上架应提示已是公共
+        again = admin.post(f"/api/skills/{skill_id}/publish")
+        assert again.status_code == 409
+    finally:
+        _cleanup(member_owner)
+        _cleanup(admin_owner)
+        with SessionLocal() as db:
+            db.query(User).filter(User.id.in_([admin_id, member_id])).delete()
             db.commit()
 
 
@@ -199,7 +248,8 @@ def test_conversation_skill_snapshot_and_delta_do_not_rewrite_prefix():
         first, ids0 = snapshot(cid, owner)
         assert "skill-0" in first and "skill-1" in first
         assert "用户没有手动指定 Skill" in first
-        assert len(ids0) == 2
+        # 公共 Skill 可能同时存在（如管理员已发布），这里只断言测试创建的个人 Skill 均可用
+        assert set(ids) <= set(ids0)
 
         result = sync_selection(cid, owner, [ids[0]])
         assert result["added"] == [ids[0]]
@@ -218,7 +268,7 @@ def test_conversation_skill_snapshot_and_delta_do_not_rewrite_prefix():
         with SessionLocal() as db:
             conv = db.get(Conversation, cid)
             names = [item.get("name") for item in conv.skills_snapshot if item.get("name")]
-            assert names == ["skill-0", "skill-1"]
+            assert {"skill-0", "skill-1"} <= set(names)
     finally:
         _cleanup(owner, ids, [cid])
 

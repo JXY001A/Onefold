@@ -7,7 +7,7 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.agent.core.runtime import AgentRuntime
 from app.agent.core.spec import resolve_run_spec
@@ -23,6 +23,13 @@ from app.services.history import (
     get_or_create_conversation,
 )
 from app.services.memory import get_chat_memory_snapshot, pending_memory_updates
+from app.services.model_context import (
+    MODEL_CONTEXT_MAX_ITEMS,
+    MODEL_CONTEXT_MAX_TOTAL_BYTES,
+    ModelContextItem,
+    model_context_total_bytes,
+    render_model_context,
+)
 from app.services.skills import (
     SkillStoreError,
     initialize,
@@ -52,6 +59,19 @@ class ChatRequest(BaseModel):
     attachment_ids: list[str] | None = None
     # 本轮 @ 引用的个人知识页：[{page_id, version_id?, mode?}] 或 [page_id]
     knowledge_refs: list[dict | str] | None = None
+    # 界面回传给模型的隐藏上下文：不进入用户可见消息正文，但会出现在上下文洞察快照中
+    model_context: list[ModelContextItem] | None = Field(
+        default=None, max_length=MODEL_CONTEXT_MAX_ITEMS
+    )
+
+    @field_validator("model_context")
+    @classmethod
+    def validate_model_context_size(
+        cls, value: list[ModelContextItem] | None
+    ) -> list[ModelContextItem] | None:
+        if model_context_total_bytes(value) > MODEL_CONTEXT_MAX_TOTAL_BYTES:
+            raise ValueError(f"界面上下文总计不能超过 {MODEL_CONTEXT_MAX_TOTAL_BYTES} 字节")
+        return value
 
     @field_validator("message")
     @classmethod
@@ -213,6 +233,7 @@ async def chat(
 
                     # 通知前端开始执行；position 0 表示已拿到许可。
                     yield sse_event("queue", {"position": 0})
+                    model_context_text = render_model_context(body.model_context)
 
                     # run_id 供关联/取消，turn_no 供轮次锚点定位，conversation_id 供后续轮次复用。
                     yield sse_event(
@@ -238,6 +259,7 @@ async def chat(
                         memory_delta_text=memory_delta,
                         attachment_text=attachment_text,
                         knowledge_text=knowledge_text,
+                        model_context_text=model_context_text,
                         skill_text=skill_text,
                         skill_delta_text=skill_delta,
                         skill_ids=selected_skill_ids,

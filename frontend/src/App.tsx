@@ -1,6 +1,7 @@
 import { useEffect } from "react";
-import { Outlet, Route, Routes } from "react-router-dom";
+import { Outlet, Route, Routes, useLocation } from "react-router-dom";
 import AuthExpiredDialog from "./components/auth/AuthExpiredDialog";
+import ErrorBoundary from "./components/common/ErrorBoundary";
 import SideNav from "./components/layout/SideNav";
 import { useAuth } from "./context/AuthContext";
 import { useVisitTracker } from "./hooks/useVisitTracker";
@@ -41,6 +42,7 @@ function AppShell() {
 export default function App() {
   // 应用级访问记录（进入 / 心跳 / 离开）
   useVisitTracker();
+  const location = useLocation();
   const { me, loading } = useAuth();
   const init = useWorkspace((s) => s.init);
   const identity = me ? `${me.kind}:${me.id}` : "anonymous";
@@ -54,27 +56,29 @@ export default function App() {
   return (
     <ChatStreamProvider>
       <AuthExpiredDialog />
-      <Routes>
-      {/* 品牌落地页：独立整页，不套应用外壳 */}
-      <Route path="/" element={<Landing />} />
-      <Route path="/knowledge/preview/:versionId" element={<KnowledgePreview />} />
-      <Route path="/share/:token" element={<Share />} />
-      <Route element={<AppShell />}>
-        <Route path="/chat" element={<Chat />} />
-        <Route path="/lab" element={<Lab />} />
-        <Route path="/knowledge" element={<Knowledge />} />
-        <Route path="/knowledge/pages/:pageId" element={<KnowledgeReader />} />
-        <Route path="/knowledge/import" element={<KnowledgeImport />} />
-        <Route path="/documents" element={<Documents />} />
-        <Route path="/memory" element={<Memory />} />
-        <Route path="/inbox" element={<Inbox />} />
-        <Route path="/skills" element={<Skills />} />
-        <Route path="/admin" element={<Admin />} />
-        <Route path="/login" element={<Login />} />
-        {/* 未匹配路径维持原行为：外壳 + 空白主区 */}
-        <Route path="*" element={null} />
-      </Route>
-      </Routes>
+      <ErrorBoundary resetKey={location.pathname} title="页面渲染失败">
+        <Routes>
+          {/* 品牌落地页：独立整页，不套应用外壳 */}
+          <Route path="/" element={<Landing />} />
+          <Route path="/knowledge/preview/:versionId" element={<KnowledgePreview />} />
+          <Route path="/share/:token" element={<Share />} />
+          <Route element={<AppShell />}>
+            <Route path="/chat" element={<Chat />} />
+            <Route path="/lab" element={<Lab />} />
+            <Route path="/knowledge" element={<Knowledge />} />
+            <Route path="/knowledge/pages/:pageId" element={<KnowledgeReader />} />
+            <Route path="/knowledge/import" element={<KnowledgeImport />} />
+            <Route path="/documents" element={<Documents />} />
+            <Route path="/memory" element={<Memory />} />
+            <Route path="/inbox" element={<Inbox />} />
+            <Route path="/skills" element={<Skills />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/login" element={<Login />} />
+            {/* 未匹配路径维持原行为：外壳 + 空白主区 */}
+            <Route path="*" element={null} />
+          </Route>
+        </Routes>
+      </ErrorBoundary>
     </ChatStreamProvider>
   );
 }

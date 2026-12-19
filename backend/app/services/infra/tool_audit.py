@@ -15,6 +15,8 @@ SUMMARY_MAX = 200
 DATA_MAX = 200_000
 _CLIP_STRING = 4000
 _CLIP_ITEMS = 50
+# 经过 Pydantic 严格校验、需要完整落库恢复的结构化工具结果（跳过列表裁剪）
+_UNCLIPPED_KINDS = {"chart"}
 
 
 def _clip_value(value):
@@ -28,10 +30,16 @@ def _clip_value(value):
 
 
 def serialize_tool_data(data: dict | None) -> str | None:
-    """落库前递归裁剪大字段，保证 data_json 始终是合法 JSON。"""
+    """落库前递归裁剪大字段，保证 data_json 始终是合法 JSON。
+
+    chart 的 spec 已由 Pydantic 限制大小/点数，列表不能被 50 项裁剪，否则刷新历史后图表会缺数据。
+    """
     if not data:
         return None
-    raw = json.dumps(_clip_value(data), ensure_ascii=False, default=str)
+    if str(data.get("kind") or "") in _UNCLIPPED_KINDS:
+        raw = json.dumps(data, ensure_ascii=False, default=str)
+    else:
+        raw = json.dumps(_clip_value(data), ensure_ascii=False, default=str)
     if len(raw) <= DATA_MAX:
         return raw
     fallback = {

@@ -7,7 +7,8 @@ from hashlib import sha256
 from app.services.history.history_summary import estimate_tokens
 
 PREVIEW_CHARS = 800
-MAX_ITEMS = 50
+# 工具数量增长后，一次完整会话的工具调用+结果可达 50+ 条，留出余量避免最后注册的工具被截断
+MAX_ITEMS = 64
 
 LABELS = {
     "system": "系统提示词",

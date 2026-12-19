@@ -8,6 +8,8 @@ NOTE_TITLES = {
     "conversation_summary": "会话摘要",
     "tool_notes": "历史工具调用摘要",
     "trim_notice": "裁剪提示",
+    # 界面回传的隐藏诊断需要在上下文洞察中完整展示，用于定位问题
+    "model_context": "界面上下文",
 }
 
 
@@ -94,7 +96,8 @@ def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict
                         text,
                         "preview",
                         source,
-                        content=text[:4000],
+                        # 界面上下文保留完整正文，便于在上下文洞察中排查（总大小由快照上限兜底）
+                        content=text if kind == "model_context" else text[:4000],
                     )
                 )
             continue

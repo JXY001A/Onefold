@@ -30,34 +30,71 @@ def _clean(text: str) -> str:
 
 
 def _markdown_blocks(text: str) -> list[ParsedBlock]:
-    """按 Markdown 标题切块，并维护 heading_path。"""
+    """按 Markdown 标题切块，并维护 heading_path。
+
+    onefold-chart 图表块不索引原始 JSON，而是转成标题/系列/数值摘要文本。
+    """
     blocks: list[ParsedBlock] = []
     heading_stack: list[str] = []
     buffer: list[str] = []
     in_code = False
+    chart_mode = False
+    chart_lines: list[str] = []
 
     def flush() -> None:
         content = _clean("\n".join(buffer))
         if content:
             blocks.append(ParsedBlock(content, heading_path=" / ".join(heading_stack)))
         buffer.clear()
-    # 按行切分
+
+    def flush_chart() -> None:
+        nonlocal chart_lines
+        raw = "\n".join(chart_lines).strip()
+        chart_lines = []
+        if not raw:
+            return
+        try:
+            import json
+
+            from ..services.charts.markdown import chart_spec_to_text
+            from ..services.charts.spec import chart_spec_to_dict, validate_chart_spec
+
+            spec = chart_spec_to_dict(validate_chart_spec(json.loads(raw)))
+            summary = chart_spec_to_text(spec)
+        except Exception:
+            summary = "图表（内容格式无法解析）"
+        if summary:
+            blocks.append(ParsedBlock(summary, heading_path=" / ".join(heading_stack)))
+
     for line in text.splitlines():
+        stripped = line.strip()
+        # 知识页图表块：屏蔽原始 JSON，转为可检索摘要
+        if not in_code and not chart_mode and stripped.startswith("```onefold-chart"):
+            flush()
+            chart_mode = True
+            chart_lines = []
+            continue
+        if chart_mode:
+            if stripped.startswith("```"):
+                flush_chart()
+                chart_mode = False
+            else:
+                chart_lines.append(line)
+            continue
         # 代码块里的 # 不是标题，必须跳过
-        if line.strip().startswith("```"):
+        if stripped.startswith("```"):
             in_code = not in_code
             buffer.append(line)
             continue
         match = re.match(r"^(#{1,6})\s+(.+?)\s*$", line) if not in_code else None
         if match:
             flush()
-            # 标题级别 = # 的数量
             level = len(match.group(1))
-            # heading_stack 里始终只放「当前标题的祖先链」：
-            # 相当于： del heading_stack[level - 1:]  heading_stack.append(title) # 砍掉第 level 个及之后， 压入当前标题
             heading_stack[level - 1 :] = [match.group(2).strip()]
         else:
             buffer.append(line)
+    if chart_mode:
+        flush_chart()
     flush()
     return blocks
 

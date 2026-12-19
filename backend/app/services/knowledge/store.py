@@ -24,6 +24,7 @@ from ...models import (
 )
 from ..documents.knowledge_access import PUBLIC_OWNER_KEY
 from .errors import KnowledgeConflict, KnowledgeError, KnowledgeNotFound
+from ..charts.markdown import validate_chart_markdown
 from .serializers import (
     category_map,
     index_info_map,
@@ -114,6 +115,11 @@ def create_page(
     if status not in {PageStatus.INBOX.value, PageStatus.DRAFT.value}:
         status = PageStatus.INBOX.value
     category_id = _validate_category(db, owner_key, category_id)
+    if format == PageFormat.MARKDOWN.value and markdown_content:
+        try:
+            validate_chart_markdown(markdown_content)
+        except ValueError as exc:
+            raise KnowledgeError(str(exc)) from exc
     page_id = str(uuid4())
     version_id = str(uuid4())
     timestamp = now()
@@ -431,6 +437,11 @@ def create_pending_version(
     source_import_id: str | None = None,
 ) -> KnowledgePageVersion:
     page = _check_page(db, owner_key, page_id)
+    if content_type == PageFormat.MARKDOWN.value and markdown_content is not None:
+        try:
+            validate_chart_markdown(markdown_content)
+        except ValueError as exc:
+            raise KnowledgeError(str(exc)) from exc
     timestamp = now()
     pending = db.get(KnowledgePageVersion, page.pending_version_id) if page.pending_version_id else None
     if pending is not None and pending.status == VersionStatus.PENDING.value:

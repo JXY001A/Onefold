@@ -17,6 +17,13 @@ from app.services import tools as web
 from app.services.infra.tool_audit import save_tool_call
 from .tool_context import ToolContext, ToolResult, ToolScope, json_safe
 from .todo_tool import TODO_SPEC
+from .chart_tool import (
+    RENDER_CHART,
+    RENDER_CHART_SPEC,
+    chart_audit_args,
+    chart_target,
+    run_render_chart,
+)
 from .attachment_tool import (
     ANALYZE_IMAGE,
     ANALYZE_IMAGE_SPEC,
@@ -371,6 +378,11 @@ TOOL_DESCRIPTORS: tuple[ToolDescriptor, ...] = (
         name="todo_write", spec=TODO_SPEC, runner=_run_todo,
         label="更新计划", kind="plan", group="always",
         target=_target_todo,
+    ),
+    ToolDescriptor(
+        name=RENDER_CHART, spec=RENDER_CHART_SPEC, runner=run_render_chart,
+        label="生成图表", kind="chart", group="always",
+        target=chart_target, audit_args=chart_audit_args,
     ),
 )
 TOOL_BY_NAME: dict[str, ToolDescriptor] = {item.name: item for item in TOOL_DESCRIPTORS}

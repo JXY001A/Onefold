@@ -19,6 +19,23 @@
   --of-scrollbar: #cbd3e1;
   --of-scrollbar-hover: #b4bfd2;
   --of-shimmer: rgba(255, 255, 255, 0.7);
+  /* 代码块与语法高亮（markdown.css 消费；亮暗各一套保证白底/深底可读） */
+  /* 亮色：清浅天蓝底 + 彩色高亮，避免灰调与暖黄 */
+  --of-code-bg: #eef6ff;
+  --of-code-gutter: #dfefff;
+  --of-code-border: #bcd9fb;
+  --of-code-line: #7fa4cc;
+  --of-code-fg: #1f2747;
+  --of-code-inline: #3b5bdb;
+  --of-code-comment: #7e93b0;
+  --of-code-keyword: #7c3aed;
+  --of-code-string: #0a8f63;
+  --of-code-number: #e8571c;
+  --of-code-function: #1f5fe0;
+  --of-code-tag: #e1368c;
+  --of-code-attr: #b86300;
+  --of-code-builtin: #0a86b8;
+  --of-code-punct: #7387a4;
   color-scheme: light;
 }
 .dark {
@@ -37,6 +54,22 @@
   --of-scrollbar: #1e2c47;
   --of-scrollbar-hover: #243556;
   --of-shimmer: rgba(241, 245, 255, 0.07);
+  /* 代码块与语法高亮（暗色）：底色比 dark-surface 更深一档，与正文区拉开层次 */
+  --of-code-bg: #0a1020;
+  --of-code-gutter: #0d1527;
+  --of-code-border: #263657;
+  --of-code-line: #6f7f9d;
+  --of-code-fg: #e6ecfb;
+  --of-code-inline: #e6ecfb;
+  --of-code-comment: #7c8ca8;
+  --of-code-keyword: #c792ea;
+  --of-code-string: #98d98f;
+  --of-code-number: #f6a67a;
+  --of-code-function: #82aaff;
+  --of-code-tag: #f07178;
+  --of-code-attr: #ffcb6b;
+  --of-code-builtin: #89ddff;
+  --of-code-punct: #a3aec4;
   color-scheme: dark;
 }
 

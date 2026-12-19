@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { appendFileParts, appendTextPart, cancelRun, toolFiles, type ChatMessage, type ToolRun } from "../lib/chat";
 import type { ActivityPatch, ActivityState, ActivityTool, RunActivity } from "../lib/activity";
 import type { FileRef } from "../lib/files";
+import type { ModelContextItem } from "../lib/modelContext";
 import { HttpError, isQuotaError, streamChat } from "../lib/sse";
 import { toolLabel, toolTarget } from "../lib/tools";
 
@@ -176,6 +177,7 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       attachmentFiles?: FileRef[],
       knowledgeRefs?: { page_id: string; title?: string }[],
       onAccepted?: () => void,
+      modelContext?: ModelContextItem[],
     ) => {
       const content = text.trim();
       if ((!content && !attachmentFiles?.length && !knowledgeRefs?.length) || running || quotaExceeded) return;
@@ -222,6 +224,7 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
             knowledge_refs: knowledgeRefs?.length
               ? knowledgeRefs.map((item) => ({ page_id: item.page_id, mode: "reference" }))
               : undefined,
+            model_context: modelContext?.length ? modelContext : undefined,
           },
           { signal: controller.signal },
         )) {

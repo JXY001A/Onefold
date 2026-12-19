@@ -1,6 +1,8 @@
 import { memo, useMemo } from "react";
 import type { FileRef } from "../../lib/files";
 import MarkdownContent from "./MarkdownContent";
+import type { ChartFailure } from "./ChartErrorCard";
+import type { ChartSpec } from "../../lib/chartSpec";
 
 const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 
@@ -56,10 +58,22 @@ export function completeStreamingMarkdown(tail: string): string {
   return text;
 }
 
-type Props = { content: string; files?: FileRef[] };
+type Props = {
+  content: string;
+  files?: FileRef[];
+  chartSpecs?: Record<string, ChartSpec>;
+  chartFailures?: Record<string, ChartFailure>;
+  allowChartRetry?: boolean;
+};
 
 /** 流式 Markdown：稳定块缓存渲染，只重解析最后一个尾块。 */
-const StreamingMarkdown = memo(function StreamingMarkdown({ content, files }: Props) {
+const StreamingMarkdown = memo(function StreamingMarkdown({
+  content,
+  files,
+  chartSpecs,
+  chartFailures,
+  allowChartRetry = false,
+}: Props) {
   const blocks = useMemo(() => splitMarkdownBlocks(content), [content]);
   const tail = blocks[blocks.length - 1] ?? "";
   const stable = blocks.slice(0, -1);
@@ -67,10 +81,24 @@ const StreamingMarkdown = memo(function StreamingMarkdown({ content, files }: Pr
   return (
     <>
       {stable.map((block, index) => (
-        <MarkdownContent key={`block-${index}`} content={block} files={files} />
+        <MarkdownContent
+          key={`block-${index}`}
+          content={block}
+          files={files}
+          chartSpecs={chartSpecs}
+          chartFailures={chartFailures}
+          allowChartRetry={allowChartRetry}
+        />
       ))}
       {/* 尾块在流式阶段可能还是半张图，先按源码显示，回答结束后再整体渲染 */}
-      <MarkdownContent content={safeTail} files={files} deferDiagrams />
+      <MarkdownContent
+        content={safeTail}
+        files={files}
+        deferDiagrams
+        chartSpecs={chartSpecs}
+        chartFailures={chartFailures}
+        allowChartRetry={allowChartRetry}
+      />
     </>
   );
 });

@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 
 from ...capabilities import Capability, has_capability
 from ...db import SessionLocal
@@ -122,6 +123,31 @@ def delete_skill(skill_id: str, principal) -> None:
         skill.enabled = False
         skill.updated_at = now()
         db.commit()
+
+
+def publish_skill(skill_id: str, principal) -> Skill:
+    """管理员把自己的个人 Skill 上架为公共 Skill，所有用户和游客可见。"""
+    if not has_capability(principal, Capability.SKILL_PUBLIC_MANAGE):
+        raise SkillStoreError("只有管理员可以将 Skill 上架为公共", 403)
+    with SessionLocal() as db:
+        skill = db.get(Skill, skill_id)
+        if skill is None or skill.status != "active":
+            raise SkillStoreError("Skill 不存在", 404)
+        if skill.visibility == "public":
+            raise SkillStoreError("该 Skill 已是公共 Skill", 409)
+        if skill.owner_key != principal.owner_key:
+            raise SkillStoreError("只能上架自己的个人 Skill", 403)
+        # 公共 Skill 的 owner_key 置空，created_by 保留发布者用于审计
+        skill.visibility = "public"
+        skill.owner_key = None
+        skill.updated_at = now()
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise SkillStoreError("公共 Skill 名称已存在", 409) from exc
+        db.refresh(skill)
+        return skill
 
 
 def _manageable(db, skill_id: str, principal) -> Skill:

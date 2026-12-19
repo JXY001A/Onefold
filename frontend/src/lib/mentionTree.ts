@@ -1,4 +1,5 @@
 import type { KnowledgeCategory, KnowledgePageSummary } from "./knowledge";
+import { flattenCategories } from "./knowledge";
 import type { Skill } from "./skills";
 import { skillBrief } from "./skills";
 
@@ -75,7 +76,8 @@ function buildKnowledgeSection({
   const matchedPages = pages.filter((page) => page.status !== "archived" && matchesPage(page, q));
   if (matchedPages.length === 0) return [];
 
-  const activeCategories = categories.filter((c) => c.status === "active");
+  // 接口返回的是带 children 的分类树；先摊平为含 parent_id 的列表，才能正确挂载二级分类并汇总计数
+  const activeCategories = flattenCategories(categories).filter((c) => c.status === "active");
   const categoryIds = new Set(activeCategories.map((c) => c.id));
   const pagesByCategory = new Map<string, KnowledgePageSummary[]>();
   const uncategorized: KnowledgePageSummary[] = [];

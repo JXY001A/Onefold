@@ -193,26 +193,28 @@ export default function KnowledgeEditBatchCard({ batchId, conversationId, initia
         {visibleItems.map((item) => {
           const tone = item.status === "pending" ? "warning" : item.status === "published" ? "primary" : "neutral";
           return (
-            <li key={item.version_id}>
-              <Button
-                variant="ghost"
-                size="xs"
-                className="!h-auto w-full justify-start gap-2 !px-2 !py-1.5 text-left"
-                onClick={() => openItem(item)}
-                title={item.status === "pending" ? "打开待确认队列预览" : "查看版本内容"}
-              >
-                <Icon
-                  name={item.format === "html" ? "language" : "description"}
-                  size={14}
-                  className="shrink-0 text-light-outline dark:text-dark-outline"
-                />
-                <span className="min-w-0 flex-1 truncate font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                  {item.title}
-                </span>
-                <Badge tone={tone}>{STATUS_LABEL[item.status] ?? item.status}</Badge>
-              </Button>
+            <li key={item.version_id} className="flex flex-col">
+              <div className="flex">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="!h-6 w-full justify-start gap-2 !px-2 !py-0 text-left"
+                  onClick={() => openItem(item)}
+                  title={item.status === "pending" ? "打开待确认队列预览" : "查看版本内容"}
+                >
+                  <Icon
+                    name={item.format === "html" ? "language" : "description"}
+                    size={14}
+                    className="shrink-0 text-light-outline dark:text-dark-outline"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                    {item.title}
+                  </span>
+                  <Badge tone={tone}>{STATUS_LABEL[item.status] ?? item.status}</Badge>
+                </Button>
+              </div>
               {item.change_summary && (
-                <p className="line-clamp-1 pl-8 pr-2 pb-1 font-body text-label-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <p className="truncate pl-7 pr-2 pb-1 pt-0.5 font-body text-label-xs leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   {item.change_summary}
                 </p>
               )}

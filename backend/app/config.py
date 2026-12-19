@@ -144,6 +144,13 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""      # 与 DeepSeek api_key 分开
     rerank_enabled: bool = False
     rerank_model: str = "mongodb/rerank-3-lite"
+    # ── 新会话推荐问（便宜模型生成，超时/失败回退规则）──────────
+    suggestions_model: str = "qwen/qwen3.7-flash"  # OpenRouter 便宜模型；置空或失败时只用规则生成
+    suggestions_timeout_s: float = 3.0             # 短超时，避免阻塞空态
+    suggestions_max_tokens: int = 220              # 只生成 3 条短问题，控制延迟和成本
+    suggestions_temperature: float = 0.5
+    suggestions_cache_ttl_s: int = 600             # 同上下文结果缓存 10 分钟
+    suggestions_failure_cache_ttl_s: int = 60      # 模型失败后短暂缓存规则结果，避免反复重试
     # ── RAG / 历史压缩 ──────────────────────────────────────
     rag_enabled: bool = True
     public_kb_guest_read: bool = True    # 访客是否可读公共知识库

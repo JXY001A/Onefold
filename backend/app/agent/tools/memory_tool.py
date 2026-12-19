@@ -18,8 +18,9 @@ MEMORY_SPEC = {
     "type": "function",
     "function": {
         "name": MEMORY_TOOL,
-        "description": "检索用户长期记忆。自动注入的记忆是会话快照，可能不是最新；"
-        "需要补充、更新或确认时使用。query 留空可读取高分记忆概览。",
+        "description": "只读检索用户长期记忆。自动注入的记忆是会话快照，可能不是最新；"
+        "需要补充、核实或确认时使用。长期记忆的新增/更新由平台后台根据用户陈述自动提取，"
+        "不需要也不能通过本工具写入；query 留空可读取高分记忆概览。",
         "parameters": {
             "type": "object",
             "properties": {
