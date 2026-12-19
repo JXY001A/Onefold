@@ -82,10 +82,14 @@ type WorkspaceState = {
   conversations: Conversation[];
   activeId: string | null;
   messages: ChatMessage[];
+  /** 正在流式生成的会话消息缓存：切换会话时后台继续更新，不污染当前视图 */
+  messagesByConversation: Record<string, ChatMessage[]>;
+  /** 当前流式目标 key：真实会话 ID，或新建会话未收到 meta 前的占位 key */
+  streamingKey: string | null;
   ready: boolean;
   loading: boolean;
   error: string | null;
-  /** 流式生成中：切换会话/新建在此期间禁用 */
+  /** 流式生成中：删除会话/新建会话在此期间禁用，但允许切换其他会话查看 */
   running: boolean;
   // 外壳与检查器 UI 状态
   navCollapsed: boolean;
@@ -110,6 +114,16 @@ type WorkspaceState = {
   startNew: () => void;
   setActiveId: (id: string | null) => void;
   setMessages: Dispatch<SetStateAction<ChatMessage[]>>;
+  /** 流式更新指定会话的消息：当前正在看它则同步 messages，否则只写缓存 */
+  setConversationMessages: (
+    conversationId: string | null,
+    updater: SetStateAction<ChatMessage[]>,
+  ) => void;
+  /** 开始流式会话：记录目标会话并备份当前消息缓存 */
+  beginStreamConversation: (conversationId: string | null) => void;
+  /** 首轮新建会话收到服务端 ID 后，把占位缓存迁移到真实会话 ID */
+  bindStreamConversation: (fromConversationId: string | null, toConversationId: string) => void;
+  finishStreamConversation: () => void;
   setError: (e: string | null) => void;
   setRunning: (v: boolean) => void;
   toggleNav: () => void;
@@ -137,8 +151,11 @@ type WorkspaceState = {
 
 let initializedFor: string | null | undefined;
 let initSeq = 0;
+let openSeq = 0;
 let knowledgePreviewSeq = 0;
 let filePreviewSeq = 0;
+// 新建会话首轮在收到 meta.conversation_id 前还没有真实 ID，先用占位 key 保存流消息
+const PENDING_STREAM_KEY = "__pending_new_conversation__";
 
 /** 首屏按视口宽度决定初始形态：窄屏收导航、关检查器，避免中栏被挤压。 */
 const wide = typeof window !== "undefined" ? window.innerWidth : 1440;
@@ -148,6 +165,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   conversations: [],
   activeId: null,
   messages: [],
+  messagesByConversation: {},
+  streamingKey: null,
   ready: false,
   loading: false,
   error: null,
@@ -175,6 +194,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       conversations: [],
       activeId: null,
       messages: [],
+      messagesByConversation: {},
+      streamingKey: null,
       inspectorFiles: [],
       activeFileId: null,
       inspectorKnowledge: [],
@@ -209,15 +230,43 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   open: async (id) => {
-    if (get().running || id === get().activeId) return;
+    if (id === get().activeId) return;
+    // 流式会话优先使用实时缓存，保证切回时看到完整进度而不是旧的数据库历史
+    const cached = get().messagesByConversation[id];
+    if (cached) {
+      set({
+        activeId: id,
+        messages: cached,
+        loading: false,
+        error: null,
+        inspectorFiles: [],
+        activeFileId: null,
+        inspectorKnowledge: [],
+        activeKnowledgeId: null,
+        knowledgeReview: null,
+      });
+      return;
+    }
+    const seq = ++openSeq;
     set({ loading: true, error: null });
     try {
       const history = await fetchMessages(id);
-      set({ activeId: id, messages: history, inspectorFiles: [], activeFileId: null, inspectorKnowledge: [], activeKnowledgeId: null, knowledgeReview: null });
+      if (seq !== openSeq) return;
+      // 加载期间如果该会话已经开始流式输出，以流缓存为准
+      const latest = get().messagesByConversation[id] ?? history;
+      set({
+        activeId: id,
+        messages: latest,
+        inspectorFiles: [],
+        activeFileId: null,
+        inspectorKnowledge: [],
+        activeKnowledgeId: null,
+        knowledgeReview: null,
+      });
     } catch (e) {
-      set({ error: (e as Error).message });
+      if (seq === openSeq) set({ error: (e as Error).message });
     } finally {
-      set({ loading: false });
+      if (seq === openSeq) set({ loading: false });
     }
   },
 
@@ -227,7 +276,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     set({ error: null });
     await deleteConversationApi(id);
     const remaining = get().conversations.filter((conv) => conv.id !== id);
-    set({ conversations: remaining });
+    const cache = { ...get().messagesByConversation };
+    delete cache[id];
+    set({ conversations: remaining, messagesByConversation: cache });
     if (!wasActive) return;
     const next = remaining[0] ?? null;
     set({
@@ -269,6 +320,45 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   setActiveId: (id) => set({ activeId: id }),
   setMessages: (updater) =>
     set((s) => ({ messages: typeof updater === "function" ? updater(s.messages) : updater })),
+  beginStreamConversation: (conversationId) =>
+    set((s) => {
+      const key = conversationId ?? PENDING_STREAM_KEY;
+      const cache = { ...s.messagesByConversation };
+      // 启动前把当前视图中的消息备份进缓存，切换会话后流式更新不会丢历史
+      if (conversationId && !cache[conversationId]) cache[conversationId] = s.messages;
+      if (!conversationId) cache[key] = s.messages;
+      return { messagesByConversation: cache, streamingKey: key };
+    }),
+  setConversationMessages: (conversationId, updater) =>
+    set((s) => {
+      const key = conversationId ?? PENDING_STREAM_KEY;
+      const isActive = conversationId ? s.activeId === conversationId : s.activeId === null;
+      // 当前视图的消息可能被知识页状态等局部更新过，优先以 active 视图为准
+      const base = isActive ? s.messages : (s.messagesByConversation[key] ?? []);
+      const next = typeof updater === "function" ? updater(base) : updater;
+      return {
+        messagesByConversation: { ...s.messagesByConversation, [key]: next },
+        ...(isActive ? { messages: next } : {}),
+      };
+    }),
+  bindStreamConversation: (fromConversationId, toConversationId) =>
+    set((s) => {
+      const fromKey = fromConversationId ?? PENDING_STREAM_KEY;
+      const cache = { ...s.messagesByConversation };
+      const messages = cache[fromKey] ?? s.messages;
+      cache[toConversationId] = messages;
+      if (fromKey !== toConversationId) delete cache[fromKey];
+      // 仅当用户仍停留在该新会话时才切 activeId，避免把用户从其他会话强行拉回
+      const stillViewing = fromConversationId === null
+        ? s.activeId === null
+        : s.activeId === fromConversationId;
+      return {
+        messagesByConversation: cache,
+        streamingKey: toConversationId,
+        ...(stillViewing ? { activeId: toConversationId, messages } : {}),
+      };
+    }),
+  finishStreamConversation: () => set({ streamingKey: null }),
   setError: (e) => set({ error: e }),
   setRunning: (v) => set({ running: v }),
   toggleNav: () => set((s) => ({ navCollapsed: !s.navCollapsed })),

@@ -13,6 +13,8 @@ type Options = {
   conversationId: string | null;
   /** 首轮由后端新建会话后回填 ID，页面据此记住当前会话 */
   onConversation: (id: string) => void;
+  /** 真正开始发送前回调：用于绑定本次流的目标会话，避免切换会话后写错消息列表 */
+  onStreamStart?: (conversationId: string | null) => void;
   /** 一轮结束后回调（刷新侧栏排序、标题与配额） */
   onRoundDone?: () => void;
 };
@@ -35,7 +37,7 @@ function nextFrame(callback: () => void): () => void {
 }
 
 /** 流式对话状态机：运行状态、活动阶段、错误与中止收在这里，消息由页面持有。 */
-export function useChatStream({ setMessages, conversationId, onConversation, onRoundDone }: Options) {
+export function useChatStream({ setMessages, conversationId, onConversation, onStreamStart, onRoundDone }: Options) {
   const [running, setRunning] = useState(false);
   const [activity, setActivity] = useState<RunActivity | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -182,6 +184,8 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       const content = text.trim();
       if ((!content && !attachmentFiles?.length && !knowledgeRefs?.length) || running || quotaExceeded) return;
 
+      // 绑定本次流目标会话：消息更新按会话缓存写入，切换会话时不会污染其他会话视图
+      onStreamStart?.(conversationId);
       setError(null);
       pendingTextRef.current = "";
       cancelScheduled();
@@ -361,6 +365,7 @@ export function useChatStream({ setMessages, conversationId, onConversation, onR
       conversationId,
       flush,
       onConversation,
+      onStreamStart,
       onRoundDone,
       patchLast,
       quotaExceeded,

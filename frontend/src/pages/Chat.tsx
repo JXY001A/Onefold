@@ -47,7 +47,16 @@ export default function Chat() {
     send,
     abort,
     roundSeq,
+    streamConversationId,
   } = useChatStreamContext();
+  // 只有当前查看的会话正在生成时才展示运行态；切到其他会话时后台流继续但不干扰当前视图
+  const activeRunning = running && streamConversationId === activeId;
+  const streamElsewhere = running && !activeRunning;
+  const activeActivity = activeRunning ? activity : null;
+  const activeStreamError =
+    streamConversationId === activeId || (streamConversationId === null && activeId === null)
+      ? error
+      : null;
   const skillState = useConversationSkills(activeId, roundSeq);
   const { attachments, addFiles, remove, clear } = useChatAttachments((message) =>
     toast.push("error", message),
@@ -181,7 +190,9 @@ export default function Chat() {
       ? "正在加载可用 Skill…"
       : exhausted
         ? "游客免费体验已用完，注册后可继续研究"
-        : undefined;
+        : streamElsewhere
+          ? "另一个会话正在生成中，完成后可继续发送"
+          : undefined;
   const jumpToTurn = (target: { runId?: string; turnNo?: number }) => {
     setTurnJump((prev) => ({ ...target, nonce: (prev?.nonce ?? 0) + 1 }));
   };
@@ -194,15 +205,15 @@ export default function Chat() {
           <MessageList
             messages={messages}
             loading={loading}
-            plan={running ? plan : null}
+            plan={activeRunning ? plan : null}
             status={loading ? "加载历史…" : ""}
-            activity={activity}
-            error={storeError ?? error}
+            activity={activeActivity}
+            error={storeError ?? activeStreamError}
             onPick={setInput}
             suggestions={suggestions}
             focus={focusMode}
             expanded={expandedView}
-            running={running}
+            running={activeRunning}
             conversationId={activeId}
             jumpTurn={turnJump}
           />
@@ -213,8 +224,8 @@ export default function Chat() {
           onChange={setInput}
           onSend={handleSend}
           onStop={abort}
-          running={running}
-          disabled={!ready || exhausted || skillState.loading}
+          running={activeRunning}
+          disabled={!ready || exhausted || skillState.loading || streamElsewhere}
           variant={focusMode ? "focus" : expandedView ? "expanded" : "main"}
           skills={skillState.available}
           selectedSkillIds={skillState.selectedIds}
@@ -222,7 +233,7 @@ export default function Chat() {
           attachments={attachments}
           onAddFiles={addFiles}
           onRemoveAttachment={remove}
-          activity={activity}
+          activity={activeActivity}
           canAttach={me?.kind === "user"}
           knowledgePages={knowledgePages}
           knowledgeCategories={knowledgeCategories}
