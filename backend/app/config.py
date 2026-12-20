@@ -165,7 +165,7 @@ class Settings(BaseSettings):
     index_worker_concurrency: int = 1    # 4G 服务器首期串行解析
     index_max_attempts: int = 3          # 文档索引最大重试次数
     history_raw_runs: int = 4          # 最近保留的完整 run 数
-    history_compact_ratio: float = 0.05  # 当前真实上下文占模型窗口比例达到该值触发压缩（临时实验值 5%）
+    history_compact_ratio: float = 0.50  # 当前真实上下文占模型窗口比例达到该值触发压缩（默认 50%）
     history_summary_max_tokens: int = 1200
     # ── 并发与队列(详见 api/chat.py 的双层并发控制)──────────
     global_concurrency: int = 8  # 全局信号量名额:同时执行的 AgentRuntime 任务上限
