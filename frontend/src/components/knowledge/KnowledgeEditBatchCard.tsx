@@ -151,6 +151,13 @@ export default function KnowledgeEditBatchCard({ batchId, conversationId, initia
           updateDraftStatus(entry.version_id, entry.status);
         }
       });
+      const { knowledgeReview, closeKnowledgeReview } = useWorkspace.getState();
+      if (
+        knowledgeReview &&
+        !knowledgeReview.items.some((item) => item.status === "pending")
+      ) {
+        closeKnowledgeReview();
+      }
       const succeeded = dialog === "publish" ? (result.counts.published ?? 0) : (result.counts.discarded ?? 0);
       const failed = (result.counts.failed ?? 0) + (result.counts.needs_confirmation ?? 0);
       if (dialog === "publish") {

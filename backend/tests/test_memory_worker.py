@@ -372,6 +372,17 @@ def test_category_specific_grounding_rejects_task_answers():
         "偏好：回答先给结论", "以后回答先给结论", category="沟通"
     )
     assert candidate_supported_by_source("姓名：张三", "我叫张三", category="身份")
+    # 宠物属于长期关系事实，但仅限个人陈述，不把“写关于猫的文章”当作记忆
+    assert candidate_supported_by_source(
+        "用户家养了一只猫叫飞飞，是4岁的布偶公猫",
+        "说错了我家猫叫飞飞，是一只 4 岁的布偶公猫。你记住它",
+        category="关系",
+    )
+    assert not candidate_supported_by_source(
+        "用户家养了一只猫叫飞飞",
+        "帮我写一篇关于猫的文章",
+        category="关系",
+    )
 
 
 def test_worker_only_extracts_current_run_user_message(monkeypatch):

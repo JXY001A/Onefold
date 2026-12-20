@@ -14,7 +14,7 @@ type Props = {
 };
 
 const MARKDOWN_TYPES = new Set([
-  "user", "current_query", "assistant", "system", "memory", "skill", "chunk", "status", "conversation_summary",
+  "user", "current_query", "assistant", "system", "memory", "chunk", "conversation_summary",
 ]);
 
 const BOX =
