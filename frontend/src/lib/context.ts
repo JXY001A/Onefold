@@ -54,19 +54,46 @@ export type ContextRunCategory = {
   tokens: number;
 };
 
+export type ContextCompression = {
+  summary_id: string;
+  from_turn_no: number;
+  to_turn_no: number;
+  summary_tokens: number;
+  source_tokens: number;
+  /** 压缩已完成但下一轮快照尚未生效 */
+  pending?: boolean;
+};
+
+export type ContextCompressionEvent = ContextCompression & {
+  applied_run_id: string;
+  applied_turn_no: number;
+  compression_no?: number;
+};
+
 export type ContextRun = {
   run_id: string;
   turn_no: number;
   steps: number;
   duration_ms: number | null;
+  /** 本轮新增内容（本轮增量口径） */
   delta_categories: ContextRunCategory[];
   delta_tokens: number;
+  /** 本轮模型真实输入窗口（当前窗口口径） */
+  window_tokens: number;
+  window_categories: ContextRunCategory[];
+  window_cache_hit_tokens?: number | null;
+  window_cache_miss_tokens?: number | null;
+  window_estimated?: boolean;
+  window_truncated?: boolean;
+  /** 本轮首次生效的压缩摘要（用于时间线压缩点标记） */
+  compressions: ContextCompression[];
   has_snapshot: boolean;
 };
 
 export type ContextLatest = {
   conversation_id: string;
   runs: ContextRun[];
+  compressions?: ContextCompressionEvent[];
   latest_run_id: string | null;
 };
 
@@ -85,6 +112,8 @@ export type ContextRunDetail = {
     step_model_ms: number[];
   };
   window_tokens: number;
+  compact_ratio?: number;
+  compact_threshold?: number;
   step: {
     step: number;
     elapsed_ms: number;

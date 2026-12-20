@@ -9,8 +9,15 @@ from ...config import settings
 from ...models import Message, Run
 
 SUMMARY_PROMPT_VERSION = "history_summary_v1"
-# 送给摘要模型的原文上限（字符）。压缩本身会读旧消息，但不希望一次塞进无限长正文。
-SUMMARY_SOURCE_MAX_CHARS = 24_000
+# 送给摘要模型的原文上限（字符）：下限保证小任务可读，上限随模型窗口动态放宽
+SUMMARY_SOURCE_MIN_CHARS = 24_000
+SUMMARY_SOURCE_MAX_CHARS = 200_000
+
+
+def summary_source_max_chars() -> int:
+    """按当前模型窗口动态计算摘要源文本上限，避免大窗口下过早截断。"""
+    window = max(1, int(settings.model_context_window or 0))
+    return max(SUMMARY_SOURCE_MIN_CHARS, min(SUMMARY_SOURCE_MAX_CHARS, window // 2))
 
 SUMMARY_SYSTEM_PROMPT = f"""你是对话历史压缩器。请把给定对话压缩成一段中文摘要。
 要求：
@@ -76,6 +83,7 @@ def format_runs_for_summary(
                 lines.append(line)
 
     text = "\n".join(lines).strip()
-    if len(text) > SUMMARY_SOURCE_MAX_CHARS:
-        text = text[:SUMMARY_SOURCE_MAX_CHARS] + "\n…（历史文本过长，已截断）"
+    limit = summary_source_max_chars()
+    if len(text) > limit:
+        text = text[:limit] + "\n…（历史文本过长，已截断）"
     return text

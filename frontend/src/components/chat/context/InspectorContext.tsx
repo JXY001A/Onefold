@@ -28,28 +28,33 @@ export default function InspectorContext({ conversationId, refreshKey, onJumpTur
   const currentStep = detail?.step?.step ?? null;
   const categories = detail?.step?.payload.categories ?? [];
   const points = latest ? timelinePoints(latest.runs, mode) : [];
-  const totalPoints = latest ? timelinePoints(latest.runs, "total") : [];
   const point = points.find((entry) => entry.run_id === runId);
-  const cumulativePoint = totalPoints.find((entry) => entry.run_id === runId);
   const cumulative = useContextCumulative(runId);
   const composition = detail?.steps.find((item) => item.step === currentStep) ?? null;
-
-  const overviewStep: ContextStepSummary | null = composition && cumulativePoint
+  // 顶部“当前上下文”固定跟随最新真实窗口：只含未压缩轮次 + 摘要，不随历史轮次点击变化
+  const latestRun = latest?.runs.find((item) => item.run_id === latest.latest_run_id) ?? null;
+  const latestWindowStep: ContextStepSummary | null = latestRun && latestRun.has_snapshot
     ? (() => {
-        const total = cumulativePoint.displayCategories.reduce((sum, item) => sum + item.tokens, 0);
+        const total = latestRun.window_categories.reduce((sum, item) => sum + item.tokens, 0);
         return {
-          ...composition,
-          tokens_in: cumulativePoint.displayTokens,
-          categories: cumulativePoint.displayCategories.map((item) => ({
-            key: item.key,
-            label: item.label,
-            tokens: item.tokens,
+          step: 0,
+          elapsed_ms: 0,
+          tokens_in: latestRun.window_tokens,
+          tokens_out: 0,
+          cache_hit_tokens: latestRun.window_cache_hit_tokens ?? null,
+          cache_miss_tokens: latestRun.window_cache_miss_tokens ?? null,
+          estimated: Boolean(latestRun.window_estimated),
+          truncated: Boolean(latestRun.window_truncated),
+          categories: latestRun.window_categories.map((item) => ({
+            ...item,
             pct: total ? Number(((item.tokens / total) * 100).toFixed(1)) : 0,
             item_count: 0,
           })),
         };
       })()
-    : composition;
+    : null;
+  const overviewStep: ContextStepSummary | null =
+    runId && runId === latest?.latest_run_id && composition ? composition : latestWindowStep ?? composition;
 
   const barKeys = new Set((point?.displayCategories ?? []).map((entry) => entry.key));
   const selectedFull = visibleCategories(categories, barKeys, "total");
@@ -57,9 +62,17 @@ export default function InspectorContext({ conversationId, refreshKey, onJumpTur
   const totalCategories = cumulative.categories.length > 0
     ? cumulative.categories.filter((category) => barKeys.has(category.key))
     : totalFallback;
-  const browserCategories = mode === "total"
+  const browserBase = mode === "total"
     ? totalCategories
     : visibleCategories(categories, barKeys, mode, runId);
+  // 刚压缩完尚未进入快照时，增量浏览器也展示该轮的摘要变化项
+  const pendingSummary = cumulative.categories.find((category) => category.key === "conversation_summary");
+  const browserCategories = mode === "delta"
+    && pendingSummary
+    && point?.compressions?.length
+    && !browserBase.some((category) => category.key === "conversation_summary")
+    ? [...browserBase, pendingSummary]
+    : browserBase;
   const browserEmpty = mode === "delta"
     ? "本轮没有新增上下文。"
     : !cumulative.loaded
@@ -93,12 +106,20 @@ export default function InspectorContext({ conversationId, refreshKey, onJumpTur
         ) : (
           <>
             <Card className="flex flex-col gap-gutter-md p-gutter-md">
-              {overviewStep && <ContextComposition step={overviewStep} windowTokens={detail.window_tokens} />}
+              {overviewStep && (
+                <ContextComposition
+                  step={overviewStep}
+                  windowTokens={detail.window_tokens}
+                  compactRatio={detail.compact_ratio}
+                  compactThreshold={detail.compact_threshold}
+                />
+              )}
               <ContextTiming timing={detail.timing} step={composition} />
             </Card>
             <Card className="p-gutter-md">
               <ContextTimeline
                 runs={latest.runs}
+                compressions={latest.compressions ?? []}
                 currentRunId={runId}
                 mode={mode}
                 onMode={setMode}

@@ -7,7 +7,7 @@ from sqlalchemy import delete, select
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Conversation, ConversationSummary, Message, Run, now
+from app.models import ContextSnapshot, Conversation, ConversationSummary, Message, Run, now
 from app.services.history import estimate_tokens, load_history, maybe_compact_history
 
 
@@ -64,10 +64,40 @@ def _add_run(conversation_id: str, turn_no: int, user_text: str, assistant_text:
     return run_id
 
 
+def _set_context_tokens(conversation_id: str, owner_key: str, tokens: int) -> None:
+    """写入最近一步上下文快照，模拟真实窗口占用用于触发 65% 压缩阈值。"""
+    with SessionLocal() as db:
+        latest = db.scalar(
+            select(Run).where(Run.conversation_id == conversation_id).order_by(Run.turn_no.desc()).limit(1)
+        )
+        if latest is None:
+            return
+        db.add(
+            ContextSnapshot(
+                id=str(uuid4()),
+                run_id=latest.id,
+                conversation_id=conversation_id,
+                owner_key=owner_key,
+                turn_no=latest.turn_no,
+                step_no=1,
+                model=settings.model,
+                tokens_in=tokens,
+                tokens_out=10,
+                payload_version=1,
+                payload_json={"version": 1, "step": 1, "categories": []},
+                size_bytes=100,
+            )
+        )
+        db.commit()
+
+
 def _cleanup(conversation_id: str) -> None:
     with SessionLocal() as db:
         run_ids = list(
             db.execute(select(Run.id).where(Run.conversation_id == conversation_id)).scalars()
+        )
+        db.execute(
+            delete(ContextSnapshot).where(ContextSnapshot.conversation_id == conversation_id)
         )
         if run_ids:
             db.execute(delete(Message).where(Message.run_id.in_(run_ids)))
@@ -91,11 +121,13 @@ def test_estimate_tokens_handles_chinese_and_ascii():
 async def test_compact_history_keeps_recent_raw_runs(monkeypatch):
     owner_key = f"user:{uuid4()}"
     conversation_id = _create_conversation(owner_key)
-    monkeypatch.setattr(settings, "history_compact_tokens", 5)
+    monkeypatch.setattr(settings, "model_context_window", 1000)
+    monkeypatch.setattr(settings, "history_compact_ratio", 0.65)
 
     try:
         for turn_no in range(1, 7):
             _add_run(conversation_id, turn_no, f"用户问题{turn_no}", f"回答{turn_no}")
+        _set_context_tokens(conversation_id, owner_key, 800)
 
         async def fake_summarizer(source: str) -> str:
             assert "用户问题1" in source
@@ -133,7 +165,16 @@ async def test_compact_history_keeps_recent_raw_runs(monkeypatch):
         for turn_no in range(3, 7):
             assert f"用户问题{turn_no}" in joined
 
-        # 再次执行不会重复压缩：最近 4 轮仍然保留，指针已经到 2。
+        # 下一轮真实窗口已回落到阈值以下时，不再重复压缩
+        with SessionLocal() as db:
+            snapshot = db.scalar(
+                select(ContextSnapshot).where(
+                    ContextSnapshot.conversation_id == conversation_id
+                )
+            )
+            assert snapshot is not None
+            snapshot.tokens_in = 400
+            db.commit()
         assert not await maybe_compact_history(
             conversation_id, owner_key, summarizer=fake_summarizer
         )
@@ -145,11 +186,13 @@ async def test_compact_history_keeps_recent_raw_runs(monkeypatch):
 async def test_compaction_failure_keeps_pointer_and_raw_history(monkeypatch):
     owner_key = f"user:{uuid4()}"
     conversation_id = _create_conversation(owner_key)
-    monkeypatch.setattr(settings, "history_compact_tokens", 5)
+    monkeypatch.setattr(settings, "model_context_window", 1000)
+    monkeypatch.setattr(settings, "history_compact_ratio", 0.65)
 
     try:
         for turn_no in range(1, 7):
             _add_run(conversation_id, turn_no, f"用户问题{turn_no}", f"回答{turn_no}")
+        _set_context_tokens(conversation_id, owner_key, 800)
 
         async def failing_summarizer(_source: str) -> str:
             raise RuntimeError("summary api failed")
@@ -182,7 +225,8 @@ async def test_compaction_failure_keeps_pointer_and_raw_history(monkeypatch):
 async def test_compaction_skips_below_threshold(monkeypatch):
     owner_key = f"user:{uuid4()}"
     conversation_id = _create_conversation(owner_key)
-    monkeypatch.setattr(settings, "history_compact_tokens", 100_000)
+    monkeypatch.setattr(settings, "model_context_window", 1000)
+    monkeypatch.setattr(settings, "history_compact_ratio", 0.65)
 
     called = False
 
@@ -194,6 +238,8 @@ async def test_compaction_skips_below_threshold(monkeypatch):
     try:
         for turn_no in range(1, 7):
             _add_run(conversation_id, turn_no, f"用户问题{turn_no}", f"回答{turn_no}")
+        # 仅占窗口 30%，低于 65% 阈值，不触发压缩
+        _set_context_tokens(conversation_id, owner_key, 300)
 
         assert not await maybe_compact_history(
             conversation_id, owner_key, summarizer=fake_summarizer

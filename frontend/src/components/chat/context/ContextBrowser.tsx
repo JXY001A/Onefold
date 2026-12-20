@@ -28,7 +28,8 @@ export default function ContextBrowser({ categories, mode, turnNo, resetKey, run
 
   const openModal = (item: ContextItem, label: string) => {
     setModal({ item, label });
-    void items.load(item);
+    // 已携带正文的条目（如压缩摘要）无需回源快照
+    if (!item.content) void items.load(item);
   };
 
   return (

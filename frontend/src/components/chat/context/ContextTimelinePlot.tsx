@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import type { ContextCompressionEvent } from "../../../lib/context";
 import { segmentColor, tokenLabel } from "../../../lib/contextInsight";
 import { timelineSegments, type ContextMode, type TimelinePoint } from "../../../lib/contextTimeline";
+import Icon from "../../ui/Icon";
+import Tooltip from "../../ui/tooltip";
 import ContextTimelineTooltip from "./ContextTimelineTooltip";
 
 type Props = {
   points: TimelinePoint[];
+  compressions?: ContextCompressionEvent[];
   max: number;
   mode: ContextMode;
   currentRunId: string | null;
@@ -17,7 +21,7 @@ type Hovered = { point: TimelinePoint; x: number; y: number; below: boolean };
 const MAX_BAR_RATIO = 0.72;
 
 /** 固定柱宽的可横向滚动堆叠柱状图；hover/focus 在绘图区上方或下方展示明细。 */
-export default function ContextTimelinePlot({ points, max, mode, currentRunId, onRun }: Props) {
+export default function ContextTimelinePlot({ points, compressions = [], max, mode, currentRunId, onRun }: Props) {
   const [hovered, setHovered] = useState<Hovered | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -64,6 +68,41 @@ export default function ContextTimelinePlot({ points, max, mode, currentRunId, o
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 bottom-6 h-px bg-light-outline-variant dark:bg-dark-outline-variant"
           />
+          {/* 压缩竖线：标记被压缩的轮次区间，提示原文不再进入窗口统计 */}
+          {compressions.map((item) => {
+            const boundaryIndex = points.findIndex((point) => point.turn_no === item.to_turn_no);
+            if (boundaryIndex < 0) return null;
+            const left = boundaryIndex * 19 + 18.5;
+            const label = `压缩 ${item.compression_no ?? ""}`.trim();
+            const hint = `${label}：第 ${item.from_turn_no}–${item.to_turn_no} 轮原文已压缩，不再进入上下文窗口统计；摘要计入窗口${
+              item.pending ? "（下一轮生效）" : ""
+            }`;
+            return (
+              <div
+                key={`${item.summary_id}-${boundaryIndex}`}
+                className="pointer-events-none absolute bottom-0 top-0 z-20"
+                style={{ left }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 left-0 top-0 border-l border-dashed border-light-primary/60 dark:border-dark-primary/60"
+                />
+                <div className="pointer-events-auto absolute left-0 top-0 -translate-x-1/2">
+                  <Tooltip content={hint} side="top">
+                    <span
+                      tabIndex={0}
+                      role="button"
+                      aria-label={hint}
+                      className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full border border-light-primary/30 bg-light-primary-container px-1.5 py-0.5 font-label text-[10px] font-semibold text-light-on-primary-container shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-light-primary dark:border-dark-primary/40 dark:bg-dark-primary-container dark:text-dark-on-primary-container dark:focus-visible:outline-dark-primary"
+                    >
+                      <Icon name="compress" size={10} />
+                      {label}
+                    </span>
+                  </Tooltip>
+                </div>
+              </div>
+            );
+          })}
           {points.map((point) => {
             const segments = timelineSegments(point.displayCategories);
             const total = segments.reduce((sum, item) => sum + item.tokens, 0);
@@ -74,7 +113,9 @@ export default function ContextTimelinePlot({ points, max, mode, currentRunId, o
                 key={point.run_id}
                 ref={active ? activeRef : undefined}
                 type="button"
-                aria-label={`第 ${point.turn_no} 轮，${mode === "total" ? "累计" : "增量"} ${tokenLabel(point.displayTokens)}`}
+                aria-label={`第 ${point.turn_no} 轮，${mode === "total" ? "累计" : "增量"} ${tokenLabel(point.displayTokens)}${
+                  point.compressions?.length ? `，含 ${point.compressions.length} 条压缩` : ""
+                }`}
                 aria-pressed={active}
                 onClick={() => onRun(point.run_id)}
                 onMouseEnter={(event) => showHover(point, event.currentTarget)}
@@ -85,6 +126,14 @@ export default function ContextTimelinePlot({ points, max, mode, currentRunId, o
                   active ? "bg-light-primary/10 dark:bg-dark-primary/15" : "hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
                 }`}
               >
+                {point.compressions?.length ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-0.5 top-0.5 z-10 flex h-4 w-4 items-center justify-center rounded bg-light-primary-container text-light-primary dark:bg-dark-primary-container dark:text-dark-primary"
+                  >
+                    <Icon name="compress" size={11} />
+                  </span>
+                ) : null}
                 <div className="relative flex min-h-0 w-full flex-1 items-end justify-center pb-1">
                   <div
                     className={`flex w-context-bar flex-col-reverse overflow-hidden rounded-t-bar transition-[height,box-shadow] duration-bar ease-material ${

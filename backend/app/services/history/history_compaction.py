@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ...config import settings
 from ...db import SessionLocal
-from ...models import Conversation, ConversationSummary, Message, Run, now
+from ...models import ContextSnapshot, Conversation, ConversationSummary, Message, Run, now
 from .history_summary import (
     SUMMARY_PROMPT_VERSION,
     SUMMARY_SYSTEM_PROMPT,
@@ -41,9 +41,30 @@ def schedule_compaction(conversation_id: str, owner_key: str) -> None:
         logger.exception("schedule history compaction failed: %s", conversation_id)
 
 
+def _current_context_tokens(db, conversation_id: str, after_turn_no: int = 0) -> int:
+    """取最近未压缩轮次中出现过的最大真实模型输入 token 数。
+
+    只要某轮真实上下文触及阈值就应压缩；即使后续轮次变小或上一轮后台压缩失败，
+    后续轮次也会再次识别到该峰值并补做压缩。
+    """
+    value = db.scalar(
+        select(ContextSnapshot.tokens_in)
+        .where(
+            ContextSnapshot.conversation_id == conversation_id,
+            ContextSnapshot.turn_no > after_turn_no,
+        )
+        .order_by(ContextSnapshot.tokens_in.desc())
+        .limit(1)
+    )
+    return max(0, int(value or 0))
+
+
 def _prepare_compaction(conversation_id: str, owner_key: str) -> dict | None:
-    """选出可以压缩的旧轮次；不满足阈值或没有旧轮时返回 None。"""
-    keep_raw = max(1, settings.history_raw_runs)
+    """选出可以压缩的旧轮次；当前真实上下文达到窗口 65% 时才触发。"""
+    window = max(1, int(settings.model_context_window or 0))
+    ratio = max(0.0, min(1.0, float(settings.history_compact_ratio or 0)))
+    threshold = max(1, int(window * ratio))
+    base_keep = max(1, int(settings.history_raw_runs or 1))
     db = SessionLocal()
     try:
         conv = db.get(Conversation, conversation_id)
@@ -51,63 +72,73 @@ def _prepare_compaction(conversation_id: str, owner_key: str) -> dict | None:
             return None
 
         current_until = int(conv.summarized_until_turn_no or 0)
-        # 多取一条：最后一条就是“保留区”之前最靠后的 turn_no，作为本批截止点。
-        recent_turns = list(
-            db.execute(
-                select(Run.turn_no)
-                .where(Run.conversation_id == conversation_id)
-                .order_by(Run.turn_no.desc())
-                .limit(keep_raw + 1)
-            ).scalars()
-        )
-        if len(recent_turns) <= keep_raw:
+        # 触发条件：未压缩轮次中的真实输入峰值达到模型窗口的配置比例（默认 65%）
+        current_tokens = _current_context_tokens(db, conversation_id, current_until)
+        if current_tokens < threshold:
             return None
+        # 优先保留最近 N 轮；若压缩后仍超阈值，下一轮会降到 N-1 继续处理，直到只保留 1 轮
+        for keep_raw in range(base_keep, 0, -1):
+            recent_turns = list(
+                db.execute(
+                    select(Run.turn_no)
+                    .where(Run.conversation_id == conversation_id)
+                    .order_by(Run.turn_no.desc())
+                    .limit(keep_raw + 1)
+                ).scalars()
+            )
+            if len(recent_turns) <= keep_raw:
+                continue
 
-        cutoff = int(recent_turns[-1])
-        if cutoff <= current_until:
-            return None
+            cutoff = int(recent_turns[-1])
+            if cutoff <= current_until:
+                continue
 
-        runs = list(
-            db.execute(
-                select(Run)
-                .where(
-                    Run.conversation_id == conversation_id,
-                    Run.turn_no > current_until,
-                    Run.turn_no <= cutoff,
-                )
-                .order_by(Run.turn_no)
-            ).scalars()
-        )
-        if not runs:
-            return None
+            runs = list(
+                db.execute(
+                    select(Run)
+                    .where(
+                        Run.conversation_id == conversation_id,
+                        Run.turn_no > current_until,
+                        Run.turn_no <= cutoff,
+                    )
+                    .order_by(Run.turn_no)
+                ).scalars()
+            )
+            if not runs:
+                continue
 
-        rows = list(
-            db.execute(
-                select(Message)
-                .where(Message.run_id.in_([r.id for r in runs]))
-                .order_by(Message.created_at, Message.seq)
-            ).scalars()
-        )
-        grouped: dict[str, list[Message]] = defaultdict(list)
-        for m in rows:
-            grouped[m.run_id].append(m)
+            rows = list(
+                db.execute(
+                    select(Message)
+                    .where(Message.run_id.in_([r.id for r in runs]))
+                    .order_by(Message.created_at, Message.seq)
+                ).scalars()
+            )
+            grouped: dict[str, list[Message]] = defaultdict(list)
+            for m in rows:
+                grouped[m.run_id].append(m)
 
-        source_text = format_runs_for_summary(runs, grouped)
-        source_tokens = estimate_tokens(source_text)
-        if source_tokens <= settings.history_compact_tokens:
-            return None
+            source_text = format_runs_for_summary(runs, grouped)
+            source_tokens = estimate_tokens(source_text)
+            if source_tokens <= 0:
+                continue
 
-        return {
-            "conversation_id": conversation_id,
-            "owner_key": owner_key,
-            "current_until": current_until,
-            "from_turn_no": runs[0].turn_no,
-            "to_turn_no": runs[-1].turn_no,
-            "from_run_id": runs[0].id,
-            "to_run_id": runs[-1].id,
-            "source_text": source_text,
-            "source_tokens": source_tokens,
-        }
+            return {
+                "conversation_id": conversation_id,
+                "owner_key": owner_key,
+                "current_until": current_until,
+                "from_turn_no": runs[0].turn_no,
+                "to_turn_no": runs[-1].turn_no,
+                "from_run_id": runs[0].id,
+                "to_run_id": runs[-1].id,
+                "source_text": source_text,
+                "source_tokens": source_tokens,
+                # 记录触发时真实窗口占用，便于日志排查
+                "current_tokens": current_tokens,
+                "threshold_tokens": threshold,
+                "keep_raw": keep_raw,
+            }
+        return None
     finally:
         db.close()
 

@@ -1,5 +1,6 @@
 import { durationLabel, segmentColor, tokenLabel } from "../../../lib/contextInsight";
 import { timelineSegments, type ContextMode, type TimelinePoint } from "../../../lib/contextTimeline";
+import Icon from "../../ui/Icon";
 
 type Props = {
   point: TimelinePoint;
@@ -43,6 +44,24 @@ export default function ContextTimelineTooltip({ point, mode, x, y, below }: Pro
           </div>
         ))}
       </div>
+      {point.compressions?.length ? (
+        <div className="mt-gutter-xs border-t border-light-outline-variant pt-gutter-xs dark:border-dark-outline-variant">
+          <div className="flex items-center gap-1 font-label text-label-sm font-semibold text-light-primary dark:text-dark-primary">
+            <Icon name="compress" size={12} />
+            压缩生效
+          </div>
+          {point.compressions.map((item) => (
+            <div
+              key={item.summary_id}
+              className="mt-0.5 font-label text-label-sm text-light-outline dark:text-dark-outline"
+            >
+              第 {item.from_turn_no}–{item.to_turn_no} 轮 → 摘要 {tokenLabel(item.summary_tokens)}
+              {item.source_tokens > 0 ? `（原约 ${tokenLabel(item.source_tokens)}）` : ""}
+              {item.pending ? " · 下一轮生效" : ""}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="mt-gutter-xs font-mono text-mono-sm text-light-outline dark:text-dark-outline">
         {mode === "total" ? "累计" : "增量"} · {point.steps} 步 · 耗时 {durationLabel(point.duration_ms)}
       </div>

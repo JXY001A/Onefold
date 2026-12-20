@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 from app.agent.tools.history_tool import run_read_history
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Conversation, ConversationSummary, Message, Run
+from app.models import ContextSnapshot, Conversation, ConversationSummary, Message, Run
 from app.services.history.history_compaction import maybe_compact_history
 from app.services.history.history_query import read_history
 
@@ -29,6 +29,7 @@ def _seed(owner: str, turns: int = 3) -> tuple[str, list[str]]:
 
 def _cleanup(conv_id: str, run_ids: list[str]) -> None:
     with SessionLocal() as db:
+        db.execute(delete(ContextSnapshot).where(ContextSnapshot.conversation_id == conv_id))
         db.execute(delete(ConversationSummary).where(ConversationSummary.conversation_id == conv_id))
         db.execute(delete(Message).where(Message.run_id.in_(run_ids)))
         db.execute(delete(Run).where(Run.id.in_(run_ids)))
@@ -41,7 +42,25 @@ async def test_compacted_turns_are_still_readable(monkeypatch):
     owner = f"user:history-{uuid4().hex[:8]}"
     conv_id, run_ids = _seed(owner)
     monkeypatch.setattr(settings, "history_raw_runs", 1)
-    monkeypatch.setattr(settings, "history_compact_tokens", 0)
+    monkeypatch.setattr(settings, "model_context_window", 1000)
+    monkeypatch.setattr(settings, "history_compact_ratio", 0.65)
+    with SessionLocal() as db:
+        db.add(
+            ContextSnapshot(
+                id=str(uuid4()),
+                run_id=run_ids[-1],
+                conversation_id=conv_id,
+                owner_key=owner,
+                turn_no=3,
+                step_no=1,
+                model=settings.model,
+                tokens_in=900,
+                payload_version=1,
+                payload_json={"version": 1, "step": 1, "categories": []},
+                size_bytes=100,
+            )
+        )
+        db.commit()
 
     async def fake_summary(_source: str) -> str:
         return "前两轮摘要"

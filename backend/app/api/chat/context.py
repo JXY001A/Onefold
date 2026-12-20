@@ -89,9 +89,29 @@ def latest_context(
     if not conversation_owned_by(conversation_id, principal.owner_key):
         raise HTTPException(404, "会话不存在")
     runs = recent_runs(db, conversation_id)
+    compressions = [
+        {
+            "applied_run_id": run["run_id"],
+            "applied_turn_no": run["turn_no"],
+            **item,
+        }
+        for run in runs
+        for item in run.get("compressions") or []
+    ]
+    # 按压缩覆盖轮次排序并编号：时间线显示“压缩 1 / 压缩 2”
+    compressions.sort(
+        key=lambda item: (
+            int(item.get("from_turn_no") or 0),
+            int(item.get("to_turn_no") or 0),
+            int(item.get("applied_turn_no") or 0),
+        )
+    )
+    for index, item in enumerate(compressions, 1):
+        item["compression_no"] = index
     return {
         "conversation_id": conversation_id,
         "runs": runs,
+        "compressions": compressions,
         "latest_run_id": runs[0]["run_id"] if runs else None,
     }
 
@@ -115,6 +135,8 @@ def run_context(
             "step": None,
             "timing": timing,
             "window_tokens": settings.model_context_window,
+            "compact_ratio": settings.history_compact_ratio,
+            "compact_threshold": int(settings.model_context_window * settings.history_compact_ratio),
         }
     selected = next(
         (item for item in snapshots if item.step_no == step), snapshots[-1]
@@ -144,6 +166,8 @@ def run_context(
         },
         "timing": timing,
         "window_tokens": settings.model_context_window,
+        "compact_ratio": settings.history_compact_ratio,
+        "compact_threshold": int(settings.model_context_window * settings.history_compact_ratio),
     }
 
 
