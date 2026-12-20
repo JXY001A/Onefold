@@ -76,6 +76,14 @@ cd /opt/onefold && ls   # 确认 4 个文件都在
 > CI 只同步 `docker-compose.yml` / `Caddyfile` / `deploy.sh`，不会碰 `.env`。
 > 这三个文件改了必须随仓库发布，否则会出现「镜像已更新、编排还是旧的」——例如 db 仍在跑 `postgres:16-alpine`，带 pgvector 的迁移会直接失败。
 
+**服务器私有站点（`caddy.d`）**：除主站和 monitor 外，只在服务器上存在的 vhost（如自建密码库 `vault.mindbase.ink`）不要写进主 `Caddyfile`，否则每次发布都会被仓库文件覆盖。约定放在 `/opt/onefold/caddy.d/*.caddy`：
+
+- 仓库 `Caddyfile` 末尾通过 `import /etc/caddy/sites-enabled/*.caddy` 加载这些配置；
+- `docker-compose.yml` 将服务器 `./caddy.d` 只读挂载到容器 `/etc/caddy/sites-enabled`；
+- CI 不同步 `caddy.d/`，服务器私有 vhost 在发布后保持不变；
+- 仓库保留 `caddy.d/00-placeholder.caddy` 占位，保证本地开发时 `import` 至少匹配一个文件；
+- 服务器上新增私有站点只需写入 `/opt/onefold/caddy.d/<name>.caddy`，然后执行 Caddy 校验与 reload。
+
 `deploy.sh` 依赖宿主机 `curl` 做探活（`apt install -y curl` 已装）。
 
 ### 1.4 登录镜像仓库（一次，凭据长期有效）
