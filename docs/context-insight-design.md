@@ -1,459 +1,186 @@
-# 归一 · 上下文洞察数据模型与架构
+# 归一 · 上下文洞察技术架构与设计
 
-> 文档目的：记录 Context Insight（上下文洞察）的采集、存储、统计口径、读取模型与前端架构，供设计与代码审查。
->
-> 当前实现：`feat/system-improve-part08` / PR #15。
->
-> 所有示意图使用 Mermaid，语雀新版 Markdown 可直接渲染；若当前空间未启用，可导出为图片后替换。
+> 文档目的：记录 Context Insight（上下文洞察）的采集、存储、统计口径、压缩机制、读取模型与前端架构，供设计与代码审查。  
+> 归档版本：2026-12-20（含真实模型窗口压缩、压缩时间线标注、窗口/累计双口径）  
+> 代码入口：`backend/app/services/runs/context_store.py`、`backend/app/agent/context/`、`backend/app/services/history/`、`backend/app/api/chat/context.py`、`frontend/src/lib/context.ts`、`frontend/src/lib/contextTimeline.ts`、`frontend/src/components/chat/context/`
 
 ## 1. 目标与边界
 
 ### 1.1 目标
+Context Insight 要回答并可视化以下问题：
 
-Context Insight 要回答四个问题：
+1. 这一轮模型实际看到了什么上下文？每类内容各占多少 token？
+2. 这一轮新增了哪些内容（增量）？
+3. 从第 1 轮到当前轮，历史累计有哪些内容（累计，包括已被压缩的原文）？
+4. 上下文压缩何时发生、压缩了哪些轮次、摘要占多少 token、哪些摘要已生效或待生效？
+5. 模型、工具和其他阶段分别耗时多少？
 
-1. 这一轮模型实际看到了什么上下文？
-2. 这一轮新增了哪些内容？
-3. 从第 1 轮到当前轮，累计有哪些内容？
-4. 模型、工具和其他阶段分别耗时多少？
+核心原则：**洞察必须与真实发送给模型的上下文一致**。被压缩的原文不再进入当前窗口统计；摘要以 `conversation_summary` 分类计入当前窗口；交互界面保持不变，仅修正数据结构、统计口径与展示。
 
 ### 1.2 边界
+- 洞察数据用于展示与排查，不参与模型推理；快照只读保存，不回写 Prompt。
+- 原历史消息、工具调用与摘要数据源不被破坏；快照历史保留（不物理删除），但窗口统计按压缩边界修正。
+- 本期不做精确 tokenizer 计数，仍以模型返回的 `prompt_tokens` 为主口径、内容估算为辅；归类 token 按实际 `prompt_tokens` 比例缩放。
+- 不做跨会话对比、导出报表等分析能力。
 
-当前实现包含：
-
-- 每轮、每步的上下文快照
-- 全量 / 增量两种展示
-- 当前轮与累计内容明细
-- 轮次时间线
-- 条目的按需回源
-- 工具调用耗时
-
-暂不包含：
-
-- 运行中的实时逐步推送
-- 跨用户/管理员视角
-- 记忆提取完成通知（已由通用消息盒子实现，见 `docs/memory-system-design.md`；不属于本文范围）
-- 自动清理与归档策略
-
-## 2. 术语
-
-| 术语 | 含义 |
-|---|---|
-| Run / 轮次 | 一次用户提问到本轮回答结束 |
-| Step / 步骤 | 一轮内的一次模型调用 |
-| Snapshot | 某个 Step 的模型 prompt 快照 |
-| Delta | 当前轮真正新增的内容 |
-| Cumulative | 第 1 轮到当前轮的所有 Delta 累加 |
-| Prompt token | 模型调用时真实输入的 token |
-| 内容 token | 对条目正文做的粗略 token 估算 |
-| 回源 | 根据 source 查找消息、文档块或工具审计记录 |
-
-> 关键区别：`Prompt token` 是模型真实输入；`内容 token` 是洞察面板用于内容汇总的估算值。两者不能混用。
-
-## 3. 总体架构
-
-```mermaid
-flowchart LR
-  B[Browser React 上下文洞察] -->|latest / run / cumulative / item| API[FastAPI Context API]
-  API --> S[(context_snapshots)]
-  API --> M[(messages)]
-  API --> T[(tool_calls)]
-  API --> R[(runs)]
-  API --> TR[(traces)]
-  API --> C[(chunks / documents)]
-
-  RT[AgentRuntime] -->|每次模型调用后| TC[TraceCollector]
-  TC -->|上下文快照 payload| F[run_finalizer]
-  F -->|save_context_snapshots| S
-```
-
-### 3.1 数据职责
-
-| 数据源 | 职责 |
-|---|---|
-| `context_snapshots` | 记录每次模型调用的分类、条目、预览与 usage |
-| `messages` | 助手最终回答正文、历史正文回源 |
-| `tool_calls` | 工具参数、结果摘要、耗时 |
-| `traces` | 模型/工具步骤耗时、步骤类型 |
-| `runs` | 轮次、状态、归属 |
-| `chunks/documents` | RAG 正文回源 |
-
-## 4. 数据模型
-
-### 4.1 ContextSnapshot
-
-```text
-context_snapshots
-- id
-- run_id
-- conversation_id
-- owner_key
-- turn_no
-- step_no
-- model
-- tokens_in
-- tokens_out
-- cache_hit_tokens
-- cache_miss_tokens
-- estimated
-- payload_version
-- payload_json
-- size_bytes
-- truncated
-- created_at
-```
-
-唯一约束：
-
-```text
-(run_id, step_no)
-```
-
-读取权限按 `owner_key` 隔离；非本人返回 404。
-
-### 4.2 payload_json
-
-```json
-{
-  "version": 2,
-  "step": 1,
-  "usage": {
-    "prompt_tokens": 4959,
-    "completion_tokens": 1541,
-    "cache_hit_tokens": 0,
-    "cache_miss_tokens": 4959,
-    "estimated": false
-  },
-  "categories": [
-    {
-      "key": "user_messages",
-      "label": "用户消息",
-      "tokens": 10,
-      "items": [
-        {
-          "id": "current_query:1",
-          "type": "user",
-          "title": "问题预览",
-          "tokens": 10,
-          "preview": "问题预览",
-          "precision": "exact",
-          "source": {
-            "type": "current_query"
-          },
-          "content": "完整正文"
-        }
-      ]
-    }
-  ]
-}
-```
-
-条目公共字段：
-
-| 字段 | 含义 |
-|---|---|
-| `id` | 快照内唯一 ID |
-| `type` | user / assistant / system / tool_result / chunk / memory / skill 等 |
-| `title` | 列表标题 |
-| `tokens` | 内容 token 估算 |
-| `chars` | 字符数 |
-| `preview` | 列表预览 |
-| `precision` | exact / ref / preview |
-| `source` | 回源信息 |
-| `content` | 可选，快照内正文 |
-
-### 4.3 来源解析
-
-| 条目类型 | 回源方式 |
-|---|---|
-| 用户/助手历史 | `source.message_id + run_id` |
-| 当前问题 | `current_query` |
-| RAG | `source.chunk_id + document_id` |
-| 工具结果 | `tool_call_id` 或来源消息的 `tool_call_id` |
-| 系统备注 | 快照正文，`source_alive=true` |
-| 源删除 | 降级为预览 |
-
-## 5. 采集链路
-
-```mermaid
-sequenceDiagram
-  participant R as AgentRuntime
-  participant L as LLM API
-  participant T as TraceCollector
-  participant F as run_finalizer
-  participant DB as PostgreSQL
-
-  R->>L: 发送 prompt + tools
-  L-->>R: content / tool_calls / usage
-  R->>T: add_context_snapshot(prompt_messages, status_bar, usage)
-  Note over R,T: 此时本轮回答尚未 append<br/>快照代表“生成回答前的 prompt”
-  R->>R: 追加 assistant / tool 消息
-  opt 本步有工具调用
-    R->>T: update_context_snapshot(同 step，包含 tool 消息)
-    Note over R,T: 工具结果必须进入本轮洞察，<br/>不能等下一次模型调用
-  end
-  R->>F: Run 结束
-  F->>DB: save_context_snapshots
-```
-
-### 5.1 为什么助手回答不在本轮 prompt
-
-- 本轮 prompt 在模型回答前已经组装完成。
-- 助手回答是模型输出，生成它时还不存在。
-- 它只能在下一轮作为历史进入 prompt。
-- 因此：
-  - 本轮 prompt 不包含本轮最终回答；
-  - 本轮最终回答属于本轮 Delta；
-  - 下一轮它自然进入历史内容。
-
-## 6. 读取链路
-
-```mermaid
-sequenceDiagram
-  participant UI as InspectorContext
-  participant H1 as useContextSnapshot
-  participant H2 as useContextCumulative
-  participant H3 as useContextItem
-  participant API as Context API
-
-  UI->>H1: 打开 / 轮次完成刷新
-  H1->>API: GET /conversations/:id/context/latest
-  API-->>H1: 全部 Run + delta_tokens / delta_categories
-  H1->>API: GET /runs/:id/context
-  API-->>H1: 选中轮详情 + timing + window
-
-  UI->>H2: 选中 Run
-  H2->>API: GET /runs/:id/context/cumulative
-  API-->>H2: 第 1~N 轮累计分类与条目
-
-  UI->>H3: 点击条目
-  H3->>API: GET /runs/:sourceRun/context/steps/:step/items/:id
-  API-->>H3: 正文 + source_alive + 工具耗时
-```
-
-### 6.1 API 职责
-
-| API | 用途 |
-|---|---|
-| `GET /conversations/{id}/context/latest` | 全部轮次摘要，供时间线 |
-| `GET /runs/{id}/context` | 选中轮详情、timing、窗口 |
-| `GET /runs/{id}/context/cumulative` | 第 1~N 轮累计明细 |
-| `GET /runs/{id}/context/steps/{step}/items/{id}` | 单条正文回源 |
-
-### 6.2 刷新策略
-
-- 一轮结束后，Chat 页面增加 `refreshKey`。
-- `useContextSnapshot` 在后台重新拉取 latest 与选中轮详情。
-- 新数据就绪前保留旧详情，避免面板闪烁。
-- 当前不使用 SSE，不做实时逐步推送。
-
-## 7. 统计口径
+## 2. 总体架构
 
 ```mermaid
 flowchart TD
-  R1[第 1 轮] --> D1["Delta 1：基线资源 + Q1 + A1 + 工具 1"]
-  R2[第 2 轮] --> D2["Delta 2：Q2 + A2 + 本轮工具 2"]
-  RN[第 N 轮] --> DN["Delta N：QN + AN + 本轮工具 N"]
-
-  D1 --> C1[Cumulative 1]
-  D2 --> C2[Cumulative 2]
-  DN --> CN[Cumulative N]
-
-  C1 --> B1[全量柱 1]
-  C2 --> B2[全量柱 2]
-  CN --> BN[全量柱 N]
-  CN --> TOP[当前上下文]
-  CN --> FULL[右侧累计汇总]
-
-  D1 --> X1[增量柱 1]
-  D2 --> X2[增量柱 2]
-  DN --> XN[增量柱 N]
-  DN --> DELTA[右侧增量详情]
+  A[用户消息 / 历史 / 记忆 / RAG] --> B[context.py 构造系统提示词与消息]
+  B --> C[context_notes system_note<br/>含 conversation_summary / model_context]
+  C --> D[Agent 每步调用模型]
+  D --> E[TraceCollector 收集每步上下文]
+  E --> F[snapshot_history 生成 normalized payload]
+  F --> G[ContextSnapshot 落库 JSONB]
+  G --> H[finalizer 写入 prompt_tokens 等实际值]
+  H --> I[context_store 读取聚合]
+  I --> J["/api/chat/context/latest<br/>/api/chat/context/run<br/>/api/chat/context/cumulative<br/>/api/chat/context/item"]
+  J --> K[InspectorContext 上下文洞察面板]
+  G --> L[history_compaction 定时触发]
+  L --> M[ConversationSummary 落库 + 更新 summarized_until_turn_no]
+  M --> B
+  M --> I
 ```
 
-### 7.1 本轮增量 Delta
+## 3. 数据采集与存储
 
-第 1 轮：
+### 3.1 ContextSnapshot
+- 每次 Agent 运行每步保存一条 `ContextSnapshot`：`conversation_id`、`run_id`、`step`、`turn_no`、`payload`（JSONB）、`tokens_in/tokens_out`、`created_at`。
+- `payload` 为归一化的上下文结构，包含 `sections` / `items`、分类 token 估算、工具结果快照、实际窗口信息。
+- 单快照超过 64KB 时执行收缩策略（保留关键分类与条目摘要），`MAX_ITEMS=64`。
+- `tokens_in` 以模型实际返回的 prompt token 为准；同时保留内容估算 token，用于每条内容归类与占比缩放。
 
-- 系统提示词
-- 工具定义
-- 初始记忆 / RAG / Skill / 状态
-- 当前用户问题
-- 当前助手回答
-- 当前 Run 工具结果
+### 3.2 条目与回源
+- 每个 item 含 `id`、`kind`、`title`、`content`、`source` 等；`kind` 包括 system / tools / memory / rag / history / conversation_summary / model_context 等。
+- `context_store` 的 `/item` 接口按 `item_id` 回源取完整正文，供浏览器展开；浏览器对已有 `item.content` 的条目不重复回源。
+- `snapshot_history.NOTE_TITLES` 定义内部备注展示标题：`conversation_summary -> 会话摘要`、`model_context -> 界面上下文`。
+- `conversation_summary` note 的 `_meta.summaries` 写入 item 的 `source.summaries`（含 `summary_id/from_turn_no/to_turn_no/summary_tokens/source_tokens/summary_text`），供读取层识别已生效摘要。旧快照没有该结构时，用正则 `\[第 X-Y 轮\]` 兼容解析。
+- 隐藏上下文（`model_context`）不进入用户可见聊天正文，但**完整进入上下文快照**，在洞察中作为“界面上下文”展示，用于排查。
 
-后续轮次：
+### 3.3 system_note 元数据
+- `backend/app/agent/context/context_notes.py`：`system_note(kind, content, *, meta=None)` 将 `meta` 放入内部 `_meta` 字段；`strip_internal` 在发送模型前剥离所有 `_` 开头字段。
+- 因此 `_meta` 只服务于快照与洞察，不泄漏进模型 Prompt。
 
-- 当前用户问题
-- 当前助手回答
-- **仅当前 Run 的工具结果**
+## 4. 读取 API 与字段
 
-工具结果过滤规则：
+`backend/app/api/chat/context.py`：
 
-```text
-source.run_id 为空       -> 属于当前 Run
-source.run_id == 当前 Run -> 保留
-source.run_id 为其他 Run  -> 丢弃
-```
+| 接口 | 作用 | 关键返回 |
+|---|---|---|
+| `/api/chat/context/latest` | 时间线概览 | `runs[]`、`compressions[]`（扁平化并按 `(from_turn_no,to_turn_no,applied_turn_no)` 排序后赋 `compression_no=1..n`）、`latest_run_id` |
+| `/api/chat/context/run` | 选中轮次详情 | `window_tokens`、`compact_ratio`、`compact_threshold`、`steps[]`、选中 step payload、耗时 |
+| `/api/chat/context/cumulative` | 历史累计口径 | `cumulative_context`（分类、token、items） |
+| `/api/chat/context/item` | 回源条目正文 | 单条目完整内容 |
 
-> 历史 prompt 中回放的工具结果不会冒充当前轮新增。
+`recent_runs` 每轮返回：
+- `delta_categories/delta_tokens`：本轮新增分类与 token；
+- `window_tokens/window_categories`：本轮真实窗口占用与构成；
+- `window_cache_hit_tokens/window_cache_miss_tokens/window_estimated/window_truncated`；
+- `compressions`：本轮生效的压缩事件（含 `from_turn_no/to_turn_no/summary_id/summary_tokens/source_tokens/pending`）；
+- `has_snapshot`。
 
-### 7.2 全量 Cumulative
+## 5. 统计口径
 
-```text
-第 N 轮累计 = Delta 1 + Delta 2 + ... + Delta N
-```
+### 5.1 当前窗口（顶部概览）
+- 顶部“当前上下文”**固定跟随最新轮的最近真实窗口**，不随用户点击历史轮次变化。
+- 窗口大小来自模型实际 `prompt_tokens`（`window_tokens`）；快照/估算缺失时标记 `window_estimated`，被截断时标记 `window_truncated`。
+- 被压缩轮次的原文**不再计入**当前窗口统计；`conversation_summary`（摘要）计入当前窗口。
+- 展示压缩阈值：`compact_threshold = model_context_window * history_compact_ratio`（当前默认 `1,000,000 * 0.50 = 500,000`），并显示缓存命中信息。
 
-- 每条内容只算一次
-- 全量柱严格递增
-- 最后一根全量柱 = 顶部当前上下文
-- 不受 10 轮限制，基于整个会话
+### 5.2 时间线两种口径
+- **累计**：从第 1 轮开始累加到当前轮的所有 token（**包含已压缩的历史原文**），每次生成新摘要时额外计入摘要变化（synthetic summary item）。这是“历史累计”口径。
+- **增量**：当轮新增的 token（`delta`）。
+- 前端 `contextTimeline.ts`：
+  - `timelinePoints(runs, mode)`：`total` 模式累加每轮 delta；`delta` 模式取当轮 delta；
+  - `visibleCategories(categories, barKeys, mode, runId)`：`delta` 模式隐藏 `history`，但**不再隐藏 `conversation_summary`**（保留摘要可见）。
 
-### 7.3 百分比
+### 5.3 压缩后的窗口与累计
+- 窗口分类：`_window_categories(payload)` 取归一化 payload 的分类 token；`conversation_summary` 作为独立分类。
+- 累计分类：`cumulative_context` 按时间正序累加 `_delta_sections`，跳过原始 `conversation_summary` 分类避免重复，再为每条 fresh 摘要生成 synthetic item（`summary_text` + 原始 `_item_id`）。
+- 旧快照的兼容解析：`SUMMARY_RANGE_RE = re.compile(r"\[第\s*(\d+)\s*[-–—~]\s*(\d+)\s*轮\]")`，解析出 `legacy:{from}-{to}` 作为摘要标识。
 
-```text
-累计内容 token / MODEL_CONTEXT_WINDOW
-```
+### 5.4 待生效摘要（pending）
+- `_pending_summary_rows(db, conversation_id, seen_ids, seen_ranges)`：查询已存在于 `ConversationSummary` 但尚未进入任何快照的 active 摘要。
+- 这些摘要作为 `pending=true` 挂到最新轮（`recent_runs` 的 `result[0]`）并计入 delta；在 `cumulative_context` 末尾加入为“待生效”条目；`_public_summary_meta` 去掉 `summary_text/_item_id`。
+- 场景：手动/异步压缩刚完成但下一轮尚未产生快照时，界面仍能看到压缩已发生（“下一轮生效”）。
 
-注意：
+## 6. 上下文压缩机制
 
-- 这是“累计内容规模 ÷ 窗口”，不是真实 prompt 占用。
-- 真实 prompt token 仍以快照 `tokens_in` 为准。
-- 内容 token 由 `estimate_tokens` 估算。
+### 6.1 配置
+| 配置 | 默认 | 说明 |
+|---|---|---|
+| `model_context_window` | `1_000_000` | 真实模型上下文窗口，用于压缩阈值与洞察窗口占比 |
+| `history_compact_ratio` | `0.50` | 当前窗口占模型窗口比例达到该值时触发压缩（可调，便于调试） |
+| `history_summary_max_tokens` | `1200` | 摘要输出上限 |
+| `history_raw_runs` | `4` | 保留原始轮次上限，触发压缩时动态从 4 降到 1 |
+| `context_full_runs` | `2` | 最近 N 轮完整回放工具正文 |
+| `context_tool_result` | `6000` | 更早工具结果预算 |
+| `SUMMARY_KEEP` | `2` | 注入模型时保留的最近 active 摘要数量 |
 
-### 7.4 右侧面板
+### 6.2 触发判断
+`backend/app/services/history/history_compaction.py`：
+- `_current_context_tokens(db, conversation_id, after_turn_no=0)`：取 `turn_no > after_turn_no` 的**最大** `ContextSnapshot.tokens_in`（扫描未压缩轮次的峰值），而不是只看最新快照——避免“峰值超阈值后下一轮因其它原因回落而永远不触发”的漏压。
+- `threshold = int(model_context_window * history_compact_ratio)`；`current_tokens < threshold` 返回 `None`。
+- `_prepare_compaction`：在 `keep_raw` 从 `base_keep` 递减到 1 时，寻找 `len(recent_turns) > keep_raw` 且 `cutoff > current_until` 的批次，确保有可压缩的旧轮次。
+- 压缩计划字段：`from_turn_no/to_turn_no/source_text/source_tokens/current_tokens/threshold_tokens/keep_raw`。
 
-| 模式 | 展示 |
-|---|---|
-| 全量 | 第 1~N 轮累计分类与条目，标题带“第 N 轮” |
-| 增量 | 仅当前轮 |
-| 无工具 | 不显示工具分类，提示“本轮未调用工具” |
+### 6.3 摘要生成与源文本
+`history_summary.py`：
+- 源文本格式化 `format_runs_for_summary`；`summary_source_max_chars()` 动态上限 `max(24_000, min(200_000, window // 2))` 字符；`SUMMARY_SOURCE_MIN_CHARS=24_000`、`SUMMARY_SOURCE_MAX_CHARS=200_000`。
+- `estimate_tokens`：中文 1 字 ≈ 1 token，其他约 4 字符 ≈ 1 token。
+- `_summarize_source`：调用模型 `chat(..., max_tokens=settings.history_summary_max_tokens, temperature=0.2)`；`SUMMARY_PROMPT_VERSION="history_summary_v1"`。
+- 摘要落库 `ConversationSummary`：`from_turn_no/to_turn_no/turn_no/summary/summary_tokens/source_tokens/model/prompt_version/status`。
 
-### 7.5 耗时
+### 6.4 落库一致性
+- `_save_compaction`：`with_for_update` 校验 `summarized_until_turn_no == current_until` 后才写入并推进指针；`IntegrityError` 幂等处理（并发重复压缩不报错）。
+- `schedule_compaction` 创建异步 task 并用 `_COMPACTION_TASKS` 保活；`maybe_compact_history` 单次压缩，失败仅记录日志，不影响会话主流程。
 
-| 指标 | 含义 |
-|---|---|
-| 总耗时 | Run 开始到结束 |
-| 模型 | 所有 model trace 耗时 |
-| 工具 | 所有 tool trace 耗时 |
-| 其他 | 总耗时 - 模型 - 工具 |
-| 模型本步 | 选中轮最后一次模型调用 |
-| 输出 tok/s | tokens_out / 模型本步耗时 |
+### 6.5 注入模型（history_context.py）
+- 读取最近 `SUMMARY_KEEP=2` 条 active 摘要（`to_turn_no <= summarized_until`），注入 `system_note("conversation_summary", ..., meta={"summaries":[...]})`。
+- 只加载 `turn_no > summarized_until` 的原始轮次（最多 20 轮）；最近 `context_full_runs=2` 完整回放，更早只保留文本与 tool_notes；`trim_tool_results` 控制预算，`context_tool_result=6000`。
+- 摘要正文进入 Prompt，使模型了解被压缩历史；原始旧轮不再发送。
 
-## 8. 前端组件架构
+### 6.6 旧快照兼容
+- 历史已生成的快照不删除、不重写；读取层根据 `source.summaries` 或正则解析识别摘要与压缩区间。
+- 读取层按应用顺序计算每个压缩在哪个轮次生效（`applied_turn_no/applied_run_id`），形成时间线 `compressions` 事件。
 
-```mermaid
-flowchart TD
-  SI[SourceInspector] --> IC[InspectorContext]
-  IC --> H1[useContextSnapshot]
-  IC --> H2[useContextCumulative]
-  IC --> H3[useContextItem]
+## 7. 前端展示
 
-  IC --> TOOL[ContextToolbar]
-  IC --> COMP[ContextComposition]
-  IC --> TIME[ContextTiming]
-  IC --> LINE[ContextTimeline]
-  IC --> LIST[ContextCategoryList]
+### 7.1 时间线压缩标注
+`ContextTimeline.tsx` / `ContextTimelinePlot.tsx`：
+- `ContextTimeline` 接收 `compressions` 并传给绘图组件；标题显示 `第 1–N 轮 · 累计/增量`。
+- 绘图组件在 columns 容器内按 `to_turn_no` 找到边界列，绘制竖向虚线 `border-l border-dashed`（`left = boundaryIndex * 19 + 18.5`），顶部渲染“压缩 N”胶囊（如“压缩 1”“压缩 2”），支持 Tooltip。
+- Tooltip 文案：`压缩 {compression_no}：第 {from}–{to} 轮原文已压缩，不再进入上下文窗口统计；摘要计入窗口（下一轮生效）`。
+- 每轮柱体保留压缩小图标；`ContextTimelineTooltip` 显示压缩区间、摘要 tokens、原 tokens、“下一轮生效”标记；模式文案为“累计/增量”。
+- `TimelineModeSwitch` 标签“累计/增量”。
 
-  LIST --> DETAIL[ContextItemDetail]
-  DETAIL --> MD[MarkdownContent]
-  DETAIL --> COPY[CopyButton]
-```
+### 7.2 顶部概览与上下文构成
+`InspectorContext.tsx`：
+- 顶部 `overviewStep` **固定跟随最新轮真实窗口**：优先用 latest run 的 `window_tokens/window_categories` 合成 `ContextStepSummary`（选中最新轮时可用 detail composition），不随点击历史轮次改变。
+- `ContextComposition` 展示“当前窗口实际模型输入 · 压缩阈值 50%（500.0k）· 缓存命中… · 实际/估算”，接收 `compactRatio` / `compactThreshold` props（来自 `/run` 详情）。
+- 历史轮次的点击只影响下方时间线选中与浏览器内容，不影响顶部窗口概览。
 
-### 8.1 核心 Hook
+### 7.3 上下文浏览器
+`ContextBrowser.tsx`：
+- 模式切换“累计/增量”；`openModal` 对已有 `item.content` 的条目不回源，提升展开速度。
+- 累计模式浏览器过滤按 `barKeys`；增量模式用 `visibleCategories(categories, barKeys, mode, runId)`；若当前轮有 `point.compressions` 且 detail 无摘要分类，补充 `cumulative` 中的 `conversation_summary`（含 pending 摘要），确保摘要内容可见。
+- 摘要条目展示“待生效”状态。
 
-| Hook | 职责 |
-|---|---|
-| `useContextSnapshot` | latest + 选中轮详情，后台原子刷新 |
-| `useContextCumulative` | 第 1~N 轮累计明细 |
-| `useContextItem` | 条目回源；支持来源 Run/Step |
+### 7.4 相关组件
+- `ContextTimeline.tsx`：时间线容器与图例。
+- `ContextTimelinePlot.tsx`：堆叠柱、压缩竖线与胶囊。
+- `ContextTimelineTooltip.tsx`：单轮/压缩明细 tooltip。
+- `ContextBrowser.tsx`：分类列表与条目详情弹窗。
+- `ContextComposition.tsx`：窗口构成条与图例。
+- `InspectorContext.tsx`：面板编排、数据请求与选中态。
+- `hooks/useContextCumulative.ts`：累计浏览器数据请求。
+- `lib/context.ts`：类型定义（`ContextCompression/ContextCompressionEvent/ContextRun/ContextLatest/ContextRunDetail`）。
+- `lib/contextTimeline.ts`：口径与分段计算。
 
-### 8.2 核心纯函数
-
-| 函数 | 职责 |
-|---|---|
-| `timelinePoints` | 全量累计 / 增量两套柱状图数据 |
-| `visibleCategories` | 增量过滤；工具结果按当前 Run 过滤 |
-| `categoryColor` | 12 色分类色循环 |
-
-## 9. 关键不变量
-
-1. 全量第 N 根柱 = Delta 1..N 之和。
-2. 最后一根全量柱 = 顶部当前上下文。
-3. 增量只包含当前轮。
-4. 工具结果只属于实际调用它的 Run。
-5. 累计明细每条内容只出现一次。
-6. 累计条目 ID 为 `r{turn}:{original_id}`。
-7. 累计条目携带 `detail_run_id / detail_step / detail_item_id`。
-8. 耗时只属于选中轮次，不参与累计。
-9. 不限制 10 轮，累计基于全部 Run。
-
-## 10. 权限与安全
-
-- 所有 API 按 `owner_key` 隔离。
-- 游客与登录成员都可以查看自己的上下文。
-- 非本人返回 404。
-- 正文回源时再次校验会话归属或知识库可见性。
-- 不向前端暴露其他用户的会话、消息或文档。
-
-## 11. 性能与边界
-
-| 项目 | 当前状态 |
-|---|---|
-| Run 数量 | 不限制 |
-| 累计明细 | 每次按选中轮次聚合全部前置 Run |
-| 快照正文 | 单条截断；总量有上限 |
-| 长会话 | 累计接口可能变重 |
-| 缓存 | 暂无累计结果缓存 |
-| 实时性 | 轮次结束后刷新，无 SSE |
-
-## 12. 审查重点
-
-以下为当前实现事实，建议重点确认是否需要调整：
-
-### 12.1 基线资源只计一次
-
-系统提示词、工具定义、初始记忆/RAG/Skill/状态只来自第 1 轮。
-
-后续记忆/RAG 更新不会追加到累计明细。
-
-### 12.2 累计 token 是内容估算
-
-- `ContextSnapshot.tokens_in` 是真实 prompt token。
-- 累计面板使用条目 `estimate_tokens`。
-- 顶部百分比不是实时窗口占用，而是累计内容规模。
-
-### 12.3 缓存命中仍取选中轮
-
-顶部 token 和分类是累计，但“缓存命中”来自选中轮快照 usage。
-
-这两个指标目前不属于同一时间范围。
-
-### 12.4 全部 Run 聚合
-
-已取消 10 轮限制。
-
-长会话下需要关注：
-
-- 接口响应大小
-- 前端渲染条目数
-- 累计条目详情加载
-
-### 12.5 旧快照兼容
-
-- 旧工具结果可能缺少 `tool_call_id`。
-- 耗时回退到“工具名 + 参数”匹配。
-- 源已删除时只显示预览。
-
-## 13. 审查结论模板
-
-审查时可逐项确认：
-
-- [ ] 全量 = 内容 Delta 累计，而不是 prompt token 累加
-- [ ] 增量只包含当前轮
-- [ ] 工具结果只归实际调用 Run
-- [ ] 累计明细每条只出现一次
-- [ ] 取消 10 轮限制
-- [ ] 顶部 cache 是否应改为选中轮独立展示
-- [ ] 后续记忆/RAG 更新是否需要进入累计
-- [ ] 长会话是否需要分页或缓存
+## 8. 限制与后续
+1. Token 归类仍依赖估算并按 `prompt_tokens` 缩放，非精确 tokenizer；内容结构变化可能造成轻微偏差。
+2. 快照保留全部历史，未做自动清理；长期会话可考虑按保留策略归档。
+3. 压缩仅按轮次边界做单次摘要，超长单轮或工具输出极端情况仍受摘要源文本上限与摘要 token 上限约束。
+4. `history_compact_ratio` 为全局配置，暂不支持按用户/会话单独配置；调试修改需重启配置生效。
+5. 时间线压缩竖线位置依赖固定列宽假设（19px 步进）与 `to_turn_no` 边界，如列宽样式调整需同步更新。

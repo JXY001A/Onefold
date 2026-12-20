@@ -215,6 +215,32 @@ export default function SourceInspector({ refreshKey = 0, onJumpTurn }: Props) {
           >
             上下文洞察
           </button>
+          {reviewActive && knowledgeReview && activeReviewItem && (
+            <div className="flex h-full shrink-0 items-center border-b-2 border-b-light-primary border-r border-light-outline-variant bg-light-surface text-light-on-surface dark:border-b-dark-primary dark:border-r-dark-outline-variant dark:bg-dark-surface dark:text-dark-on-surface">
+              <button
+                type="button"
+                onClick={() => setReviewActive(activeReviewItem.versionId)}
+                title={`待确认 ${pendingReviewItems.length} 篇`}
+                className="flex h-full min-w-0 items-center gap-1 pl-2 pr-1 font-label text-label-sm"
+              >
+                <Icon name="pending_actions" size={14} className="shrink-0 text-light-warning-strong dark:text-dark-warning" />
+                <span className="max-w-[140px] truncate">{activeReviewItem.title}</span>
+                {pendingReviewItems.length > 1 && (
+                  <span className="shrink-0 font-label text-label-xs text-light-warning-strong dark:text-dark-warning">
+                    {pendingReviewItems.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={closeKnowledgeReview}
+                aria-label="关闭待确认队列"
+                className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-light-outline hover:bg-light-surface-container-high hover:text-light-on-surface dark:text-dark-outline dark:hover:bg-dark-surface-container-high dark:hover:text-dark-on-surface"
+              >
+                <Icon name="close" size={13} />
+              </button>
+            </div>
+          )}
           {knowledgeTabs.map((tab) => {
             const active = tab.versionId === activeKnowledgeId;
             return (
