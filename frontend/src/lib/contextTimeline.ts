@@ -7,7 +7,7 @@ export type TimelinePoint = ContextRun & {
   displayCategories: ContextRunCategory[];
 };
 
-/** 全量 = 从第 1 轮累计到当前轮；增量 = 当前轮新增内容。 */
+/** 全量 = 从第 1 轮累计到当前轮（包含已压缩历史内容）；增量 = 当前轮新增内容。 */
 export function timelinePoints(runs: ContextRun[], mode: ContextMode): TimelinePoint[] {
   const ordered = [...runs].reverse();
   if (mode === "delta") {
@@ -54,7 +54,7 @@ export function visibleCategories(
     .filter((category) => keys.has(category.key))
     .map((category) => {
       if (mode === "total") return category;
-      if (category.key === "history" || category.key === "conversation_summary") {
+      if (category.key === "history") {
         return withItems(category, []);
       }
       if (category.key === "user_messages") {

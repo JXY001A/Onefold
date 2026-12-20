@@ -71,6 +71,9 @@ def history_items(messages: list[dict], query_index: int) -> dict[str, list[dict
             kind = note_kind(message)
             if kind == "document_refs":
                 continue
+            if kind == "conversation_summary" and message.get("_meta"):
+                # 把摘要 ID/压缩区间写入条目 source，供上下文洞察标注压缩时点
+                source = {**source, "summaries": (message.get("_meta") or {}).get("summaries") or []}
             if kind in ("user_memory", "memory_update"):
                 buckets["memory"].append(
                     item(

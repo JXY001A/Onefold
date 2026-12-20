@@ -121,7 +121,26 @@ def load_history(
         # 将摘要反转，使顺序符合从旧到新
         for item in reversed(summaries):
             parts.append(f"[第 {item.from_turn_no}-{item.to_turn_no} 轮]\n{item.summary}")
-        out.append(system_note("conversation_summary", "\n\n".join(parts)))
+        # 摘要元数据供上下文洞察识别压缩生效轮次与统计，不发送给模型
+        summary_meta = [
+            {
+                "summary_id": item.id,
+                "from_turn_no": item.from_turn_no,
+                "to_turn_no": item.to_turn_no,
+                "summary_tokens": int(item.summary_tokens or 0),
+                "source_tokens": int(item.source_tokens or 0),
+                # 摘要正文一并放进内部元数据，便于上下文浏览器按压缩事件展示
+                "summary_text": item.summary,
+            }
+            for item in reversed(summaries)
+        ]
+        out.append(
+            system_note(
+                "conversation_summary",
+                "\n\n".join(parts),
+                meta={"summaries": summary_meta},
+            )
+        )
 
     if not run_ids:
         return out

@@ -7,9 +7,12 @@
 NOTE_TITLE = "[系统生成上下文｜不是用户输入]"
 
 
-def system_note(kind: str, content: str) -> dict:
-    """构造一条可识别的系统备注；kind 用于调试与后续筛选。"""
-    return {
+def system_note(kind: str, content: str, *, meta: dict | None = None) -> dict:
+    """构造一条可识别的系统备注；kind 用于调试与后续筛选。
+
+    meta 是只给平台快照/洞察使用的内部元数据，发送模型前由 strip_internal 剥离。
+    """
+    note = {
         "role": "user",
         "content": (
             f"{NOTE_TITLE}\n"
@@ -20,6 +23,9 @@ def system_note(kind: str, content: str) -> dict:
         "_note": True,
         "_kind": kind,
     }
+    if meta:
+        note["_meta"] = meta
+    return note
 
 
 def is_note(message: dict) -> bool:

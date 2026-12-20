@@ -1,4 +1,4 @@
-import type { ContextRun } from "../../../lib/context";
+import type { ContextCompressionEvent, ContextRun } from "../../../lib/context";
 import { segmentColor } from "../../../lib/contextInsight";
 import { timelinePoints, timelineSegments, type ContextMode } from "../../../lib/contextTimeline";
 import ContextTimelinePlot from "./ContextTimelinePlot";
@@ -6,6 +6,7 @@ import TimelineModeSwitch from "./TimelineModeSwitch";
 
 type Props = {
   runs: ContextRun[];
+  compressions?: ContextCompressionEvent[];
   currentRunId: string | null;
   mode: ContextMode;
   onMode: (mode: ContextMode) => void;
@@ -13,7 +14,7 @@ type Props = {
 };
 
 /** 轮次时间线：累计/增量口径切换，固定柱宽全部排开，hover 看分段明细。 */
-export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRun }: Props) {
+export default function ContextTimeline({ runs, compressions = [], currentRunId, mode, onMode, onRun }: Props) {
   if (runs.length === 0) return null;
   const points = timelinePoints(runs, mode);
   const max = Math.max(...points.map((point) => point.displayTokens), 1);
@@ -36,6 +37,7 @@ export default function ContextTimeline({ runs, currentRunId, mode, onMode, onRu
 
       <ContextTimelinePlot
         points={points}
+        compressions={compressions}
         max={max}
         mode={mode}
         currentRunId={currentRunId}

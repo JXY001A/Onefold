@@ -5,10 +5,15 @@ import Button from "../../ui/button";
 import Icon from "../../ui/Icon";
 import ContextWindowBar from "./ContextWindowBar";
 
-type Props = { step: ContextStepSummary; windowTokens: number };
+type Props = {
+  step: ContextStepSummary;
+  windowTokens: number;
+  compactRatio?: number;
+  compactThreshold?: number;
+};
 
 /** 概览卡：窗口占比条（可放大看内部构成）、分类图例与缓存信息。 */
-export default function ContextComposition({ step, windowTokens }: Props) {
+export default function ContextComposition({ step, windowTokens, compactRatio, compactThreshold }: Props) {
   const [zoomed, setZoomed] = useState(false);
   const categories = step.categories.filter((item) => item.tokens > 0);
   const categoryTotal = categories.reduce((sum, item) => sum + item.tokens, 0);
@@ -46,7 +51,12 @@ export default function ContextComposition({ step, windowTokens }: Props) {
         </span>
       </div>
       <p className="-mt-gutter-sm font-label text-label-sm text-light-outline dark:text-dark-outline">
-        累计完整内容
+        当前窗口实际模型输入
+        {compactRatio != null && compactThreshold != null && (
+          <span>
+            {" "}· 压缩阈值 {Math.round(compactRatio * 100)}%（{tokenLabel(compactThreshold)}）
+          </span>
+        )}
         {cache !== null && ` · 缓存命中 ${cache}%`}
         {` · ${step.estimated ? "估算" : "实际"}`}
       </p>
