@@ -194,6 +194,7 @@ services:
       MONITOR_DOMAIN: ${MONITOR_DOMAIN:-monitor.mindbase.ink}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./caddy.d:/etc/caddy/sites-enabled:ro
       - caddy_data:/data
     depends_on: [app]
 

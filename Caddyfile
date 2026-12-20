@@ -18,3 +18,7 @@
     encode zstd gzip
     reverse_proxy beszel:8090
 }
+
+# 服务器私有站点配置（如自建密码库）：该目录不随发布同步，避免覆盖本机定制 vhost。
+# 本地仓库用 caddy.d/00-placeholder.caddy 保证 import 至少匹配一个文件。
+import /etc/caddy/sites-enabled/*.caddy
