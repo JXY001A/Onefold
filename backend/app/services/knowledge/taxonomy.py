@@ -147,6 +147,50 @@ def create_category(
     return cat
 
 
+def reorder_categories(
+    db: Session,
+    owner_key: str,
+    *,
+    parent_id: str | None,
+    ordered_ids: list[str],
+) -> None:
+    """按前端拖拽结果重排同一级分类；只修改 sort_order，不改变父子关系。"""
+    if not ordered_ids:
+        raise KnowledgeError("分类排序不能为空")
+    if parent_id:
+        _ensure_category(db, owner_key, parent_id)
+    query = select(KnowledgeCategory).where(
+        KnowledgeCategory.owner_key == owner_key,
+        KnowledgeCategory.status == "active",
+    )
+    if parent_id is None:
+        query = query.where(KnowledgeCategory.parent_id.is_(None))
+    else:
+        query = query.where(KnowledgeCategory.parent_id == parent_id)
+    rows = db.execute(query).scalars().all()
+    by_id = {row.id: row for row in rows}
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for category_id in ordered_ids:
+        if category_id in seen:
+            continue
+        if category_id not in by_id:
+            raise KnowledgeNotFound("分类不存在或已归档")
+        seen.add(category_id)
+        normalized.append(category_id)
+    # 后端以当前同级分类为准，未出现在列表里的分类排到末尾，避免并发新增导致丢失
+    normalized.extend(
+        row.id
+        for row in sorted(rows, key=lambda item: (item.sort_order, item.name))
+        if row.id not in seen
+    )
+    for index, category_id in enumerate(normalized):
+        row = by_id[category_id]
+        row.sort_order = index
+        row.updated_at = now()
+    db.commit()
+
+
 def update_category(db: Session, owner_key: str, category_id: str, **changes) -> KnowledgeCategory:
     cat = _ensure_category(db, owner_key, category_id)
     if cat is None:

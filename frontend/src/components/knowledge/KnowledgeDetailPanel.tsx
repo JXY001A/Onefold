@@ -26,6 +26,7 @@ import {
 import { copyText } from "../../lib/clipboard";
 import { canUseAdmin } from "../../lib/roles";
 import MarkdownContent from "../common/MarkdownContent";
+import DocumentOutline from "../common/DocumentOutline";
 import Button from "../ui/button";
 import { FullscreenButton, FullscreenExitButton, usePanelFullscreen } from "../ui/fullscreen";
 import Icon from "../ui/Icon";
@@ -662,6 +663,9 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
         )}
 
         <div className="flex min-h-0 flex-1 flex-col">
+          {page.format === "markdown" && version?.markdown_content && (
+            <DocumentOutline containerRef={markdownRef} contentKey={version.markdown_content} />
+          )}
           {page.format === "html" ? (
             version?.html_entry_path ? (
               <iframe

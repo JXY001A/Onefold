@@ -5,7 +5,7 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import type { FileRef } from "../../lib/files";
-import { chartSource, codeBlockInfo, linkifyFiles, mermaidSource, promoteDisplayMath, sameFiles } from "../../lib/markdown";
+import { chartSource, codeBlockInfo, linkifyFiles, mermaidSource, promoteDisplayMath, remarkHeadingIds, sameFiles } from "../../lib/markdown";
 import { splitChartPlaceholders, type ChartSpec } from "../../lib/chartSpec";
 import FileChip from "../chat/FileChip";
 import ChartBlock from "./ChartBlock";
@@ -65,6 +65,7 @@ function MarkdownBody({ content, files, deferDiagrams = false, allowChartRetry =
     [remarkGfm, { singleTilde: false }],
     remarkMath,
     [promoteDisplayMath, { source: content }],
+    remarkHeadingIds,
   ];
   if (hasFiles) {
     remarkPlugins.push([linkifyFiles, { files: files ?? [] }] as Pluggable);

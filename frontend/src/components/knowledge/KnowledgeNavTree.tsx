@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 import type { KnowledgeCategory, KnowledgePageSummary } from "../../lib/knowledge";
 import Button from "../ui/button";
 import Collapse from "../ui/collapse";
@@ -16,6 +16,7 @@ type Props = {
   onToggleCheck?: (pageId: string) => void;
   onDeletePage?: (page: KnowledgePageSummary) => void;
   onRenamePage?: (pageId: string, title: string) => Promise<boolean>;
+  onMovePage?: (pageId: string, categoryId: string | null) => void;
   onCollapse?: () => void;
 };
 
@@ -30,7 +31,11 @@ function FolderRow({
   hasItems,
   rootGroup = false,
   mutedFolder = false,
+  dropActive = false,
   onToggle,
+  onDragOver,
+  onDragLeave,
+  onDrop,
 }: {
   label: string;
   count: number;
@@ -38,16 +43,27 @@ function FolderRow({
   hasItems: boolean;
   rootGroup?: boolean;
   mutedFolder?: boolean;
+  dropActive?: boolean;
   onToggle: () => void;
+  onDragOver?: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragLeave?: () => void;
+  onDrop?: (event: DragEvent<HTMLButtonElement>) => void;
 }) {
   const iconSize = rootGroup ? 16 : 15;
   return (
     <button
       type="button"
       onClick={() => hasItems && onToggle()}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       aria-expanded={hasItems ? expanded : undefined}
       className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left transition-colors duration-state-change ${
-        hasItems ? "hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high" : ""
+        dropActive
+          ? "bg-light-primary-container/70 ring-1 ring-light-primary dark:bg-dark-primary-container/70 dark:ring-dark-primary"
+          : hasItems
+            ? "hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+            : ""
       } text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface`}
     >
       <span className="flex min-w-0 items-center gap-1">
@@ -88,9 +104,12 @@ export default function KnowledgeNavTree({
   onToggleCheck,
   onDeletePage,
   onRenamePage,
+  onMovePage,
   onCollapse,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [draggingPageId, setDraggingPageId] = useState<string | null>(null);
+  const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
   const activeCategories = useMemo(() => categories.filter((c) => c.status === "active"), [categories]);
   // 后端 categories 是嵌套树，必须递归收集所有子分类 ID，否则子分类下的页面会被误判为未分类
   const categoryIds = useMemo(() => {
@@ -155,6 +174,25 @@ export default function KnowledgeNavTree({
 
   const isExpanded = (id: string) => filtering || !collapsed.has(id);
 
+  const isDraggingPage = (event: DragEvent<HTMLElement>) =>
+    Boolean(draggingPageId) || event.dataTransfer.types.includes("application/x-onefold-page");
+
+  const handleFolderDragOver = (event: DragEvent<HTMLButtonElement>, folderId: string) => {
+    if (!onMovePage || !isDraggingPage(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDragOverFolder(folderId);
+  };
+
+  const handleFolderDrop = (event: DragEvent<HTMLButtonElement>, categoryId: string | null) => {
+    if (!onMovePage) return;
+    event.preventDefault();
+    const pageId = draggingPageId || event.dataTransfer.getData("application/x-onefold-page");
+    setDraggingPageId(null);
+    setDragOverFolder(null);
+    if (pageId) onMovePage(pageId, categoryId);
+  };
+
   const renderPage = (page: KnowledgePageSummary) => (
     <KnowledgeNavPageRow
       key={page.id}
@@ -166,6 +204,16 @@ export default function KnowledgeNavTree({
       onToggleCheck={onToggleCheck}
       onDeletePage={onDeletePage}
       onRenamePage={onRenamePage}
+      draggable={!selectMode && Boolean(onMovePage) && !page.readonly}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-onefold-page", page.id);
+        setDraggingPageId(page.id);
+      }}
+      onDragEnd={() => {
+        setDraggingPageId(null);
+        setDragOverFolder(null);
+      }}
     />
   );
 
@@ -182,7 +230,13 @@ export default function KnowledgeNavTree({
           expanded={expanded}
           hasItems={hasItems}
           rootGroup={rootGroup}
+          dropActive={dragOverFolder === cat.id}
           onToggle={() => toggleCollapse(cat.id)}
+          onDragOver={(event) => handleFolderDragOver(event, cat.id)}
+          onDragLeave={() => {
+            if (dragOverFolder === cat.id) setDragOverFolder(null);
+          }}
+          onDrop={(event) => handleFolderDrop(event, cat.id)}
         />
         {hasItems && (
           <Collapse open={expanded}>
@@ -248,7 +302,13 @@ export default function KnowledgeNavTree({
               hasItems
               rootGroup
               mutedFolder
+              dropActive={dragOverFolder === "__uncategorized__"}
               onToggle={() => toggleCollapse("__uncategorized__")}
+              onDragOver={(event) => handleFolderDragOver(event, "__uncategorized__")}
+              onDragLeave={() => {
+                if (dragOverFolder === "__uncategorized__") setDragOverFolder(null);
+              }}
+              onDrop={(event) => handleFolderDrop(event, null)}
             />
             <Collapse open={uncategorizedExpanded}>
               <div className={GUIDE_CLASS}>{uncategorizedPages.map(renderPage)}</div>

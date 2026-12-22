@@ -38,6 +38,11 @@ class MergeIn(BaseModel):
     target_id: str
 
 
+class ReorderCategoriesIn(BaseModel):
+    parent_id: str | None = None
+    ordered_ids: list[str] = Field(min_length=1)
+
+
 class SuggestIn(BaseModel):
     title: str = ""
     summary: str = ""
@@ -86,6 +91,21 @@ def create_category(
         sort_order=body.sort_order,
     )
     return serialize_category(cat)
+
+
+@router.post("/categories/reorder")
+def reorder_categories(
+    body: ReorderCategoriesIn,
+    principal: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    taxonomy.reorder_categories(
+        db,
+        principal.owner_key,
+        parent_id=body.parent_id,
+        ordered_ids=body.ordered_ids,
+    )
+    return {"ok": True}
 
 
 @router.patch("/categories/{category_id}")

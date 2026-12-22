@@ -5,7 +5,7 @@ type MdNode = {
   value?: string;
   url?: string;
   meta?: null;
-  data?: { hName?: string; hChildren?: unknown[] };
+  data?: { hName?: string; hChildren?: unknown[]; hProperties?: Record<string, unknown> };
   children?: MdNode[];
   position?: { start: { offset?: number }; end?: { offset?: number } };
 };
@@ -55,6 +55,41 @@ const FILE_LINK_PREFIX = "#onefold-file-";
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+function headingText(node: MdNode): string {
+  if (typeof node.value === "string") return node.value;
+  return (node.children ?? []).map(headingText).join("");
+}
+
+function headingSlug(text: string): string {
+  const value = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^\w\u4e00-\u9fff-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return value || "section";
+}
+
+/** 给 Markdown 标题注入稳定 id，供文档大纲锚点跳转使用。 */
+export const remarkHeadingIds = () => (tree: unknown) => {
+  const used = new Map<string, number>();
+  const walk = (node: MdNode) => {
+    if (node.type === "heading") {
+      const base = headingSlug(headingText(node));
+      const count = used.get(base) ?? 0;
+      used.set(base, count + 1);
+      const id = count === 0 ? base : `${base}-${count + 1}`;
+      node.data = {
+        ...(node.data ?? {}),
+        hProperties: { ...(node.data?.hProperties ?? {}), id },
+      };
+    }
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree as MdNode);
+};
 
 /** 把普通文本里已知文件路径/唯一文件名替换成内部链接节点，交给 React 渲染 FileChip。 */
 export const linkifyFiles = (options: { files: FileRef[] }) => (tree: unknown) => {
