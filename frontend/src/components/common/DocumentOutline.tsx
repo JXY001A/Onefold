@@ -12,6 +12,8 @@ type Props = {
   contentKey?: string | number | null;
   /** 右侧栏高度/吸附布局由使用方决定 */
   className?: string;
+  /** 全屏时右上角有固定退出按钮，需要给大纲头部预留避让空间 */
+  reserveExitSpace?: boolean;
 };
 
 function buildTree(headings: Heading[]): OutlineNode[] {
@@ -30,7 +32,7 @@ function buildTree(headings: Heading[]): OutlineNode[] {
 }
 
 /** 文档大纲：默认展开、可整体收起，支持层级折叠和点击标题滚动到对应位置。 */
-export default function DocumentOutline({ containerRef, contentKey, className = "" }: Props) {
+export default function DocumentOutline({ containerRef, contentKey, className = "", reserveExitSpace = false }: Props) {
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [expanded, setExpanded] = useState(true);
   const [collapsedItems, setCollapsedItems] = useState<Set<string>>(new Set());
@@ -95,7 +97,7 @@ export default function DocumentOutline({ containerRef, contentKey, className = 
     return (
       <aside
         aria-label="文档大纲"
-        className={`flex w-9 shrink-0 flex-col items-center rounded-md border border-light-outline-variant bg-light-surface-container-low py-2 dark:border-dark-outline-variant dark:bg-dark-surface-container-low ${className}`}
+        className={`flex w-9 shrink-0 flex-col items-center py-2 ${className}`}
       >
         <Button
           variant="ghost"
@@ -103,7 +105,7 @@ export default function DocumentOutline({ containerRef, contentKey, className = 
           aria-label="展开大纲"
           title="展开大纲"
           onClick={() => setExpanded(true)}
-          className="!h-7 !w-7 text-light-outline dark:text-dark-outline"
+          className="!h-7 !w-7 text-light-outline hover:bg-light-surface-container-high dark:text-dark-outline dark:hover:bg-dark-surface-container-high"
         >
           <Icon name="format_list_bulleted" size={16} />
         </Button>
@@ -161,9 +163,13 @@ export default function DocumentOutline({ containerRef, contentKey, className = 
   return (
     <aside
       aria-label="文档大纲"
-      className={`flex w-[190px] shrink-0 flex-col overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-low dark:border-dark-outline-variant dark:bg-dark-surface-container-low xl:w-[220px] ${className}`}
+      className={`flex w-[190px] shrink-0 flex-col overflow-hidden xl:w-[220px] ${className}`}
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-light-outline-variant px-3 py-2 dark:border-dark-outline-variant">
+      <div
+        className={`flex shrink-0 items-center justify-between gap-2 px-2 py-2 ${
+          reserveExitSpace ? "pr-12" : ""
+        }`}
+      >
         <span className="font-label text-label-sm font-semibold text-light-on-surface dark:text-dark-on-surface">大纲</span>
         <div className="flex items-center gap-1">
           {allIds.length > 0 && (
@@ -190,7 +196,7 @@ export default function DocumentOutline({ containerRef, contentKey, className = 
           </Button>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
         {renderNodes(tree, 0)}
       </div>
     </aside>
