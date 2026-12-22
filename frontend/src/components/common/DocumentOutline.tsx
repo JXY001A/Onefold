@@ -10,6 +10,8 @@ type Props = {
   containerRef: RefObject<HTMLElement | null>;
   /** 内容变化标识；变化时重新收集标题 */
   contentKey?: string | number | null;
+  /** 右侧栏高度/吸附布局由使用方决定 */
+  className?: string;
 };
 
 function buildTree(headings: Heading[]): OutlineNode[] {
@@ -28,7 +30,7 @@ function buildTree(headings: Heading[]): OutlineNode[] {
 }
 
 /** 文档大纲：默认展开、可整体收起，支持层级折叠和点击标题滚动到对应位置。 */
-export default function DocumentOutline({ containerRef, contentKey }: Props) {
+export default function DocumentOutline({ containerRef, contentKey, className = "" }: Props) {
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [expanded, setExpanded] = useState(true);
   const [collapsedItems, setCollapsedItems] = useState<Set<string>>(new Set());
@@ -89,6 +91,26 @@ export default function DocumentOutline({ containerRef, contentKey }: Props) {
 
   if (headings.length === 0) return null;
 
+  if (!expanded) {
+    return (
+      <aside
+        aria-label="文档大纲"
+        className={`flex w-9 shrink-0 flex-col items-center rounded-md border border-light-outline-variant bg-light-surface-container-low py-2 dark:border-dark-outline-variant dark:bg-dark-surface-container-low ${className}`}
+      >
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="展开大纲"
+          title="展开大纲"
+          onClick={() => setExpanded(true)}
+          className="!h-7 !w-7 text-light-outline dark:text-dark-outline"
+        >
+          <Icon name="format_list_bulleted" size={16} />
+        </Button>
+      </aside>
+    );
+  }
+
   const jumpTo = (id: string) => {
     const target = document.getElementById(id);
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -137,14 +159,14 @@ export default function DocumentOutline({ containerRef, contentKey }: Props) {
     });
 
   return (
-    <section
+    <aside
       aria-label="文档大纲"
-      className="shrink-0 border-b border-light-outline-variant bg-light-surface-container-low/70 dark:border-dark-outline-variant dark:bg-dark-surface-container-low/70"
+      className={`flex w-[190px] shrink-0 flex-col overflow-hidden rounded-md border border-light-outline-variant bg-light-surface-container-low dark:border-dark-outline-variant dark:bg-dark-surface-container-low xl:w-[220px] ${className}`}
     >
-      <div className="flex items-center justify-between gap-2 px-3 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-light-outline-variant px-3 py-2 dark:border-dark-outline-variant">
         <span className="font-label text-label-sm font-semibold text-light-on-surface dark:text-dark-on-surface">大纲</span>
         <div className="flex items-center gap-1">
-          {expanded && allIds.length > 0 && (
+          {allIds.length > 0 && (
             <Button
               variant="ghost"
               size="icon"
@@ -159,20 +181,18 @@ export default function DocumentOutline({ containerRef, contentKey }: Props) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label={expanded ? "收起大纲" : "展开大纲"}
-            title={expanded ? "收起大纲" : "展开大纲"}
-            onClick={() => setExpanded((prev) => !prev)}
+            aria-label="收起大纲"
+            title="收起大纲"
+            onClick={() => setExpanded(false)}
             className="!h-6 !w-6 text-light-outline dark:text-dark-outline"
           >
-            <Icon name={expanded ? "visibility_off" : "visibility"} size={15} />
+            <Icon name="visibility_off" size={15} />
           </Button>
         </div>
       </div>
-      {expanded && (
-        <div className="max-h-[220px] overflow-y-auto px-2 pb-2">
-          {renderNodes(tree, 0)}
-        </div>
-      )}
-    </section>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {renderNodes(tree, 0)}
+      </div>
+    </aside>
   );
 }
