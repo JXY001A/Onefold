@@ -55,6 +55,9 @@ def build_file_ref(
     if not path.startswith("/workspace/"):
         raise ValueError("只能为 /workspace 文件生成 FileRef")
     rel = path[len("/workspace/"):]
+    # 取虚拟路径最后一段作为展示文件名：/workspace/reports/sales.csv → sales.csv。
+    # PurePosixPath 是纯字符串的 POSIX 路径解析器（只看字符串、不读磁盘）：
+    # 固定按 "/" 分隔、不受宿主 OS 影响；.name → "sales.csv"，.suffix → ".csv"
     name = PurePosixPath(path).name
     mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
     encoded_cid = quote(conversation_id, safe="")

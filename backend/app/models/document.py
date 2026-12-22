@@ -125,6 +125,7 @@ class Chunk(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+# 沙箱产物登记表：记录 Agent 在代码沙箱里生成、需要保留给用户预览或下载的文件（比如生成的图表 PNG、报表 CSV、PDF 等），并把文件元信息和归档路径入库。
 class Artifact(Base):
     __tablename__ = "artifacts"
     __table_args__ = (Index("ix_artifacts_owner_created", "owner_key", "created_at"),)

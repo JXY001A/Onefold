@@ -18,6 +18,7 @@ _SHANGHAI = ZoneInfo("Asia/Shanghai")
 _usage: dict[str, tuple[str, int]] = {}
 
 
+# 当前本地自然日
 def _local_day(now: datetime | None = None) -> str:
     current = now or datetime.now(timezone.utc)
     if current.tzinfo is None:
@@ -25,6 +26,9 @@ def _local_day(now: datetime | None = None) -> str:
     return current.astimezone(_SHANGHAI).date().isoformat()
 
 
+# 检测当前的运行额度是还有
+# 游客： 100次/日
+# 登录用户：1000次/日
 def check(owner_key: str, guest: bool, *, now: datetime | None = None) -> None:
     limit = (
         settings.sandbox_guest_max_runs_per_day

@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  categoryLabelPath,
-  createKnowledgePage,
-  fetchCategories,
-  flattenCategories,
-  type KnowledgeCategory,
-} from "../../lib/knowledge";
+import { createKnowledgePage } from "../../lib/knowledge";
 import { useToast } from "../../context/ToastContext";
 import Button from "../ui/button";
 import { Field, TextInput, Textarea } from "../ui/form";
-import SelectField from "../ui/select";
+import CategoryTreeSelect from "./CategoryTreeSelect";
 import KnowledgeDialog from "./KnowledgeDialog";
 
 type Props = {
@@ -24,21 +18,19 @@ export default function CreatePageDialog({ open, onOpenChange, onCreated }: Prop
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [tagsText, setTagsText] = useState("");
   const [content, setContent] = useState("# 新知识页\n\n开始写正文…");
-  const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setTitle("");
     setSummary("");
-    setCategoryId("");
+    setCategoryId(null);
     setTagsText("");
     setContent("# 新知识页\n\n开始写正文…");
-    void fetchCategories().then(setCategories).catch((exc: Error) => toast.push("error", exc.message));
-  }, [open, toast]);
+  }, [open]);
 
   const submit = async () => {
     if (!title.trim()) {
@@ -56,7 +48,7 @@ export default function CreatePageDialog({ open, onOpenChange, onCreated }: Prop
         title: title.trim(),
         format: "markdown",
         summary: summary.trim(),
-        category_id: categoryId || null,
+        category_id: categoryId,
         tags,
         markdown_content: content,
         change_summary: "手动创建 Markdown 知识页",
@@ -92,18 +84,7 @@ export default function CreatePageDialog({ open, onOpenChange, onCreated }: Prop
         <div className="grid gap-gutter-md sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">分类</span>
-            <SelectField
-              label="分类"
-              value={categoryId || "__none__"}
-              options={[
-                { value: "__none__", label: "未分类（稍后整理）" },
-                ...flattenCategories(categories).map((c) => ({
-                  value: c.id,
-                  label: categoryLabelPath(categories, c.id),
-                })),
-              ]}
-              onChange={(value) => setCategoryId(value === "__none__" ? "" : value)}
-            />
+            <CategoryTreeSelect value={categoryId} onChange={setCategoryId} />
           </div>
           <Field label="标签（逗号分隔）"><TextInput value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="如：检索, 数学" /></Field>
         </div>
