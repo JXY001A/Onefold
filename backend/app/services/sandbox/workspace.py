@@ -48,6 +48,7 @@ def _clean_id(value: str) -> str:
     return value
 
 
+# 解析虚拟路径为实际路径
 def resolve(
     owner_key: str,
     conversation_id: str | None,
@@ -56,12 +57,30 @@ def resolve(
     *,
     write: bool = False,
 ) -> Resolved:
+    """把 /workspace、/skills 虚拟路径翻译为磁盘真实根目录 + 相对路径，同时完成安全校验。
+
+    校验失败抛 PathSafetyError，调用方无需再判越权；返回的 root/parts 用于拼接
+    真实磁盘路径，read_only 标记只读（/skills），display 用于回显虚拟路径。
+
+    示例：
+        resolve("user:3", "conv-abc", {"s1"}, "/workspace/report.html")
+        -> Resolved(root=data/workspaces/conv-abc, parts=("report.html",),
+                    read_only=False, display="/workspace/report.html")
+        resolve("user:3", "conv-abc", {"s1"}, "/skills/s1/scripts/main.py")
+        -> Resolved(root=data/skills/s1, parts=("scripts", "main.py"),
+                    read_only=True, display="/skills/s1/scripts/main.py")
+        resolve("user:3", "conv-abc", set(), "/workspace/../../etc/passwd")
+        -> 抛 PathSafetyError("路径不允许跳出工作区")
+        resolve("guest:xxx", "conv-abc", set(), "/workspace/a.txt")
+        -> 抛 PathSafetyError("游客不能访问工作区")
+    """
     raw = (virtual or "").strip()
     if not raw or not raw.startswith("/"):
         raise PathSafetyError("路径必须是 /workspace 或 /skills 下的虚拟路径")
     if "\x00" in raw or "\\" in raw or raw.startswith("//"):
         raise PathSafetyError("路径包含非法字符")
     parsed = PurePosixPath(raw.lstrip("/"))
+    # 禁止 `..`，防止目录穿越逃出虚拟根
     if ".." in parsed.parts:
         raise PathSafetyError("路径不允许跳出工作区")
     parts = parsed.parts
@@ -70,6 +89,9 @@ def resolve(
     root_name = parts[0]
     rest = parts[1:]
     if root_name == "workspace":
+        # /workspace 按会话隔离：游客无权访问，会话必须回表确认归属当前 owner
+        # 例：resolve("user:3", "conv-abc", set(), "/workspace/a.txt")
+        #     -> root=data/workspaces/conv-abc, parts=("a.txt",)
         if owner_key.startswith(GUEST_OWNER_PREFIX):
             raise PathSafetyError("游客不能访问工作区")
         if not conversation_id or not conversation_owned_by(conversation_id, owner_key):
@@ -80,6 +102,9 @@ def resolve(
             raise PathSafetyError("工作区路径非法")
         return Resolved(root, tuple(rest), False, f"/workspace/{'/'.join(rest)}")
     if root_name == "skills" and rest:
+        # /skills 只读：Skill 必须已在本会话选中，且对当前身份可见启用
+        # 例：resolve(..., {"s1"}, "/skills/s1/scripts/main.py", write=True)
+        #     -> 抛 PathSafetyError("/skills 是只读目录")
         skill_id = _clean_id(rest[0])
         if skill_id not in selected_skill_ids:
             raise PathSafetyError("该 Skill 未在当前会话选中")
@@ -215,10 +240,26 @@ def snapshot_files(
     *,
     include_artifacts: bool = False,
 ) -> dict[str, tuple[int, int]]:
-    """记录工作区文件快照（虚拟路径 → mtime_ns, size），用于检测代码生成文件。"""
+    """记录工作区文件快照（虚拟路径 → mtime_ns, size），用于检测代码生成文件。
+
+    调用方在沙箱执行前后各拍一次，对比两次快照的差异即可找出本次新建/修改的文件
+    （见 sandbox_tool._workspace_file_refs）。.onefold 内部目录与根级 artifacts 不进快照，
+    符号链接、非普通文件、stat 失败项均跳过；解析失败或无会话时返回 {}（降级，不阻断主流程）。
+
+    示例：
+        snapshot_files("user:3", "conv-abc")
+        -> {
+            "/workspace/report.html": (1734860000123456789, 2048),
+            "/workspace/uploads/ab12_paper.pdf": (1734860000987654321, 51200),
+            "/workspace/.onefold/runs/x.py": ( ... ),         # 不存在：内部目录被剪枝
+            "/workspace/artifacts/out.txt": ( ... ),        # 不存在：默认排除 artifacts
+        }
+        执行前后各拍一次，同一路径的 (mtime_ns, size) 不同 → 判定为本次 modified/created
+    """
     if not conversation_id:
         return {}
     try:
+        # 解析工作区根目录
         resolved = resolve(owner_key, conversation_id, frozenset(), "/workspace")
     except PathSafetyError:
         return {}
@@ -228,6 +269,8 @@ def snapshot_files(
     out: dict[str, tuple[int, int]] = {}
     for base, dirs, files in os.walk(root, topdown=True, followlinks=False):
         rel_base = "" if base == str(root) else os.path.relpath(base, root).replace(os.sep, "/")
+        # 剪枝要跳过的子目录，例：.onefold/（内部运行态）、根级 artifacts/（默认排除）、
+        # 任何符号链接目录；原地改 dirs 让 os.walk 不再下钻这些目录
         kept_dirs = []
         for name in dirs:
             if name == ".onefold":
@@ -238,6 +281,8 @@ def snapshot_files(
                 continue
             kept_dirs.append(name)
         dirs[:] = kept_dirs
+        # 逐文件记录 (mtime_ns, size) 指纹，例：
+        # /workspace/report.html -> (1734860000123456789, 2048)
         for name in files:
             full = os.path.join(base, name)
             if os.path.islink(full):

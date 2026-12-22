@@ -115,6 +115,7 @@ async def _snapshot_files(scope: SandboxScope) -> dict[str, tuple[int, int]]:
     if scope.owner_key.startswith(GUEST_OWNER_PREFIX) or not scope.conversation_id:
         return {}
     try:
+        # 获取文件快照
         return await asyncio.to_thread(
             workspace.snapshot_files, scope.owner_key, scope.conversation_id
         )
@@ -207,6 +208,9 @@ async def run_code(args: dict, scope: SandboxScope | None):
     if len(code.encode("utf-8")) > 100 * 1024:
         return "代码超过 100KB。", "代码过大", False, "code_too_large", None
     try:
+        # 检测游客或登录用户当日配额是否还有
+        # 还有剩余：继续执行
+        # 耗尽：抛出异常
         quota.check(scope.owner_key, guest=False)
     except quota.SandboxQuotaError as exc:
         return str(exc), "配额已用尽", False, "sandbox_quota", None
@@ -218,13 +222,19 @@ async def run_code(args: dict, scope: SandboxScope | None):
         "kind": "code",
         "language": language,
         "code": code,
+        # 设置超时时间
         "timeout_s": settings.sandbox_timeout_s,
     }
     try:
+        # 获取执行前的文件快照：{'filePath': (mtime_ns, size)}
+        # mtime_ns： 表示文件的最后修改时间
         before = await _snapshot_files(scope)
+        # 执行代码
         raw = await client.execute(payload)
+        # 获取执行后的文件快照：{'filePath': (mtime_ns, size)}
         after = await _snapshot_files(scope)
         raw["files"] = _workspace_file_refs(scope, before, after, RUN_CODE)
+        # 
         result = await _with_artifacts(raw, scope)
         return _render(result)
     except client.SandboxUnavailable as exc:
