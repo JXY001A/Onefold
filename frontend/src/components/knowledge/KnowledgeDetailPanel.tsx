@@ -698,6 +698,7 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
               containerRef={markdownRef}
               contentKey={version.markdown_content}
               className="my-gutter-xs mr-gutter-xs"
+              reserveExitSpace={fullscreen}
             />
           )}
         </div>
