@@ -1,20 +1,16 @@
 import { useEffect, useState } from "react";
 import {
   addPageToCollection,
-  categoryLabelPath,
-  fetchCategories,
   fetchCollections,
-  flattenCategories,
   removePageFromCollection,
   updateKnowledgePage,
-  type KnowledgeCategory,
   type KnowledgeCollection,
   type KnowledgePageDetail,
 } from "../../lib/knowledge";
 import { useToast } from "../../context/ToastContext";
 import Button from "../ui/button";
 import { Field, TextInput, Textarea } from "../ui/form";
-import SelectField from "../ui/select";
+import CategoryTreeSelect from "./CategoryTreeSelect";
 import KnowledgeDialog from "./KnowledgeDialog";
 
 type Props = {
@@ -28,9 +24,8 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
   const toast = useToast();
   const [title, setTitle] = useState(page.title);
   const [summary, setSummary] = useState(page.summary);
-  const [categoryId, setCategoryId] = useState(page.category_id ?? "__none__");
+  const [categoryId, setCategoryId] = useState<string | null>(page.category_id ?? null);
   const [tagsText, setTagsText] = useState(page.tags.join(", "));
-  const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [collections, setCollections] = useState<KnowledgeCollection[]>([]);
   const [selectedCollections, setSelectedCollections] = useState<string[]>(page.collections.map((c) => c.id));
   const [saving, setSaving] = useState(false);
@@ -39,14 +34,11 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
     if (!open) return;
     setTitle(page.title);
     setSummary(page.summary);
-    setCategoryId(page.category_id ?? "__none__");
+    setCategoryId(page.category_id ?? null);
     setTagsText(page.tags.join(", "));
     setSelectedCollections(page.collections.map((c) => c.id));
-    void Promise.all([fetchCategories(), fetchCollections()])
-      .then(([cats, colls]) => {
-        setCategories(cats);
-        setCollections(colls);
-      })
+    void fetchCollections()
+      .then(setCollections)
       .catch((exc: Error) => toast.push("error", exc.message));
   }, [open, page, toast]);
 
@@ -65,7 +57,7 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
       await updateKnowledgePage(page.id, {
         title: title.trim(),
         summary: summary.trim(),
-        category_id: categoryId === "__none__" ? null : categoryId,
+        category_id: categoryId,
         tags,
       });
       const before = new Set(page.collections.map((c) => c.id));
@@ -83,14 +75,6 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
       setSaving(false);
     }
   };
-
-  const categoryOptions = [
-    { value: "__none__", label: "未分类" },
-    ...flattenCategories(categories).map((cat) => ({
-      value: cat.id,
-      label: categoryLabelPath(categories, cat.id),
-    })),
-  ];
 
   return (
     <KnowledgeDialog
@@ -110,7 +94,7 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
         <Field label="一句话摘要"><Textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={3} maxLength={500} /></Field>
         <div className="flex flex-col gap-1">
           <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">分类</span>
-          <SelectField label="分类" value={categoryId} options={categoryOptions} onChange={setCategoryId} />
+          <CategoryTreeSelect value={categoryId} onChange={setCategoryId} />
         </div>
         <Field label="标签（逗号分隔）"><TextInput value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="如：检索, 数学" /></Field>
         {collections.length > 0 && (
