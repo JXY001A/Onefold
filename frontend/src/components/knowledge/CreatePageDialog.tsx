@@ -4,6 +4,7 @@ import {
   categoryLabelPath,
   createKnowledgePage,
   fetchCategories,
+  flattenCategories,
   type KnowledgeCategory,
 } from "../../lib/knowledge";
 import { useToast } from "../../context/ToastContext";
@@ -94,7 +95,13 @@ export default function CreatePageDialog({ open, onOpenChange, onCreated }: Prop
             <SelectField
               label="分类"
               value={categoryId || "__none__"}
-              options={[{ value: "__none__", label: "未分类（稍后整理）" }, ...categories.map((c) => ({ value: c.id, label: categoryLabelPath(categories, c.id) }))]}
+              options={[
+                { value: "__none__", label: "未分类（稍后整理）" },
+                ...flattenCategories(categories).map((c) => ({
+                  value: c.id,
+                  label: categoryLabelPath(categories, c.id),
+                })),
+              ]}
               onChange={(value) => setCategoryId(value === "__none__" ? "" : value)}
             />
           </div>

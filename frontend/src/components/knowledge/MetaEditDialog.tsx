@@ -4,6 +4,7 @@ import {
   categoryLabelPath,
   fetchCategories,
   fetchCollections,
+  flattenCategories,
   removePageFromCollection,
   updateKnowledgePage,
   type KnowledgeCategory,
@@ -27,7 +28,7 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
   const toast = useToast();
   const [title, setTitle] = useState(page.title);
   const [summary, setSummary] = useState(page.summary);
-  const [categoryId, setCategoryId] = useState(page.category_id ?? "");
+  const [categoryId, setCategoryId] = useState(page.category_id ?? "__none__");
   const [tagsText, setTagsText] = useState(page.tags.join(", "));
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [collections, setCollections] = useState<KnowledgeCollection[]>([]);
@@ -38,7 +39,7 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
     if (!open) return;
     setTitle(page.title);
     setSummary(page.summary);
-    setCategoryId(page.category_id ?? "");
+    setCategoryId(page.category_id ?? "__none__");
     setTagsText(page.tags.join(", "));
     setSelectedCollections(page.collections.map((c) => c.id));
     void Promise.all([fetchCategories(), fetchCollections()])
@@ -64,7 +65,7 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
       await updateKnowledgePage(page.id, {
         title: title.trim(),
         summary: summary.trim(),
-        category_id: categoryId || null,
+        category_id: categoryId === "__none__" ? null : categoryId,
         tags,
       });
       const before = new Set(page.collections.map((c) => c.id));
@@ -84,8 +85,11 @@ export default function MetaEditDialog({ open, page, onOpenChange, onSaved }: Pr
   };
 
   const categoryOptions = [
-    { value: "", label: "未分类" },
-    ...categories.map((cat) => ({ value: cat.id, label: categoryLabelPath(categories, cat.id) })),
+    { value: "__none__", label: "未分类" },
+    ...flattenCategories(categories).map((cat) => ({
+      value: cat.id,
+      label: categoryLabelPath(categories, cat.id),
+    })),
   ];
 
   return (
