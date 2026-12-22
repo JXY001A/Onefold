@@ -39,7 +39,7 @@ export default function SelectField({ label, value, options, onChange, disabled,
           position="popper"
           sideOffset={4}
           align="start"
-          className="z-40 min-w-[var(--radix-select-trigger-width)] rounded border border-light-outline-variant bg-light-surface p-gutter-xs data-[state=open]:animate-menu-in dark:border-dark-outline-variant dark:bg-dark-surface-container"
+          className="z-[60] min-w-[var(--radix-select-trigger-width)] rounded border border-light-outline-variant bg-light-surface p-gutter-xs data-[state=open]:animate-menu-in dark:border-dark-outline-variant dark:bg-dark-surface-container"
         >
           <Select.Viewport>
             {options.map((option) => (
