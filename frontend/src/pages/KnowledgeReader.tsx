@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import MarkdownContent from "../components/common/MarkdownContent";
+import DocumentOutline from "../components/common/DocumentOutline";
 import ConfirmDialog from "../components/knowledge/ConfirmDialog";
 import MetaEditDialog from "../components/knowledge/MetaEditDialog";
 import VersionHistoryDialog from "../components/knowledge/VersionHistoryDialog";
@@ -44,6 +45,7 @@ export default function KnowledgeReader() {
   const [editSummary, setEditSummary] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const markdownRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -328,11 +330,14 @@ export default function KnowledgeReader() {
               )}
             </div>
           ) : version?.markdown_content ? (
-            <Card className="px-gutter-lg py-gutter-md">
-              <div className="chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-                <MarkdownContent content={version.markdown_content} />
-              </div>
-            </Card>
+            <>
+              <DocumentOutline containerRef={markdownRef} contentKey={version.markdown_content} />
+              <Card className="px-gutter-lg py-gutter-md">
+                <div ref={markdownRef} className="chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                  <MarkdownContent content={version.markdown_content} />
+                </div>
+              </Card>
+            </>
           ) : (
             <Card className="p-gutter-lg">
               <EmptyText>还没有正文内容。</EmptyText>

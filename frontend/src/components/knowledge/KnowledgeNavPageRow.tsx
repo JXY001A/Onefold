@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import type { KnowledgePageSummary } from "../../lib/knowledge";
 import Button from "../ui/button";
 import Icon from "../ui/Icon";
@@ -14,9 +14,12 @@ type Props = {
   onToggleCheck?: (pageId: string) => void;
   onDeletePage?: (page: KnowledgePageSummary) => void;
   onRenamePage?: (pageId: string, title: string) => Promise<boolean>;
+  draggable?: boolean;
+  onDragStart?: (event: DragEvent<HTMLDivElement>) => void;
+  onDragEnd?: () => void;
 };
 
-/** 目录树中的知识页行：支持勾选、选中、双击/按钮重命名、删除与索引状态。 */
+/** 目录树中的知识页行：支持勾选、选中、双击/按钮重命名、拖拽归类、删除与索引状态。 */
 export default function KnowledgeNavPageRow({
   page,
   active,
@@ -26,6 +29,9 @@ export default function KnowledgeNavPageRow({
   onToggleCheck,
   onDeletePage,
   onRenamePage,
+  draggable = false,
+  onDragStart,
+  onDragEnd,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(page.title);
@@ -113,9 +119,12 @@ export default function KnowledgeNavPageRow({
 
   return (
     <div
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       className={`group relative flex items-center justify-between gap-2 rounded-sm px-2 py-1 transition-colors duration-state-change ${
         actionCount > 0 ? "max-lg:pr-14" : ""
-      } ${rowTone}`}
+      } ${draggable ? "cursor-grab active:cursor-grabbing" : ""} ${rowTone}`}
     >
       <button
         type="button"

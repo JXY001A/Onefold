@@ -387,6 +387,17 @@ export function updateCategory(categoryId: string, body: Record<string, unknown>
   });
 }
 
+export function reorderKnowledgeCategories(
+  parentId: string | null,
+  orderedIds: string[],
+): Promise<{ ok: boolean }> {
+  return request("/api/knowledge/categories/reorder", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ parent_id: parentId, ordered_ids: orderedIds }),
+  });
+}
+
 export function deleteCategory(categoryId: string): Promise<void> {
   return request(`/api/knowledge/categories/${categoryId}`, { method: "DELETE" });
 }

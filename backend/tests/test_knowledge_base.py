@@ -92,6 +92,47 @@ def test_category_depth_and_merge():
         _cleanup(owner)
 
 
+def test_reorder_categories_only_changes_same_level_order():
+    owner = "user:kb-cat-order"
+    _cleanup(owner)
+    try:
+        with SessionLocal() as db:
+            first = taxonomy.create_category(db, owner, name="数学")
+            second = taxonomy.create_category(db, owner, name="工程")
+            third = taxonomy.create_category(db, owner, name="Agent")
+            child = taxonomy.create_category(db, owner, name="线性代数", parent_id=first.id)
+            taxonomy.reorder_categories(
+                db,
+                owner,
+                parent_id=None,
+                ordered_ids=[third.id, first.id, second.id],
+            )
+            roots = taxonomy.list_categories(db, owner)
+            assert [item["id"] for item in roots] == [third.id, first.id, second.id]
+            # 子分类独立排序，不受同级的父分类重排影响
+            taxonomy.reorder_categories(
+                db,
+                owner,
+                parent_id=first.id,
+                ordered_ids=[child.id],
+            )
+            refreshed = taxonomy.list_categories(db, owner)
+            parent = next(item for item in refreshed if item["id"] == first.id)
+            assert [item["id"] for item in parent["children"]] == [child.id]
+            try:
+                taxonomy.reorder_categories(
+                    db,
+                    owner,
+                    parent_id=None,
+                    ordered_ids=["not-exist"],
+                )
+                raise AssertionError("不存在分类应失败")
+            except KnowledgeNotFound:
+                pass
+    finally:
+        _cleanup(owner)
+
+
 def test_publish_state_machine_and_published_only_rag(monkeypatch):
     _fake_embed(monkeypatch)
     owner = "user:kb-flow"

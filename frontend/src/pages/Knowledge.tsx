@@ -52,6 +52,7 @@ export default function Knowledge() {
   const [createOpen, setCreateOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
+  const [panelRefresh, setPanelRefresh] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // 进入页面或切换公共/个人知识库后，数据就绪时自动打开第一篇；手动关闭后不再自动弹
   const autoSelectRef = useRef(true);
@@ -244,9 +245,20 @@ export default function Knowledge() {
     }
   };
 
+  const movePageToCategory = async (pageId: string, categoryId: string | null) => {
+    try {
+      await updateKnowledgePage(pageId, { category_id: categoryId });
+      toast.push("success", categoryId ? "已移动到指定分类" : "已移到未分类");
+      await reload();
+      setPanelRefresh((value) => value + 1);
+    } catch (exc) {
+      toast.push("error", (exc as Error).message);
+    }
+  };
+
   const detailPanel = selectedPageId ? (
     <KnowledgeDetailPanel
-      key={selectedPageId}
+      key={`${selectedPageId}-${panelRefresh}`}
       pageId={selectedPageId}
       scope={scope}
       focusAnchor={focusAnchor}
@@ -475,6 +487,7 @@ export default function Knowledge() {
                   onToggleCheck={isPublic ? undefined : toggleCheck}
                   onDeletePage={!isPublic ? setDeleteTarget : undefined}
                   onRenamePage={!isPublic ? renamePage : undefined}
+                  onMovePage={!isPublic ? (pageId, categoryId) => void movePageToCategory(pageId, categoryId) : undefined}
                   onCollapse={() => setSidebarCollapsed(true)}
                 />
               )}
