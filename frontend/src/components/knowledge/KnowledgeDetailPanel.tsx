@@ -662,11 +662,9 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
           </Card>
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col">
-          {page.format === "markdown" && version?.markdown_content && (
-            <DocumentOutline containerRef={markdownRef} contentKey={version.markdown_content} />
-          )}
-          {page.format === "html" ? (
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {page.format === "html" ? (
             version?.html_entry_path ? (
               <iframe
                 ref={iframeRef}
@@ -693,6 +691,14 @@ export default function KnowledgeDetailPanel({ pageId, scope = "personal", focus
             </div>
           ) : (
             <div className="p-gutter-sm"><EmptyText>还没有正文内容。</EmptyText></div>
+          )}
+          </div>
+          {page.format === "markdown" && version?.markdown_content && (
+            <DocumentOutline
+              containerRef={markdownRef}
+              contentKey={version.markdown_content}
+              className="my-gutter-xs mr-gutter-xs"
+            />
           )}
         </div>
       </div>

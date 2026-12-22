@@ -330,14 +330,18 @@ export default function KnowledgeReader() {
               )}
             </div>
           ) : version?.markdown_content ? (
-            <>
-              <DocumentOutline containerRef={markdownRef} contentKey={version.markdown_content} />
-              <Card className="px-gutter-lg py-gutter-md">
+            <div className="flex items-start gap-gutter-md">
+              <Card className="min-w-0 flex-1 px-gutter-lg py-gutter-md">
                 <div ref={markdownRef} className="chat-report font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
                   <MarkdownContent content={version.markdown_content} />
                 </div>
               </Card>
-            </>
+              <DocumentOutline
+                containerRef={markdownRef}
+                contentKey={version.markdown_content}
+                className="sticky top-4 max-h-[70vh]"
+              />
+            </div>
           ) : (
             <Card className="p-gutter-lg">
               <EmptyText>还没有正文内容。</EmptyText>
