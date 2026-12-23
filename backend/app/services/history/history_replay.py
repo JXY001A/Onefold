@@ -1,14 +1,13 @@
 """把库里的消息行还原成 OpenAI 形状，并保证 tool 调用成组。
 
 上游要求 tool 消息紧跟带 tool_calls 的 assistant，少一条就 400，
-因此这里按「组」重建、按「组」裁剪。
+因此这里按「组」重建；历史前缀不在读取时改写。
 """
 
 import json
 
 from ...models import Message
 from ...agent.core.plan import TODO_TOOL
-from ...agent.context.context_notes import system_note
 
 
 def run_notes(rows: list[Message], include_results: bool = False) -> list[str]:
@@ -105,36 +104,3 @@ def rebuild_run(rows: list[Message]) -> list[dict]:
     return out
 
 
-def trim_tool_results(messages: list[dict], budget: int) -> list[dict]:
-    """工具结果超预算时，从最旧的整组开始换成一句占位说明。
-
-    必须整组替换：只删 tool 行、留下 assistant 的 tool_calls 会破坏配对。
-    """
-    total = sum(len(m.get("content") or "") for m in messages if m["role"] == "tool")
-    if total <= budget:
-        return messages
-
-    out: list[dict] = []
-    i = 0
-    while i < len(messages):
-        m = messages[i]
-        if m["role"] != "assistant" or not m.get("tool_calls"):
-            out.append(m)
-            i += 1
-            continue
-
-        j = i + 1
-        while j < len(messages) and messages[j]["role"] == "tool":
-            j += 1
-        group = messages[i:j]
-        cost = sum(len(g.get("content") or "") for g in group if g["role"] == "tool")
-
-        if total > budget and cost:
-            total -= cost
-            if m.get("content"):
-                out.append({"role": "assistant", "content": m["content"]})
-            out.append(system_note("trim_notice", "[早前的工具结果已省略，需要时可重新调用]"))
-        else:
-            out.extend(group)
-        i = j
-    return out

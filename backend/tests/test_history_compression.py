@@ -1,5 +1,6 @@
 """历史摘要压缩的回归测试。"""
 
+import json
 from uuid import uuid4
 
 import pytest
@@ -57,6 +58,66 @@ def _add_run(conversation_id: str, turn_no: int, user_text: str, assistant_text:
                 role="assistant",
                 content=assistant_text,
                 seq=2,
+                created_at=created_at,
+            )
+        )
+        db.commit()
+    return run_id
+
+
+def _add_tool_run(conversation_id: str, turn_no: int, user_text: str, tool_text: str) -> str:
+    run_id = str(uuid4())
+    created_at = now()
+    call_id = f"call_{turn_no}"
+    with SessionLocal() as db:
+        db.add(
+            Run(
+                id=run_id,
+                conversation_id=conversation_id,
+                turn_no=turn_no,
+                status="done",
+                started_at=created_at,
+                ended_at=created_at,
+            )
+        )
+        db.add(
+            Message(
+                id=str(uuid4()),
+                run_id=run_id,
+                role="user",
+                content=user_text,
+                seq=1,
+                created_at=created_at,
+            )
+        )
+        db.add(
+            Message(
+                id=str(uuid4()),
+                run_id=run_id,
+                role="assistant",
+                content="",
+                tool_calls_json=json.dumps(
+                    [
+                        {
+                            "id": call_id,
+                            "type": "function",
+                            "function": {"name": "fetch_url", "arguments": "{}"},
+                        }
+                    ]
+                ),
+                seq=2,
+                created_at=created_at,
+            )
+        )
+        db.add(
+            Message(
+                id=str(uuid4()),
+                run_id=run_id,
+                role="tool",
+                content=tool_text,
+                tool_call_id=call_id,
+                tool_name="fetch_url",
+                seq=3,
                 created_at=created_at,
             )
         )
@@ -250,5 +311,31 @@ async def test_compaction_skips_below_threshold(monkeypatch):
             conv = db.get(Conversation, conversation_id)
             assert conv is not None
             assert conv.summarized_until_turn_no == 0
+    finally:
+        _cleanup(conversation_id)
+
+
+def test_history_replay_is_append_only_and_keeps_full_tool_results():
+    owner_key = f"user:{uuid4()}"
+    conversation_id = _create_conversation(owner_key)
+    long_tool_text = "工具正文" + "x" * 8000
+
+    try:
+        for turn_no in range(1, 5):
+            _add_tool_run(
+                conversation_id, turn_no, f"用户问题{turn_no}", f"{turn_no}:{long_tool_text}"
+            )
+
+        before = load_history(owner_key, conversation_id)
+        tool_rows = [m for m in before if m.get("role") == "tool"]
+        assert len(tool_rows) == 4
+        assert all(len(m["content"]) > 6000 for m in tool_rows)
+
+        _add_tool_run(conversation_id, 5, "用户问题5", long_tool_text)
+        after = load_history(owner_key, conversation_id)
+
+        # 追加新轮次后，既有历史前缀逐项保持不变（append-only），不因读取被裁剪改写
+        assert after[: len(before)] == before
+        assert len(after) > len(before)
     finally:
         _cleanup(conversation_id)

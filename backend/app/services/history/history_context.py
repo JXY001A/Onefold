@@ -5,18 +5,17 @@
   2. 未压缩的轮次：turn_no > summarized_until_turn_no 的原始消息。
 
 更老的摘要仍然留在表里，后续 RAG 可以按相关性检索；UI 始终读原始 messages。
-消息还原与裁剪规则见 history_replay。
+消息还原规则见 history_replay。
 """
 
 from collections import defaultdict
 
 from sqlalchemy import select
 
-from ...config import settings
 from ...db import SessionLocal
 from ...models import Conversation, ConversationSummary, Message, Run
 from ...agent.context.context_notes import system_note
-from .history_replay import rebuild_run, run_notes, trim_tool_results
+from .history_replay import rebuild_run
 
 # 上下文里常驻的最近摘要条数；更老的摘要留在表中，后续由 RAG 按相关性检索。
 SUMMARY_KEEP = 2
@@ -25,14 +24,14 @@ SUMMARY_KEEP = 2
 def load_history(
     owner_key: str,
     conversation_id: str | None,
-    full_runs: int | None = None,
-    tool_budget: int | None = None,
 ) -> list[dict]:
-    """给 LLM 的对话上下文：最近摘要 + 最近几轮原始消息。"""
+    """给 LLM 的对话上下文：最近摘要 + 压缩水位线之后的全部原始轮次。
+
+    历史只做 append-only 回放，不在读取时按轮数/字符预算裁剪，避免修改
+    既有历史前缀导致供应商 KV 前缀缓存失效；工具结果在写入对话记录时已固定截断。
+    """
     if not owner_key or not conversation_id:
         return []
-    full_runs = settings.context_full_runs if full_runs is None else full_runs
-    tool_budget = settings.context_tool_result if tool_budget is None else tool_budget
 
     summaries: list[ConversationSummary] = []
     run_ids: list[str] = []
@@ -52,7 +51,6 @@ def load_history(
                         ConversationSummary.conversation_id == conversation_id,
                         ConversationSummary.owner_key == owner_key,
                         ConversationSummary.status == "active",
-                        
                         # 只认覆盖范围不晚于压缩指针的摘要：指针之后的轮次（尚未压缩）会在
                         # 下面按原始消息注入，若此处不过滤，同一轮会既进摘要又被原文回放（重复）。
                         # 正常路径写摘要与推指针在同一事务（见 history_compaction._save_compaction），
@@ -88,13 +86,12 @@ def load_history(
                 select(Run.id, Run.turn_no)
                 .where(
                     Run.conversation_id == conversation_id,
-                    # 完整回放的会话需要从 summarized_until 之后开始，summarized_until 为压缩与原始会话的界限 
-                    # summarized_until >  turn_no : 原始会话
-                    # summarized_until <  turn_no : 摘要会话（压缩）
+                    # 完整回放的会话需要从 summarized_until 之后开始，summarized_until 为压缩与原始会话的界限
+                    # summarized_until > turn_no：摘要覆盖的旧轮
+                    # summarized_until < turn_no：未压缩轮次，按原文顺序回放
                     Run.turn_no > summarized_until,
                 )
-                .order_by(Run.turn_no.desc())
-                .limit(20)
+                .order_by(Run.turn_no)
             )
         ]
         if run_ids:
@@ -149,37 +146,8 @@ def load_history(
     for m in rows:
         grouped[m.run_id].append(m)
 
-    chrono = list(reversed(run_ids))  # 从旧到新
-    recent = chrono[-max(1, full_runs) :]  # 最近 N 轮：完整回放（含工具正文）
-    older = chrono[: len(chrono) - len(recent)]  # 更早：只留文本 + 工具调用摘要
-
-    for run_id in older:
-        for m in grouped.get(run_id, []):
-            if m.role == "user":
-                out.append(
-                    {"role": "user", "content": m.content, "_mid": m.id, "_rid": m.run_id}
-                )
-            elif m.role == "assistant" and (m.content or "").strip():
-                out.append(
-                    {
-                        "role": "assistant",
-                        "content": m.content,
-                        "_mid": m.id,
-                        "_rid": m.run_id,
-                    }
-                )
-        notes = run_notes(grouped.get(run_id, []))
-        if notes:
-            out.append(system_note("tool_notes", "[历史工具调用摘要]\n" + "\n".join(notes)))
-        if attachment_notes.get(run_id):
-            out.append(system_note(
-                "history_attachments",
-                attachment_notes[run_id]
-                + "\n以上是历史轮次用户上传附件的解析摘要；需要完整内容或更精确图片理解时，"
-                "调用 read_attachment 或 analyze_image。",
-            ))
-
-    for run_id in recent:
+    # 水位线后的原始轮次按时间顺序完整回放，保持前缀稳定（append-only）
+    for run_id in run_ids:
         out.extend(rebuild_run(grouped.get(run_id, [])))
         if attachment_notes.get(run_id):
             out.append(system_note(
@@ -188,5 +156,4 @@ def load_history(
                 + "\n以上是历史轮次用户上传附件的解析摘要；需要完整内容或更精确图片理解时，"
                 "调用 read_attachment 或 analyze_image。",
             ))
-    # 将工具结构的长度修剪到制定范围内，控制上下文长度
-    return trim_tool_results(out, tool_budget)
+    return out

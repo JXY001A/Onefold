@@ -3,9 +3,22 @@
 import json
 import time
 
+from ...config import settings
 from ..tools import registry as tool_registry
 from .plan import TODO_TOOL
 from .tool_calls import brief
+
+
+def tool_message_content(text: str) -> str:
+    """把工具结果写入模型历史时一次截断并固定，后续轮次不再重写该前缀。"""
+    limit = max(0, int(settings.context_tool_result or 0))
+    content = str(text or "")
+    if limit <= 0 or len(content) <= limit:
+        return content
+    marker = f"\n…（工具结果已截断，原始 {len(content)} 字符）"
+    if len(marker) >= limit:
+        return content[:limit]
+    return content[: limit - len(marker)] + marker
 
 
 async def run_tool_calls(
@@ -83,7 +96,7 @@ async def run_tool_calls(
             "role": "tool",
             "tool_call_id": call["id"],
             "name": fn["name"],
-            "content": result.text,
+            "content": tool_message_content(result.text),
         }
         messages.append(tool_msg)
         transcript.append(tool_msg)
