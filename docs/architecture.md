@@ -136,15 +136,15 @@ build_messages(query, load_history(...))
 
 ### 跨轮回放
 
-工具正文动辄几千字，全量回放会撑爆上下文，因此分层：
+历史回放采用 append-only，保证供应商 KV 前缀缓存稳定：
 
 | 层级 | 处理 | 配置 |
 |---|---|---|
-| 最近 N 轮 | 完整回放（含 tool 正文，成组重建，缺失的补占位） | `CONTEXT_FULL_RUNS=2` |
-| 更早的轮 | 只留 user/assistant 文本 + `[历史检索摘要]`（工具名 + 参数 + 结果已省略） | — |
-| 正文总量 | 超预算时从**最旧的一整组**换成占位说明 | `CONTEXT_TOOL_RESULT=6000` |
+| 压缩水位线之后 | 原始轮次按时间顺序完整回放，成组重建，缺失的补占位；不做读取时裁剪 | `summarized_until_turn_no` |
+| 压缩水位线之前 | 由 `ConversationSummary` 摘要覆盖 | `history_compact_ratio=0.50` |
+| 单条工具结果 | 工具执行写入模型历史时一次截断并固定，后续轮次不再重写 | `CONTEXT_TOOL_RESULT=6000` |
 
-裁剪必须整组进行：只删 tool 行、留下 assistant 的 `tool_calls` 会破坏配对。
+历史压缩只在达到阈值时显式触发并推进水位线；轮次间历史前缀不再因读取时裁剪而变化。
 
 ## 角色与权限
 

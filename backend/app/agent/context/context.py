@@ -2,8 +2,8 @@
 
 from .context_notes import system_note
 
-# 历史按「轮」截断：user 消息是天然的分界，保证工具调用与结果不被切开
-HISTORY_MAX_TURNS = 40
+# 历史默认不按轮数截断：旧轮次由显式压缩水位线控制，避免每轮裁剪历史破坏 KV 前缀缓存
+HISTORY_MAX_TURNS = 0
 
 # 防注入与工具使用规范：拼进 system，模型据此判断哪些内容可信
 GUARD_RULES = """
@@ -75,9 +75,9 @@ SYSTEM_PROMPT = (
 
 
 def _tail_turns(history: list[dict], max_turns: int = HISTORY_MAX_TURNS) -> list[dict]:
-    """按真实 user 消息保留最近 N 轮；系统备注不算轮次。"""
-    if not history:
-        return []
+    """按真实 user 消息保留最近 N 轮；max_turns<=0 表示不按轮数截断，由显式压缩控制。"""
+    if not history or max_turns <= 0:
+        return history
     starts = [
         index
         for index, message in enumerate(history)

@@ -114,8 +114,7 @@ flowchart TD
 | `history_compact_ratio` | `0.50` | 当前窗口占模型窗口比例达到该值时触发压缩（可调，便于调试） |
 | `history_summary_max_tokens` | `1200` | 摘要输出上限 |
 | `history_raw_runs` | `4` | 保留原始轮次上限，触发压缩时动态从 4 降到 1 |
-| `context_full_runs` | `2` | 最近 N 轮完整回放工具正文 |
-| `context_tool_result` | `6000` | 更早工具结果预算 |
+| `context_tool_result` | `6000` | 单条工具结果写入模型历史时的最大字符数（写入时固定） |
 | `SUMMARY_KEEP` | `2` | 注入模型时保留的最近 active 摘要数量 |
 
 ### 6.2 触发判断
@@ -138,7 +137,7 @@ flowchart TD
 
 ### 6.5 注入模型（history_context.py）
 - 读取最近 `SUMMARY_KEEP=2` 条 active 摘要（`to_turn_no <= summarized_until`），注入 `system_note("conversation_summary", ..., meta={"summaries":[...]})`。
-- 只加载 `turn_no > summarized_until` 的原始轮次（最多 20 轮）；最近 `context_full_runs=2` 完整回放，更早只保留文本与 tool_notes；`trim_tool_results` 控制预算，`context_tool_result=6000`。
+- 只加载 `turn_no > summarized_until` 的全部原始轮次，按时间顺序 append-only 回放；不在读取时按轮数或工具字符预算裁剪，工具结果在写入模型历史时已固定截断，避免改写历史前缀破坏 KV 缓存。
 - 摘要正文进入 Prompt，使模型了解被压缩历史；原始旧轮不再发送。
 
 ### 6.6 旧快照兼容

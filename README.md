@@ -164,15 +164,14 @@ PY
 | `FETCH_MAX_CHARS` | `6000` | 抓取正文截断长度 |
 | `AGENT_MAX_STEPS` | `6` | 单轮最多几轮工具循环，最后一步强制收尾 |
 | `AGENT_TOOL_TIMEOUT_S` | `15` | 单个工具执行超时 |
-| `CONTEXT_FULL_RUNS` | `2` | 最近几轮对话完整回放（含工具正文） |
-| `CONTEXT_TOOL_RESULT` | `6000` | 回放时工具正文的总字符预算 |
+| `CONTEXT_TOOL_RESULT` | `6000` | 单条工具结果写入模型历史时的最大字符数（写入时固定） |
 
 当前工具：`web_search`（DeepSeek `/v1/tools/search`）、`fetch_url`（`/v1/tools/fetch`）。
 
 - **防提示注入**：网页内容一律包在 `<external_content source="URL">…</external_content>` 里再交给模型，正文中的同名标签字面量被转义，无法提前闭合逃逸；`fetch_url` 只允许公网 http/https，拒私网/回环/`file:`
 - **工具调用落表**：`messages` 表存完整的 assistant(tool_calls) + tool 行（含网页正文，供下轮回放），`tool_calls` 表存审计摘要（参数/耗时/成败/结果前 200 字）与 `data_json`（搜索命中的标题/链接/站点/日期/简介）
 - **界面呈现**：工具痕迹收在气泡右上角胶囊（「正在搜索… / 搜索到 N 个网页」），点开右侧抽屉列出每条结果的站点、日期、标题与简介，标题可直接跳转原文
-- **历史回放**：最近 `CONTEXT_FULL_RUNS` 轮完整回放，更早的降级成 `[历史检索摘要]`；超预算时从最旧的一整组开始省略（整组裁，不切碎配对）
+- **历史回放**：压缩水位线后的轮次按原文 append-only 回放，不在读取时按轮数或字符预算裁剪；工具结果在写入模型历史时按 `CONTEXT_TOOL_RESULT` 固定截断，旧轮由显式压缩水位线控制
 
 ## 下一步（按优先级）
 

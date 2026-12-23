@@ -191,9 +191,8 @@ class Settings(BaseSettings):
     context_rag: int = 4000       # RAG 检索片段
     context_history: int = 8000   # 对话历史
     context_output: int = 4000    # 预留的输出空间
-    # 工具结果预算(字符)：最近 context_full_runs 轮完整回放，更早的压缩成检索摘要
+    # 单条工具结果给模型历史的最大字符数（写入时截断并固定，避免每轮重写历史破坏前缀缓存）
     context_tool_result: int = 6000
-    context_full_runs: int = 2
     # ── 长期记忆 ──────────────────────────────────────────
     memory_enabled: bool = True          # 总开关；关闭后不入队、不注入
     memory_worker_concurrency: int = 2   # worker 进程内并发提取数

@@ -173,7 +173,6 @@ def resolve_run_spec(role: str, preset: str | None = None) -> RunSpec:
             "rag": settings.context_rag,
             "memory": settings.context_memory,
             "tool_result": settings.context_tool_result,
-            "full_runs": settings.context_full_runs,
         },
         max_steps=max_steps,
         tool_mode="live",
